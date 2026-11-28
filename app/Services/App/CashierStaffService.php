@@ -109,6 +109,7 @@ class CashierStaffService
         $store = Store::query()->with('productiveFamily')->findOrFail($staff->store_id);
         abort_unless($this->enabled($store), 403, 'كاشير برو غير مفعّل لهذا المتجر.');
         $staff->forceFill(['last_seen_at' => now()])->saveQuietly();
+        app(CashierGrowthService::class)->checkIn($staff, null, 'account');
 
         return new CashierContext($store, $staff);
     }
@@ -374,12 +375,14 @@ class CashierStaffService
             'locked_until' => null,
         ])->save();
         $staff->forceFill(['last_seen_at' => now()])->saveQuietly();
+        app(CashierGrowthService::class)->checkIn($staff, $device->id, 'device');
 
         return [$staff, $token];
     }
 
     public function lock(CashierDevice $device): void
     {
+        app(CashierGrowthService::class)->checkOut($device->staff_id ? (int) $device->staff_id : null, 'lock');
         $device->forceFill(['staff_id' => null, 'staff_token_hash' => null, 'unlocked_at' => null])->save();
     }
 
@@ -455,6 +458,7 @@ class CashierStaffService
             'summary' => $summary + ['difference' => round($counted - $summary['expected_cash'], 2)],
             'note' => $note,
         ])->save();
+        app(CashierGrowthService::class)->checkOut($ctx->staff?->id, 'shift');
         if (! $ctx->isOwner()) {
             $this->notifyOwner($ctx->store, $shift);
         }

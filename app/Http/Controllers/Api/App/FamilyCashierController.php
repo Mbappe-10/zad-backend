@@ -49,6 +49,8 @@ class FamilyCashierController extends Controller
             'staff_enabled' => $this->staffService->ready() && $this->staffService->enabled($store),
             'tax' => app(\App\Services\App\StoreTaxService::class)->payload($store),
             'zatca_active' => app(\App\Services\App\ZatcaService::class)->activeUnit($store) !== null,
+            'support_whatsapp' => \App\Services\App\CashierGrowthService::supportWhatsapp(),
+            'loyalty' => app(\App\Services\App\CashierGrowthService::class)->ready() ? app(\App\Services\App\CashierGrowthService::class)->program($store) : null,
             'trial_started' => $trialStarted ? ['days' => $this->cashier->settings()['trial_days'], 'ends_at' => $trialStarted->ends_at->toISOString()] : null,
         ]]);
     }
@@ -112,6 +114,7 @@ class FamilyCashierController extends Controller
             'customer_district' => ['nullable', 'string', 'max:80'],
             'customer_city' => ['nullable', 'string', 'max:60'],
             'customer_postal' => ['nullable', 'digits:5'],
+            'loyalty_redeem' => ['sometimes', 'boolean'],
         ], [
             'customer_vat_number.regex' => 'رقم العميل الضريبي ١٥ رقم، يبدأ بـ 3 وينتهي بـ 3.',
             'customer_building.digits' => 'رقم مبنى العميل ٤ أرقام.',
@@ -153,6 +156,13 @@ class FamilyCashierController extends Controller
             ];
         })->all();
         $discount = (float) ($data['discount'] ?? 0);
+        $growth = app(\App\Services\App\CashierGrowthService::class);
+        $redeem = null;
+        if (! empty($data['loyalty_redeem'])) {
+            // The customer's own reward: no discount permission needed, it is added on top.
+            $gross = array_sum(array_map(fn ($i) => $i['quantity'] * $i['unit_price'], $items));
+            $redeem = $growth->previewRedeem($store, $data['customer_phone'] ?? null, max(0, $gross - $discount));
+        }
         if ($discount > 0 && ! $ctx->isOwner()) {
             abort_unless($ctx->can('discount'), 403, 'ما عندك صلاحية الخصم.');
             $subtotal = array_sum(array_map(fn ($i) => $i['quantity'] * $i['unit_price'], $items));
@@ -162,7 +172,7 @@ class FamilyCashierController extends Controller
         $shift = $this->staffService->openShift($ctx);
         abort_if($shift === null && ! $ctx->isOwner(), 422, 'افتحي الوردية أول.');
         $receipt = $this->receipts->issueQuickSale($store, $items, $data['payment_method'], $data['channel'],
-            $data['customer_phone'] ?? null, $discount, $ctx->staff ? [
+            $data['customer_phone'] ?? null, $discount + ($redeem['amount'] ?? 0), $ctx->staff ? [
                 'cashier_staff_id' => $ctx->staff->id,
                 'cashier_shift_id' => $shift?->id,
                 'staff_name' => $ctx->staff->name,
@@ -177,8 +187,13 @@ class FamilyCashierController extends Controller
                 'customer_city' => $data['customer_city'] ?? null,
                 'customer_postal' => $data['customer_postal'] ?? null,
             ]);
+        $loyalty = $growth->ready() ? $growth->applySale($store, $receipt, $redeem) : null;
+        $payload = $this->receipts->payload($receipt);
 
-        return response()->json(['message' => 'تم حفظ البيع وإصدار الإيصال.', 'data' => $this->receipts->payload($receipt)], 201);
+        return response()->json(['message' => 'تم حفظ البيع وإصدار الإيصال.', 'data' => $payload + [
+            'loyalty' => $loyalty,
+            'whatsapp' => $growth->whatsappMessage($store, $receipt, $payload['url'], $loyalty),
+        ]], 201);
     }
 
     /** The store's products for the cashier, for whoever is using it (owner or employee). */

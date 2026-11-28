@@ -179,3 +179,10 @@ Artisan::command('zad:cashier-supply-daily', function (): void {
 })->purpose('Draft reorders and branch refills, remind about due supplier invoices');
 
 Schedule::command('zad:cashier-supply-daily')->dailyAt('06:10')->timezone('Asia/Riyadh')->withoutOverlapping(30);
+
+// Staff days left open (no lock, no shift close) end at the employee's last activity.
+Artisan::command('zad:cashier-attendance-close', function (): void {
+    $this->info('closed '.app(\App\Services\App\CashierGrowthService::class)->closeStale());
+})->purpose('Close attendance records left open for more than 16 hours');
+
+Schedule::command('zad:cashier-attendance-close')->hourly()->withoutOverlapping(10);

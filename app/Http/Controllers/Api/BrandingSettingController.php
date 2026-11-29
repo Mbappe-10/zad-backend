@@ -98,6 +98,7 @@ class BrandingSettingController extends Controller
                 'file',
                 'mimes:jpg,jpeg,png,webp,svg',
                 'max:5120',
+                new \App\Rules\SafeSvg(),
             ],
             'logo_type' => [
                 'required',
@@ -329,6 +330,7 @@ class BrandingSettingController extends Controller
                 'file',
                 'mimes:ico,png,svg',
                 'max:1024',
+                new \App\Rules\SafeSvg(),
             ],
         ]);
 

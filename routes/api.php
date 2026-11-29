@@ -843,28 +843,28 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     */
 
     Route::prefix('admin/families')->group(function () {
-        Route::get('/stats', [ProductiveFamilyController::class, 'stats']);
-        Route::get('/export', [ProductiveFamilyController::class, 'export']);
+        Route::get('/stats', [ProductiveFamilyController::class, 'stats'])->middleware('permission:families.view');
+        Route::get('/export', [ProductiveFamilyController::class, 'export'])->middleware('permission:families.view');
 
-        Route::get('/', [ProductiveFamilyController::class, 'index']);
-        Route::post('/', [ProductiveFamilyController::class, 'store']);
-        Route::get('/{family}/contract', [ProductiveFamilyController::class, 'contract']);
-        Route::get('/{family}/contract/pdf', [ProductiveFamilyController::class, 'downloadContractPdf']);
+        Route::get('/', [ProductiveFamilyController::class, 'index'])->middleware('permission:families.view');
+        Route::post('/', [ProductiveFamilyController::class, 'store'])->middleware('permission:families.create');
+        Route::get('/{family}/contract', [ProductiveFamilyController::class, 'contract'])->middleware('permission:families.view');
+        Route::get('/{family}/contract/pdf', [ProductiveFamilyController::class, 'downloadContractPdf'])->middleware('permission:families.view');
         Route::match(
             ['put', 'patch'],
             '/{family}',
             [ProductiveFamilyController::class, 'update'],
-        );
+        )->middleware('permission:families.edit');
 
         Route::patch(
             '/{family}/status',
             [ProductiveFamilyController::class, 'changeStatus'],
-        );
+        )->middleware('permission:families.edit');
 
         Route::delete(
             '/{family}',
             [ProductiveFamilyController::class, 'destroy'],
-        );
+        )->middleware('permission:families.edit');
     });
 
     /*
@@ -874,33 +874,33 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     */
 
     Route::prefix('admin/stores')->group(function () {
-        Route::get('/', [StoreController::class, 'index']);
-        Route::post('/', [StoreController::class, 'store']);
+        Route::get('/', [StoreController::class, 'index'])->middleware('permission:stores.view');
+        Route::post('/', [StoreController::class, 'store'])->middleware('permission:stores.create');
 
-        Route::post('/logo', [StoreController::class, 'uploadLogo']);
+        Route::post('/logo', [StoreController::class, 'uploadLogo'])->middleware('permission:stores.edit');
 
-        Route::get('/{store}', [StoreController::class, 'show']);
+        Route::get('/{store}', [StoreController::class, 'show'])->middleware('permission:stores.view');
 
         Route::match(
             ['put', 'patch'],
             '/{store}',
             [StoreController::class, 'update'],
-        );
+        )->middleware('permission:stores.edit');
 
         Route::patch(
             '/{store}/status',
             [StoreController::class, 'changeStatus'],
-        );
+        )->middleware('permission:stores.edit');
 
         Route::patch(
             '/{store}/open-status',
             [StoreController::class, 'updateOpenStatus'],
-        );
+        )->middleware('permission:stores.edit');
 
         Route::delete(
             '/{store}',
             [StoreController::class, 'destroy'],
-        );
+        )->middleware('permission:stores.edit');
     });
 
     /*

@@ -106,6 +106,8 @@ class CashierPagerTest extends TestCase
         $token = basename(parse_url($cardUrl, PHP_URL_PATH));
         $this->get('/l/'.$token)->assertOk()->assertSee('سوبو')->assertSee('1 / 5');
 
+        $this->getJson(self::API.'/loyalty/lookup?card='.urlencode($cardUrl))->assertOk()
+            ->assertJsonPath('data.member.stamps', 1)->assertJsonPath('data.phone', '966551234567');
         // Next visit: the cashier scans the card QR instead of typing the number.
         $this->postJson(self::API.'/sales', ['items' => [['product_id' => $coffee->id, 'quantity' => 1]],
             'payment_method' => 'cash', 'channel' => 'shop', 'loyalty_card' => $cardUrl])->assertCreated()

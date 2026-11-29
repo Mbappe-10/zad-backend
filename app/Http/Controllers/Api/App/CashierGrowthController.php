@@ -49,7 +49,13 @@ class CashierGrowthController extends Controller
     public function lookup(Request $request): JsonResponse
     {
         $store = $this->store($request, 'sell');
-        $phone = (string) $request->validate(['phone' => ['required', 'string', 'max:20']])['phone'];
+        $data = $request->validate(['phone' => ['required_without:card', 'nullable', 'string', 'max:20'], 'card' => ['nullable', 'string', 'max:120']]);
+        $phone = (string) ($data['phone'] ?? '');
+        if (! empty($data['card'])) {
+            $member = app(\App\Services\App\CashierPagerService::class)->memberByCard($store, $data['card']);
+            abort_unless($member, 422, 'بطاقة الولاء هذي مو لمتجرك.');
+            $phone = '0'.substr($member->phone, 3);
+        }
 
         return response()->json(['data' => $this->growth->lookup($store, $phone)]);
     }

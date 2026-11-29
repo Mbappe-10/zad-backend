@@ -222,7 +222,7 @@ class CashierGrowthService
     }
 
     /** Text for the WhatsApp message the cashier sends from the store's own WhatsApp. */
-    public function whatsappMessage(Store $store, SaleReceipt $receipt, string $url, ?array $loyalty): ?array
+    public function whatsappMessage(Store $store, SaleReceipt $receipt, string $url, ?array $loyalty, ?string $orderUrl = null): ?array
     {
         $phone = self::normalizePhone($receipt->customer_phone);
         if ($phone === null) {
@@ -244,6 +244,12 @@ class CashierGrowthService
             } else {
                 $lines[] = 'نقاطك: '.$loyalty['points'].' نقطة (تساوي '.number_format($loyalty['points'] * $program['point_value'], 2).' ر.س) 🎁';
             }
+            if (! empty($loyalty['card_url'])) {
+                $lines[] = 'بطاقة ولائك (احفظها في جوالك): '.$loyalty['card_url'];
+            }
+        }
+        if ($orderUrl) {
+            $lines[] = 'تابع طلبك رقم '.$receipt->order_no.' ونبلغك أول ما يجهز: '.$orderUrl;
         }
 
         return ['phone' => $phone, 'text' => implode("\n", $lines), 'url' => 'https://wa.me/'.$phone.'?text='.rawurlencode(implode("\n", $lines))];

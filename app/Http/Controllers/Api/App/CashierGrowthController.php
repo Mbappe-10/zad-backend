@@ -54,6 +54,47 @@ class CashierGrowthController extends Controller
         return response()->json(['data' => $this->growth->lookup($store, $phone)]);
     }
 
+    /** The store's card design and the join QR to print at the counter. */
+    public function loyaltyCard(Request $request): JsonResponse
+    {
+        $store = $this->store($request, 'sell');
+        $pager = app(\App\Services\App\CashierPagerService::class);
+        abort_unless($pager->ready(), 503, 'الميزة قيد التجهيز، جرّب بعد دقائق.');
+        if ($request->isMethod('put')) {
+            abort_unless($this->ctx($request)->isOwner(), 403, 'هذا للمالك فقط.');
+            $color = $request->validate(['card_color' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/']])['card_color'];
+            $pager->joinToken($store);
+            DB::table('cashier_loyalty_programs')->where('store_id', $store->id)->update(['card_color' => strtoupper($color)]);
+        }
+
+        return response()->json(['data' => [
+            'join_url' => $pager->joinUrl($store),
+            'card_color' => DB::table('cashier_loyalty_programs')->where('store_id', $store->id)->value('card_color') ?: '#F6691E',
+            'logo_url' => $pager->storeLogo($store),
+        ]]);
+    }
+
+    /** Pager replacement: today's open orders. */
+    public function orders(Request $request): JsonResponse
+    {
+        $store = $this->store($request, 'sell');
+        $pager = app(\App\Services\App\CashierPagerService::class);
+        abort_unless($pager->ready(), 503, 'الميزة قيد التجهيز، جرّب بعد دقائق.');
+
+        return response()->json(['data' => $pager->live($store)]);
+    }
+
+    public function orderStatus(Request $request, int $receipt): JsonResponse
+    {
+        $store = $this->store($request, 'sell');
+        $pager = app(\App\Services\App\CashierPagerService::class);
+        $status = $request->validate(['status' => ['required', 'in:preparing,ready,collected']])['status'];
+        $row = \App\Models\SaleReceipt::query()->where('store_id', $store->id)->findOrFail($receipt);
+        $pager->setStatus($store, $row, $status);
+
+        return response()->json(['message' => $status === 'ready' ? 'تم تنبيه العميل إن طلبه جاهز.' : 'تم التحديث.', 'data' => $pager->live($store)]);
+    }
+
     public function attendance(Request $request): JsonResponse
     {
         $store = $this->store($request, 'reports');

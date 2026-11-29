@@ -27,3 +27,15 @@ Route::get('/c/{token}', [\App\Http\Controllers\Api\Receipts\PublicSaleReceiptCo
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
 Route::get('/r/{token}/pdf', [\App\Http\Controllers\Api\Receipts\PublicSaleReceiptController::class, 'pdf'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:20,1');
+
+// Pager replacement and the digital loyalty card (customer-facing, token is the key).
+Route::get('/o/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'order'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
+Route::get('/o/{token}/status', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'orderStatus'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:90,1');
+Route::get('/l/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'card'])
+    ->where('token', '[A-Za-z0-9]{24}')->middleware('throttle:60,1');
+Route::get('/j/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'joinForm'])
+    ->where('token', '[A-Za-z0-9]{16}')->middleware('throttle:60,1');
+Route::post('/j/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'join'])
+    ->where('token', '[A-Za-z0-9]{16}')->middleware('throttle:10,1');

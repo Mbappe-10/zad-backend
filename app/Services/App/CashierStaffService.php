@@ -49,7 +49,7 @@ class CashierStaffService
 
     private const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-    private const STAFF_SESSION_HOURS = 16;
+    private const STAFF_SESSION_HOURS = 6;
 
     public function __construct(private readonly CashierZadService $cashier) {}
 

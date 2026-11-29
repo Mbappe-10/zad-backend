@@ -41,7 +41,7 @@ class AppAuthController extends Controller
 
         return response()->json([
             'message'=>'تم إنشاء الحساب بنجاح.',
-            'token'=>$user->createToken('zad-mobile-app')->plainTextToken,
+            'token'=>$user->createToken('zad-mobile-app', ['*'], \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry())->plainTextToken,
             'user'=>$this->payload($user,$profile),
         ], 201);
     }
@@ -56,7 +56,7 @@ class AppAuthController extends Controller
         abort_unless($user->status === 'active', 403, 'الحساب غير نشط.');
         $profile=AppProfile::firstOrCreate(['user_id'=>$user->id],['roles'=>['customer'],'active_mode'=>'customer']);
         return response()->json([
-            'token'=>$user->createToken(\App\Http\Middleware\EnsureDashboardToken::appTokenName($data['device_name'] ?? null))->plainTextToken,
+            'token'=>$user->createToken(\App\Http\Middleware\EnsureDashboardToken::appTokenName($data['device_name'] ?? null), ['*'], \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry())->plainTextToken,
             'user'=>$this->payload($user,$profile),
         ]);
     }

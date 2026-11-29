@@ -91,4 +91,16 @@ class SecurityProbeTest extends TestCase
         $this->assertTrue(\App\Rules\SafeSvg::isDangerous('<svg><a href="javascript:alert(1)">x</a></svg>'));
         $this->assertFalse(\App\Rules\SafeSvg::isDangerous('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10z" fill="#f26322"/></svg>'));
     }
+
+    public function test_app_sign_in_lasts_six_hours(): void
+    {
+        $user = User::factory()->create();
+        $token = $user->createToken('zad-mobile-app', ['*'], \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry());
+        $this->assertEqualsWithDelta(6 * 3600, now()->diffInSeconds($token->accessToken->expires_at), 5);
+        $this->withToken($token->plainTextToken)->getJson('/api/me')->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->travel(6)->hours();
+        $this->travel(1)->minutes();
+        $this->withToken($token->plainTextToken)->getJson('/api/me')->assertUnauthorized();
+    }
 }

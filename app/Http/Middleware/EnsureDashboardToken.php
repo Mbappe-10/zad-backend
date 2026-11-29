@@ -43,6 +43,14 @@ class EnsureDashboardToken
             && in_array(self::ABILITY, (array) $token->abilities, true);
     }
 
+    /** Hours an app sign-in (family, owner, driver, customer) stays signed in. */
+    public const APP_SESSION_HOURS = 6;
+
+    public static function appSessionExpiry(): \DateTimeInterface
+    {
+        return now()->addHours(self::APP_SESSION_HOURS);
+    }
+
     /** Token name for an app/device sign-in: never one the dashboard would accept. */
     public static function appTokenName(?string $deviceName, string $fallback = 'zad-mobile-app'): string
     {

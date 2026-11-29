@@ -113,6 +113,8 @@ class SocialAuthController extends Controller
         $token = $user
             ->createToken(
                 \App\Http\Middleware\EnsureDashboardToken::appTokenName($data['device_name'] ?? null),
+                ['*'],
+                \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry(),
             )
             ->plainTextToken;
 

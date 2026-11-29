@@ -229,9 +229,25 @@ class CashierScreenService
                 'title' => 'اطلب من جوالك',
                 'text' => 'امسح وافتح المتجر في زاد سينك — نوصّلك لين باب بيتك',
             ],
+            // Self-service at the counter: scan, order, pay at the cashier (Cashier Zad Pro).
+            'self_order' => $this->selfOrder($store),
             'device' => $device ? ['id' => $device->id, 'name' => $device->name, 'kind' => $device->kind] : null,
             'enabled' => $this->enabled($store),
             'refreshed_at' => now()->toISOString(),
+        ];
+    }
+
+    private function selfOrder(Store $store): ?array
+    {
+        $orders = app(CashierSelfOrderService::class);
+        if (! $orders->available($store)) {
+            return null;
+        }
+
+        return [
+            'url' => $orders->url($store),
+            'title' => 'اطلب الحين وادفع عند الكاشير',
+            'text' => 'امسح، اختر طلبك من جوالك، وادفع عند الكاشير برقم طلبك',
         ];
     }
 

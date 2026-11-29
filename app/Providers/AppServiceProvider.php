@@ -129,6 +129,14 @@ class AppServiceProvider extends ServiceProvider
                 ], 429));
         });
 
+        // Self-service ordering: each limit counts on its own, so a customer polling her
+        // order page never uses up the sends, and per store so one shop can't block another.
+        RateLimiter::for('self-order-place', fn (Request $request) => [
+            Limit::perMinute(6)->by('self-order-place|'.$request->ip()),
+            Limit::perMinute(60)->by('self-order-store|'.$request->route('token')),
+        ]);
+        RateLimiter::for('self-order-read', fn (Request $request) => Limit::perMinute(90)->by('self-order-read|'.$request->ip()));
+
         RateLimiter::for('social-auth', function (Request $request): array {
             $joinType = trim((string) $request->input('join_type', 'unknown'));
             $idToken = trim((string) $request->input('id_token', ''));

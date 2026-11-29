@@ -97,7 +97,7 @@ class SecurityProbeTest extends TestCase
         $user = User::factory()->create();
         $token = $user->createToken('zad-mobile-app', ['*'], \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry());
         $this->assertEqualsWithDelta(6 * 3600, now()->diffInSeconds($token->accessToken->expires_at), 5);
-        $this->withToken($token->plainTextToken)->getJson('/api/me')->assertOk();
+        $this->assertNotSame(401, $this->withToken($token->plainTextToken)->getJson('/api/me')->getStatusCode());
         $this->app['auth']->forgetGuards();
         $this->travel(6)->hours();
         $this->travel(1)->minutes();

@@ -48,7 +48,7 @@ class CashierScreenController extends Controller
     {
         $device = $this->screens->device($request->header('X-Zad-Screen'));
 
-        return response()->json(['data' => $this->screens->receipt($device)]);
+        return response()->json(['data' => $this->screens->receipt($device), 'ready' => $this->screens->readyOrders($device)]);
     }
 
     // ------------------------------------------------------------ the owner
@@ -64,6 +64,8 @@ class CashierScreenController extends Controller
                 ->whereNull('revoked_at')->latest('id')->get()->map(fn ($d) => $this->screens->devicePayload($d))->values(),
             'cashier_devices' => CashierDevice::query()->where('store_id', $store->id)->where('kind', 'cashier')
                 ->whereNull('personal_staff_id')->whereNull('revoked_at')->get(['id', 'name']),
+            'categories' => $this->screens->storeCategories($store),
+            'layouts' => CashierScreenService::LAYOUTS,
         ]]);
     }
 
@@ -93,9 +95,19 @@ class CashierScreenController extends Controller
             'receipt_devices.*' => ['integer'],
             'layout' => ['sometimes', 'nullable', Rule::in(CashierScreenService::LAYOUTS)],
             'showcase_style' => ['sometimes', 'nullable', Rule::in(CashierScreenService::SHOWCASE_STYLES)],
+            // This screen cycles through these looks on its own (empty = one look).
+            'playlist' => ['sometimes', 'array', 'max:6'],
+            'playlist.*' => [Rule::in(CashierScreenService::LAYOUTS)],
+            'playlist_seconds' => ['sometimes', 'integer', 'between:8,600'],
+            // Which QR codes this screen shows: self-order, online order, both or none.
+            'qr' => ['sometimes', Rule::in(CashierScreenService::QR_MODES)],
+            // Wall mode: this screen shows only these categories (empty = all).
+            'category_ids' => ['sometimes', 'array', 'max:30'],
+            'category_ids.*' => ['integer'],
+            'show_ready' => ['sometimes', 'boolean'],
         ]);
         $settings = array_replace(['show_receipts' => true, 'receipt_devices' => []], (array) ($device->settings ?? []));
-        foreach (['show_receipts', 'receipt_devices', 'layout', 'showcase_style'] as $k) {
+        foreach (['show_receipts', 'receipt_devices', 'layout', 'showcase_style', 'playlist', 'playlist_seconds', 'qr', 'category_ids', 'show_ready'] as $k) {
             if (array_key_exists($k, $data)) {
                 $settings[$k] = $data[$k];
             }
@@ -164,6 +176,16 @@ class CashierScreenController extends Controller
             'showcase_product_ids.*' => ['integer'],
             'showcase_badges' => ['sometimes', 'array', 'max:30'],
             'showcase_badges.*' => ['nullable', 'string', 'max:24'],
+            // Offers by time of day: the active one replaces the day's offer card.
+            'dayparts' => ['sometimes', 'array', 'max:8'],
+            'dayparts.*.name' => ['required', 'string', 'max:30'],
+            'dayparts.*.from' => ['required', 'date_format:H:i'],
+            'dayparts.*.to' => ['required', 'date_format:H:i'],
+            'dayparts.*.offer_title' => ['nullable', 'string', 'max:40'],
+            'dayparts.*.offer_text' => ['nullable', 'string', 'max:90'],
+            'dayparts.*.offer_price' => ['nullable', 'string', 'max:30'],
+            'dayparts.*.offer_product_id' => ['nullable', 'integer'],
+            'show_hot' => ['sometimes', 'boolean'],
         ]);
         foreach (['tagline', 'offer_title', 'offer_text', 'offer_price', 'ticker'] as $k) {
             if (array_key_exists($k, $data) && $data[$k] === null) {

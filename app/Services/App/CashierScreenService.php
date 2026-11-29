@@ -30,6 +30,8 @@ class CashierScreenService
     /** Looks of the interactive showcase (one product at a time). */
     public const SHOWCASE_STYLES = ['bubbles', 'orbit', 'panel', 'spotlight', 'cards', 'polaroid'];
 
+    public const QR_MODES = ['both', 'self', 'online', 'none'];
+
     private const PAIR_TTL = 600;
 
     private const RECEIPT_SECONDS = 60;
@@ -155,6 +157,10 @@ class CashierScreenService
             'showcase_product_ids' => [],
             // Product id => short badge («جديدنا!», «الأكثر طلباً»...).
             'showcase_badges' => [],
+            // [{name, from "HH:MM", to "HH:MM", offer_title, offer_text, offer_price, offer_product_id}]
+            'dayparts' => [],
+            // Mark today's best sellers on the menu.
+            'show_hot' => true,
         ];
     }
 
@@ -210,6 +216,34 @@ class CashierScreenService
             'products' => $groups->get($id)->values(),
         ], $keys);
 
+        $screen = $this->screenSettings($device);
+        // Wall mode: this screen shows only its own categories, in the order the owner picked.
+        if ($screen['category_ids'] !== []) {
+            $byId = collect($categories)->keyBy('id');
+            $categories = array_values(array_filter(array_map(fn ($id) => $byId->get($id), $screen['category_ids'])));
+        }
+
+        $daypart = $this->activeDaypart($menu);
+        if ($daypart !== null) {
+            $menu['show_offer'] = true;
+            foreach (['offer_title', 'offer_text', 'offer_price', 'offer_product_id'] as $k) {
+                if (($daypart[$k] ?? null) !== null && $daypart[$k] !== '') {
+                    $menu[$k] = $daypart[$k];
+                }
+            }
+        }
+
+        $hot = ($menu['show_hot'] ?? true) ? $this->hotProductIds($store) : [];
+        if ($hot !== []) {
+            $mark = function (array $p) use ($hot): array {
+                $p['is_hot'] = in_array((int) $p['id'], $hot, true);
+
+                return $p;
+            };
+            $categories = array_map(fn (array $c) => ['products' => collect($c['products'])->map($mark)->values()] + $c, $categories);
+            $items = $items->map($mark);
+        }
+
         $publicWeb = rtrim((string) env('ZAD_PUBLIC_WEB_URL', 'https://zad-sync-sa.onrender.com'), '/');
 
         return [
@@ -230,11 +264,100 @@ class CashierScreenService
                 'text' => 'امسح وافتح المتجر في زاد سينك — نوصّلك لين باب بيتك',
             ],
             // Self-service at the counter: scan, order, pay at the cashier (Cashier Zad Pro).
-            'self_order' => $this->selfOrder($store),
+            'self_order' => in_array($screen['qr'], ['both', 'self'], true) ? $this->selfOrder($store) : null,
+            'show_online_qr' => in_array($screen['qr'], ['both', 'online'], true),
+            // Per-screen behaviour; times are synced to the server clock so a wall of screens moves together.
+            'screen' => $screen,
+            'daypart' => $daypart['name'] ?? null,
+            'hot_product_ids' => $hot,
+            'server_time_ms' => (int) floor(microtime(true) * 1000),
             'device' => $device ? ['id' => $device->id, 'name' => $device->name, 'kind' => $device->kind] : null,
             'enabled' => $this->enabled($store),
             'refreshed_at' => now()->toISOString(),
         ];
+    }
+
+    /** Per-screen settings with their defaults. */
+    public function screenSettings(?CashierDevice $device): array
+    {
+        $s = (array) ($device?->settings ?? []);
+        $playlist = array_values(array_filter((array) ($s['playlist'] ?? []), fn ($l) => in_array($l, self::LAYOUTS, true)));
+
+        return [
+            'playlist' => $playlist,
+            'playlist_seconds' => max(8, min(600, (int) ($s['playlist_seconds'] ?? 30))),
+            'qr' => in_array($s['qr'] ?? null, self::QR_MODES, true) ? $s['qr'] : 'both',
+            'category_ids' => array_values(array_map('intval', (array) ($s['category_ids'] ?? []))),
+            'show_ready' => ($s['show_ready'] ?? true) !== false,
+        ];
+    }
+
+    /** Categories that have active products, for picking a screen's share of the wall. */
+    public function storeCategories(Store $store): array
+    {
+        $ids = Product::query()->where('store_id', $store->id)->whereNull('deleted_at')->where('status', 'active')
+            ->whereNotNull('category_id')->distinct()->pluck('category_id');
+        $rows = Category::query()->whereIn('id', $ids)->get(['id', 'name_ar'])
+            ->map(fn ($c) => ['id' => (int) $c->id, 'name' => (string) $c->name_ar])->values()->all();
+        if (Product::query()->where('store_id', $store->id)->whereNull('deleted_at')->where('status', 'active')->whereNull('category_id')->exists()) {
+            $rows[] = ['id' => 0, 'name' => 'منتجات'];
+        }
+
+        return $rows;
+    }
+
+    /** The time-of-day offer running now (Riyadh time), if any. Handles windows past midnight. */
+    public function activeDaypart(array $menu, ?\Carbon\CarbonInterface $at = null): ?array
+    {
+        $now = ($at ?? now())->copy()->setTimezone('Asia/Riyadh')->format('H:i');
+        foreach ((array) ($menu['dayparts'] ?? []) as $part) {
+            $from = (string) ($part['from'] ?? '');
+            $to = (string) ($part['to'] ?? '');
+            if ($from === '' || $to === '' || $from === $to) {
+                continue;
+            }
+            $inside = $from < $to ? ($now >= $from && $now < $to) : ($now >= $from || $now < $to);
+            if ($inside) {
+                return (array) $part;
+            }
+        }
+
+        return null;
+    }
+
+    /** Today's three best sellers at the counter (at least 2 sold), refreshed every 5 minutes. */
+    public function hotProductIds(Store $store): array
+    {
+        return \Illuminate\Support\Facades\Cache::remember('menu-hot:'.$store->id, 300, function () use ($store): array {
+            $since = now('Asia/Riyadh')->startOfDay()->utc();
+            $counts = [];
+            SaleReceipt::query()->where('store_id', $store->id)->where('status', 'paid')
+                ->where('issued_at', '>=', $since)->latest('id')->limit(800)->get(['items'])
+                ->each(function (SaleReceipt $r) use (&$counts): void {
+                    foreach ((array) $r->items as $item) {
+                        $id = (int) ($item['product_id'] ?? 0);
+                        if ($id > 0) {
+                            $counts[$id] = ($counts[$id] ?? 0) + (int) ($item['quantity'] ?? 1);
+                        }
+                    }
+                });
+            arsort($counts);
+            $top = array_filter($counts, fn ($n) => $n >= 2);
+
+            return array_map('intval', array_slice(array_keys($top), 0, 3));
+        });
+    }
+
+    /** Order numbers called «ready» in the last 10 minutes, for the big «جاهز» banner. */
+    public function readyOrders(CashierDevice $device): array
+    {
+        if (! $this->screenSettings($device)['show_ready'] || ! Schema::hasColumn('sale_receipts', 'order_ready_at')) {
+            return [];
+        }
+
+        return SaleReceipt::query()->where('store_id', $device->store_id)->where('order_status', 'ready')
+            ->where('order_ready_at', '>=', now()->subMinutes(10))->orderByDesc('order_ready_at')->limit(8)
+            ->pluck('order_no')->map(fn ($n) => (int) $n)->values()->all();
     }
 
     private function selfOrder(Store $store): ?array
@@ -328,7 +451,8 @@ class CashierScreenService
             'id' => $d->id,
             'kind' => $d->kind,
             'name' => $d->name,
-            'settings' => array_replace(['show_receipts' => true, 'receipt_devices' => [], 'layout' => null, 'showcase_style' => null], (array) ($d->settings ?? [])),
+            'settings' => array_replace(['show_receipts' => true, 'receipt_devices' => [], 'layout' => null, 'showcase_style' => null],
+                (array) ($d->settings ?? []), $this->screenSettings($d)),
             'online' => $d->last_seen_at !== null && $d->last_seen_at->gt(now()->subMinutes(2)),
             'last_seen_at' => $d->last_seen_at?->toISOString(),
         ];

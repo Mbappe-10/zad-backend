@@ -42,7 +42,7 @@ Route::post('/j/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerControl
 
 // Self-service ordering at the counter: the menu page and the customer's order page.
 Route::get('/s/{token}', [\App\Http\Controllers\Api\Receipts\PublicSelfOrderController::class, 'menu'])
-    ->where('token', '[A-Za-z0-9]{16,40}')->middleware('throttle:60,1');
+    ->where('token', '[A-Za-z0-9]{16,40}')->middleware('throttle:self-order-read');
 Route::get('/s/{token}/o/{order}', [\App\Http\Controllers\Api\Receipts\PublicSelfOrderController::class, 'show'])
-    ->where(['token' => '[A-Za-z0-9]{16,40}', 'order' => '[A-Za-z0-9]{40}'])->middleware('throttle:60,1');
+    ->where(['token' => '[A-Za-z0-9]{16,40}', 'order' => '[A-Za-z0-9]{40}'])->middleware('throttle:self-order-read');
 

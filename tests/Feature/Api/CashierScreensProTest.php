@@ -58,8 +58,8 @@ class CashierScreensProTest extends TestCase
 
     public function test_each_screen_has_its_playlist_qr_choice_and_wall_categories(): void
     {
-        $drinks = Category::query()->forceCreate(['name_ar' => 'مشروبات', 'slug' => 'drinks-w', 'is_active' => true]);
-        $food = Category::query()->forceCreate(['name_ar' => 'أكل', 'slug' => 'food-w', 'is_active' => true]);
+        $drinks = Category::query()->forceCreate(['name_ar' => 'مشروبات', 'name_en' => 'Drinks', 'slug' => 'drinks-w', 'is_active' => true]);
+        $food = Category::query()->forceCreate(['name_ar' => 'أكل', 'name_en' => 'Food', 'slug' => 'food-w', 'is_active' => true]);
         $this->product('بيبسي', 3, $drinks->id);
         $this->product('برجر', 20, $food->id);
         [$door, $doorToken] = $this->pairScreen('الباب');

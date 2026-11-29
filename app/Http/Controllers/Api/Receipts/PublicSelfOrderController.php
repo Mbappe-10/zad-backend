@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Http\Controllers\Api\Receipts;
+
+use App\Http\Controllers\Controller;
+use App\Models\CashierSelfOrder;
+use App\Services\App\CashierPagerService;
+use App\Services\App\CashierSelfOrderService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+
+/** The page a customer opens by scanning the self-order QR at the counter. */
+class PublicSelfOrderController extends Controller
+{
+    public function __construct(
+        private readonly CashierSelfOrderService $orders,
+        private readonly CashierPagerService $pager,
+    ) {}
+
+    public function menu(string $token): Response
+    {
+        $store = $this->orders->storeByToken($token);
+
+        return response()->view('self-order.menu', [
+            'menu' => $this->orders->menu($store),
+            'logo' => $this->pager->storeLogo($store),
+            'token' => $token,
+        ])->header('X-Robots-Tag', 'noindex')->header('Cache-Control', 'no-store');
+    }
+
+    public function place(Request $request, string $token): JsonResponse
+    {
+        $store = $this->orders->storeByToken($token);
+        $data = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:30'],
+            'items.*.product_id' => ['required', 'integer', 'min:1'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:20'],
+            'customer_name' => ['nullable', 'string', 'max:60'],
+            'customer_phone' => ['nullable', 'string', 'regex:/^\+?[0-9\s-]{9,15}$/'],
+            'note' => ['nullable', 'string', 'max:200'],
+        ], ['customer_phone.regex' => 'رقم الجوال غير صحيح.']);
+
+        $order = $this->orders->place($store, $data['items'], $data['customer_name'] ?? null,
+            $data['customer_phone'] ?? null, $data['note'] ?? null, $request->ip());
+
+        return response()->json([
+            'message' => 'وصل طلبك للكاشير.',
+            'data' => $this->orders->publicPayload($order) + ['url' => url('/s/'.$token.'/o/'.$order->public_token)],
+        ], 201);
+    }
+
+    public function show(string $token, string $order): Response
+    {
+        $store = $this->orders->storeByToken($token);
+        $row = $this->order($store->id, $order);
+
+        return response()->view('self-order.status', [
+            'o' => $this->orders->publicPayload($row),
+            'store' => $store,
+            'logo' => $this->pager->storeLogo($store),
+            'statusUrl' => url('/api/v1/self-order/'.$token.'/orders/'.$order.'/status'),
+            'menuUrl' => url('/s/'.$token),
+        ])->header('X-Robots-Tag', 'noindex')->header('Cache-Control', 'no-store');
+    }
+
+    public function status(string $token, string $order): JsonResponse
+    {
+        $store = $this->orders->storeByToken($token);
+
+        return response()->json(['data' => $this->orders->publicPayload($this->order($store->id, $order))]);
+    }
+
+    private function order(int $storeId, string $token): CashierSelfOrder
+    {
+        abort_unless(preg_match('/^[A-Za-z0-9]{40}$/', $token) === 1, 404);
+
+        return CashierSelfOrder::query()->where('store_id', $storeId)->where('public_token', $token)->firstOrFail();
+    }
+}

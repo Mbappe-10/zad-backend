@@ -449,6 +449,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::match(['get', 'put'], '/cashier/loyalty/card', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'loyaltyCard'])->middleware('throttle:60,1');
         Route::get('/cashier/orders', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'orders'])->middleware('throttle:120,1');
         Route::patch('/cashier/orders/{receipt}', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'orderStatus'])->whereNumber('receipt')->middleware('throttle:120,1');
+        Route::get('/cashier/self-orders', [\App\Http\Controllers\Api\App\CashierSelfOrderController::class, 'index'])->middleware('throttle:240,1');
+        Route::patch('/cashier/self-orders/{order}', [\App\Http\Controllers\Api\App\CashierSelfOrderController::class, 'update'])->whereNumber('order')->middleware('throttle:120,1');
+        Route::put('/cashier/self-orders/settings', [\App\Http\Controllers\Api\App\CashierSelfOrderController::class, 'settings'])->middleware('throttle:30,1');
         Route::get('/cashier/attendance', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'attendance']);
         Route::get('/cashier/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'expenses']);
         Route::post('/cashier/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'storeExpense'])->middleware('throttle:60,1');
@@ -1635,6 +1638,9 @@ $zadCashierShared = function (): void {
     Route::match(['get', 'put'], '/loyalty/card', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'loyaltyCard'])->middleware('throttle:60,1');
     Route::get('/orders', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'orders'])->middleware('throttle:120,1');
     Route::patch('/orders/{receipt}', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'orderStatus'])->whereNumber('receipt')->middleware('throttle:120,1');
+    Route::get('/self-orders', [\App\Http\Controllers\Api\App\CashierSelfOrderController::class, 'index'])->middleware('throttle:240,1');
+    Route::patch('/self-orders/{order}', [\App\Http\Controllers\Api\App\CashierSelfOrderController::class, 'update'])->whereNumber('order')->middleware('throttle:120,1');
+    Route::put('/self-orders/settings', [\App\Http\Controllers\Api\App\CashierSelfOrderController::class, 'settings'])->middleware('throttle:30,1');
     Route::get('/attendance', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'attendance']);
     Route::get('/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'expenses']);
     Route::post('/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'storeExpense'])->middleware('throttle:60,1');
@@ -1691,6 +1697,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/staff')->gro
 
 /* «ربط جهاز»: a device scans the owner's one-time code from حسابي (no login). */
 Route::post('v1/devices/link', [\App\Http\Controllers\Api\App\DeviceLinkController::class, 'link'])->middleware('throttle:10,1');
+
+/* Self-service ordering: the customer's phone sends the order and follows it (no sign-in). */
+Route::prefix('v1/self-order/{token}')->where(['token' => '[A-Za-z0-9]{16,40}'])->group(function (): void {
+    Route::post('/orders', [\App\Http\Controllers\Api\Receipts\PublicSelfOrderController::class, 'place'])->middleware('throttle:6,1');
+    Route::get('/orders/{order}/status', [\App\Http\Controllers\Api\Receipts\PublicSelfOrderController::class, 'status'])
+        ->where('order', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
+});
 
 /* Menu screens (TV / iPad): pairing code, menu feed and the receipt QR after payment. */
 Route::prefix('v1/screens')->group(function (): void {

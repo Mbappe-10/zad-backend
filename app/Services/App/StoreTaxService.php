@@ -53,7 +53,7 @@ class StoreTaxService
         $tradeName = trim((string) $tradeName) ?: null;
         $number = preg_replace('/\s+/', '', (string) $number) ?: null;
         abort_if($number !== null && ! preg_match(self::NUMBER_REGEX, $number), 422, 'الرقم الضريبي ١٥ رقم، يبدأ بـ 3 وينتهي بـ 3.');
-        abort_if($number !== null && $tradeName === null, 422, 'اكتبي الاسم التجاري مع الرقم الضريبي.');
+        abort_if($number !== null && $tradeName === null, 422, 'اكتب الاسم التجاري مع الرقم الضريبي.');
         $unit = app(ZatcaService::class)->activeUnit($store);
         abort_if($unit && $number !== $unit->vat_number, 422, 'متجرك مربوط بمنصة فاتورة بهذا الرقم الضريبي، ما ينفع تغيّره أو تحذفه.');
         $store->forceFill(['tax_trade_name' => $tradeName, 'vat_number' => $number])->save();

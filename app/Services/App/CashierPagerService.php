@@ -54,7 +54,8 @@ class CashierPagerService
             'number' => $r->number, 'total' => (float) $r->total,
             'items' => collect((array) $r->items)->map(fn ($i) => ['name' => $i['name'] ?? '', 'quantity' => $i['quantity'] ?? 1])->values(),
             'issued_at' => $r->issued_at?->toISOString(), 'eta_at' => $eta?->toISOString(),
-            'eta_minutes' => $r->order_eta_minutes, 'ready_at' => $r->order_ready_at?->toISOString(),
+            'eta_minutes' => $r->order_eta_minutes,
+            'ready_at' => $r->order_ready_at ? \Illuminate\Support\Carbon::parse($r->order_ready_at)->toISOString() : null,
             'order_url' => $this->orderUrl($r), 'store_name' => $r->store_name,
         ];
     }

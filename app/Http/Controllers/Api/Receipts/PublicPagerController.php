@@ -42,7 +42,7 @@ class PublicPagerController extends Controller
         $r = $this->receipt($token);
 
         return response()->json(['data' => [
-            'status' => $r->order_status, 'order_no' => $r->order_no, 'ready_at' => $r->order_ready_at?->toISOString(),
+            'status' => $r->order_status, 'order_no' => $r->order_no, 'ready_at' => $r->order_ready_at ? \Illuminate\Support\Carbon::parse($r->order_ready_at)->toISOString() : null,
         ]])->header('Cache-Control', 'no-store');
     }
 
@@ -80,10 +80,10 @@ class PublicPagerController extends Controller
         $store = $this->joinStore($token);
         $data = $request->validate(['phone' => ['required', 'string', 'max:20'], 'name' => ['nullable', 'string', 'max:60']]);
         $phone = CashierGrowthService::normalizePhone($data['phone']);
-        $view = fn (array $extra) => response()->view('pager.join', [
+        $view = fn (array $extra) => response()->view('pager.join', $extra + [
             'store' => $store, 'logo' => $this->pager->storeLogo($store), 'program' => $this->growth->program($store),
             'token' => $token, 'error' => null, 'exists' => false,
-        ] + $extra);
+        ]);
         if ($phone === null) {
             return $view(['error' => 'اكتب رقم جوال سعودي صحيح، مثل 05XXXXXXXX.']);
         }

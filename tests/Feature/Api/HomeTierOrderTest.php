@@ -16,7 +16,7 @@ class HomeTierOrderTest extends TestCase
 
     private function store(string $code, ?string $plan): int
     {
-        $family = ProductiveFamily::query()->create(['code' => 'PF-'.$code, 'owner_name' => $code, 'phone' => '05500000'.rand(10, 99), 'status' => 'approved']);
+        $family = ProductiveFamily::query()->create(['code' => 'PF-'.$code, 'owner_name' => $code, 'phone' => '055'.str_pad((string) crc32($code) % 10000000, 7, '0', STR_PAD_LEFT), 'status' => 'approved']);
         $store = Store::query()->create(['productive_family_id' => $family->id, 'name_ar' => 'متجر '.$code, 'slug' => 'st-'.strtolower($code), 'status' => 'active', 'is_open' => true]);
         if ($plan) {
             FamilyStoreGrant::query()->create(['productive_family_id' => $family->id, 'plan_code' => $plan, 'source' => 'owner_grant',

@@ -112,7 +112,7 @@ class SocialAuthController extends Controller
 
         $token = $user
             ->createToken(
-                $data['device_name'] ?? 'zad-mobile-app',
+                \App\Http\Middleware\EnsureDashboardToken::appTokenName($data['device_name'] ?? null),
             )
             ->plainTextToken;
 

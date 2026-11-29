@@ -52,12 +52,43 @@ class SecurityProbeTest extends TestCase
     public function test_dashboard_token_still_works_and_app_token_is_refused(): void
     {
         $staff = User::factory()->create();
-        $dash = $staff->createToken(\App\Http\Middleware\EnsureDashboardToken::TOKEN_NAME)->plainTextToken;
+        $dash = $staff->createToken(
+            \App\Http\Middleware\EnsureDashboardToken::TOKEN_NAME,
+            [\App\Http\Middleware\EnsureDashboardToken::ABILITY],
+            now()->addHour(),
+        )->plainTextToken;
         $app = $staff->createToken('zad-mobile-app')->plainTextToken;
         $this->withToken($app)->getJson('/api/finance/summary')->assertForbidden();
         $this->app['auth']->forgetGuards();
         $this->withToken($app)->putJson('/api/finance/settlements/settings', [])->assertForbidden();
         $this->app['auth']->forgetGuards();
         $this->assertNotSame(403, $this->withToken($dash)->getJson('/api/finance/summary')->getStatusCode());
+    }
+
+    public function test_app_token_named_like_the_dashboard_is_refused(): void
+    {
+        $user = User::factory()->create();
+        // What an app sign-in with device_name "zad-admin-dashboard" used to mint.
+        $forged = $user->createToken(\App\Http\Middleware\EnsureDashboardToken::TOKEN_NAME)->plainTextToken;
+        $this->withToken($forged)->getJson('/api/finance/summary')->assertForbidden();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($forged)->getJson('/api/admin/families')->assertForbidden();
+    }
+
+    public function test_app_sign_in_cannot_choose_the_dashboard_token_name(): void
+    {
+        $name = \App\Http\Middleware\EnsureDashboardToken::class;
+        $this->assertSame('zad-mobile-app', $name::appTokenName('zad-admin-dashboard'));
+        $this->assertSame('zad-mobile-app', $name::appTokenName(' ZAD-Admin-Dashboard '));
+        $this->assertSame('zad-mobile-app', $name::appTokenName(null));
+        $this->assertSame('Galaxy S24', $name::appTokenName('Galaxy S24'));
+    }
+
+    public function test_svg_with_script_is_refused(): void
+    {
+        $this->assertTrue(\App\Rules\SafeSvg::isDangerous('<svg><script>alert(1)</script></svg>'));
+        $this->assertTrue(\App\Rules\SafeSvg::isDangerous('<svg onload="alert(1)"></svg>'));
+        $this->assertTrue(\App\Rules\SafeSvg::isDangerous('<svg><a href="javascript:alert(1)">x</a></svg>'));
+        $this->assertFalse(\App\Rules\SafeSvg::isDangerous('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10z" fill="#f26322"/></svg>'));
     }
 }

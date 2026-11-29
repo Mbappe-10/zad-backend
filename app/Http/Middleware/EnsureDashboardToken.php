@@ -11,10 +11,16 @@ use Symfony\Component\HttpFoundation\Response;
  * Dashboard APIs (finance, delivery, workforce, reports, admin…) answer only to a
  * dashboard sign-in. App tokens (Google sign-in for customers, families, drivers)
  * carry every ability, so the token itself is checked, not its abilities.
+ *
+ * A dashboard token is minted only by AuthController::login, which always sets an
+ * expiry and the "dashboard:access" ability. The name alone is not trusted: app
+ * sign-in lets the device choose a token name, so a forged name must not pass.
  */
 class EnsureDashboardToken
 {
     public const TOKEN_NAME = 'zad-admin-dashboard';
+
+    public const ABILITY = 'dashboard:access';
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -24,9 +30,27 @@ class EnsureDashboardToken
             return $next($request);
         }
         $token = $user->currentAccessToken();
-        abort_unless($token instanceof PersonalAccessToken && $token->name === self::TOKEN_NAME, 403,
-            'هذه الخدمة للوحة التحكم فقط.');
+        abort_unless(self::isDashboardToken($token), 403, 'هذه الخدمة للوحة التحكم فقط.');
 
         return $next($request);
+    }
+
+    public static function isDashboardToken(mixed $token): bool
+    {
+        return $token instanceof PersonalAccessToken
+            && $token->name === self::TOKEN_NAME
+            && $token->expires_at !== null
+            && in_array(self::ABILITY, (array) $token->abilities, true);
+    }
+
+    /** Token name for an app/device sign-in: never one the dashboard would accept. */
+    public static function appTokenName(?string $deviceName, string $fallback = 'zad-mobile-app'): string
+    {
+        $name = trim(preg_replace('/[\x00-\x1F\x7F]/u', '', (string) $deviceName) ?? '');
+        if ($name === '' || str_starts_with(mb_strtolower($name), 'zad-admin')) {
+            return $fallback;
+        }
+
+        return mb_substr($name, 0, 100);
     }
 }

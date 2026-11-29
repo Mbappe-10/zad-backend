@@ -145,7 +145,7 @@ class AdminResourceController extends Controller
         });
 
         return response()->json([
-            'message' => 'طھظ… ط¥ظ†ط´ط§ط، ط§ظ„ط³ط¬ظ„ ظˆط­ظپط¸ظ‡ ط¨ظ†ط¬ط§ط­.',
+            'message' => 'تم إنشاء السجل وحفظه بنجاح.',
             'data' => $this->flatten($record),
         ], 201);
     }
@@ -208,7 +208,7 @@ class AdminResourceController extends Controller
         });
 
         return response()->json([
-            'message' => 'طھظ… طھط­ط¯ظٹط« ط§ظ„ط³ط¬ظ„ ط¨ظ†ط¬ط§ط­.',
+            'message' => 'تم تحديث السجل بنجاح.',
             'data' => $this->flatten($item->fresh()),
         ]);
     }
@@ -235,7 +235,7 @@ class AdminResourceController extends Controller
         });
 
         return response()->json([
-            'message' => 'طھظ… ط­ط°ظپ ط§ظ„ط³ط¬ظ„ ط¨ظ†ط¬ط§ط­.',
+            'message' => 'تم حذف السجل بنجاح.',
         ]);
     }
 
@@ -278,7 +278,7 @@ class AdminResourceController extends Controller
             $this->audit($request, $copy, 'duplicated', null, $this->flatten($copy));
 
             return response()->json([
-                'message' => 'طھظ… ط¥ظ†ط´ط§ط، ظ†ط³ط®ط© ط¬ط¯ظٹط¯ط© ط¨ظ†ط¬ط§ط­.',
+                'message' => 'تم إنشاء نسخة جديدة بنجاح.',
                 'data' => $this->flatten($copy),
             ], 201);
         }
@@ -305,7 +305,7 @@ class AdminResourceController extends Controller
                 : [];
 
             return response()->json([
-                'message' => 'طھظ… طھط­ظ…ظٹظ„ ط§ظ„ط¨ظٹط§ظ†ط§طھ ط§ظ„ظ…ط±طھط¨ط·ط©.',
+                'message' => 'تم تحميل البيانات المرتبطة.',
                 'data' => $relatedRows,
                 $action => $relatedRows,
                 'record' => $this->flatten($item),
@@ -337,7 +337,7 @@ class AdminResourceController extends Controller
         });
 
         return response()->json([
-            'message' => 'طھظ… طھظ†ظپظٹط° ط§ظ„ط¥ط¬ط±ط§ط، ط¨ظ†ط¬ط§ط­.',
+            'message' => 'تم تنفيذ الإجراء بنجاح.',
             'data' => $this->flatten($item->fresh()),
         ]);
     }
@@ -393,7 +393,7 @@ class AdminResourceController extends Controller
             return response()->json([
                 'data' => [
                     'rule_id' => null,
-                    'rule_name' => 'ظ‚ط§ط¹ط¯ط© ط§ظ„ط¹ظ…ظˆظ„ط© ط§ظ„ط§ظپطھط±ط§ط¶ظٹط©',
+                    'rule_name' => 'قاعدة العمولة الافتراضية',
                     'commission_amount' => $commission,
                     'platform_amount' => $commission,
                     'beneficiary_amount' => round($orderValue - $commission, 2),
@@ -403,7 +403,7 @@ class AdminResourceController extends Controller
         }
 
         return response()->json([
-            'message' => 'طھظ… طھظ†ظپظٹط° ط§ظ„ط¥ط¬ط±ط§ط، ط¨ظ†ط¬ط§ط­.',
+            'message' => 'تم تنفيذ الإجراء بنجاح.',
             'data' => [
                 'resource' => $resource,
                 'action' => $action,
@@ -512,7 +512,7 @@ class AdminResourceController extends Controller
     public function saveSettings(Request $request): JsonResponse
     {
         $settings = $request->input('settings', $request->all());
-        abort_unless(is_array($settings), 422, 'طµظٹط؛ط© ط§ظ„ط¥ط¹ط¯ط§ط¯ط§طھ ط؛ظٹط± طµط­ظٹط­ط©.');
+        abort_unless(is_array($settings), 422, 'صيغة الإعدادات غير صحيحة.');
 
         $record = PlatformRecord::query()->updateOrCreate(
             [
@@ -528,7 +528,7 @@ class AdminResourceController extends Controller
         );
 
         return response()->json([
-            'message' => 'طھظ… ط­ظپط¸ ط§ظ„ط¥ط¹ط¯ط§ط¯ط§طھ ط¨ظ†ط¬ط§ط­ ظپظٹ ظ‚ط§ط¹ط¯ط© ط§ظ„ط¨ظٹط§ظ†ط§طھ.',
+            'message' => 'تم حفظ الإعدادات بنجاح في قاعدة البيانات.',
             'data' => $record->payload,
         ]);
     }
@@ -705,7 +705,7 @@ class AdminResourceController extends Controller
                 ])
                 ->values(),
             'alerts' => [],
-            'ai_summary' => 'ط¬ظ…ظٹط¹ ط§ظ„ظˆط­ط¯ط§طھ ط§ظ„ط£ط³ط§ط³ظٹط© ظ…طھطµظ„ط© ط¨ظ‚ط§ط¹ط¯ط© ط§ظ„ط¨ظٹط§ظ†ط§طھطŒ ظˆظ„ط§ طھظˆط¬ط¯ طھظ†ط¨ظٹظ‡ط§طھ ط­ط±ط¬ط© ظ…ط³ط¬ظ„ط© ط­ط§ظ„ظٹظ‹ط§.',
+            'ai_summary' => 'جميع الوحدات الأساسية متصلة بقاعدة البيانات، ولا توجد تنبيهات حرجة مسجلة حاليًا.',
             'system_health' => [
                 'api' => 'healthy',
                 'database' => 'healthy',
@@ -800,7 +800,7 @@ class AdminResourceController extends Controller
         $url = Storage::disk('public')->url($path);
 
         return response()->json([
-            'message' => 'طھظ… ط±ظپط¹ ط§ظ„ظ…ظ„ظپ ط¨ظ†ط¬ط§ط­.',
+            'message' => 'تم رفع الملف بنجاح.',
             'path' => $path,
             'url' => $url,
             'data' => [
@@ -817,7 +817,7 @@ class AdminResourceController extends Controller
         abort_unless(
             in_array($resource, self::RESOURCES, true),
             404,
-            'ط§ظ„ظ…ظˆط±ط¯ ط§ظ„ظ…ط·ظ„ظˆط¨ ط؛ظٹط± ظ…ط¹ط±ظˆظپ.',
+            'المورد المطلوب غير معروف.',
         );
     }
 
@@ -1158,7 +1158,7 @@ class AdminResourceController extends Controller
             abort_if(
                 $action === 'debit' && $amount > $currentBalance,
                 422,
-                'ط§ظ„ط±طµظٹط¯ ط§ظ„ظ…طھط§ط­ ظ„ط§ ظٹظƒظپظٹ ظ„طھظ†ظپظٹط° ط¹ظ…ظ„ظٹط© ط§ظ„ط®طµظ….',
+                'الرصيد المتاح لا يكفي لتنفيذ عملية الخصم.',
             );
 
             $direction = $action === 'credit' ? 1 : -1;

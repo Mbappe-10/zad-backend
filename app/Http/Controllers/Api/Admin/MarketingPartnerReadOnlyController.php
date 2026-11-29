@@ -123,7 +123,7 @@ class MarketingPartnerReadOnlyController extends Controller
             'orders_with_approved_refund' => $refundCount,
             'first_usage_at' => (clone $usage)->min('usage.created_at'),
             'last_usage_at' => (clone $usage)->max('usage.created_at'),
-            'note' => 'ط§ظ„ط·ظ„ط¨ط§طھ ط§ظ„ظ…ط¯ظپظˆط¹ط© ظ„ط§ طھط¹ظ†ظٹ ط§ظ„طھط³ظˆظٹط© ط§ظ„ط¨ظ†ظƒظٹط©. ط§ظ„ظ†طھط§ط¦ط¬ طھط®طµ ظپطھط±ط§طھ ط±ط¨ط· ط§ظ„ظƒظˆط¨ظˆظ† ط¨ظ‡ط°ط§ ط§ظ„ط´ط±ظٹظƒ ظپظ‚ط·.',
+            'note' => 'الطلبات المدفوعة لا تعني التسوية البنكية. النتائج تخص فترات ربط الكوبون بهذا الشريك فقط.',
         ]])->header('Cache-Control', 'no-store');
     }
 }

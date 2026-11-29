@@ -169,8 +169,8 @@ class AuthController extends Controller
          */
 
         $abilities = $user->isPlatformOwner()
-            ? ['*']
-            : ['dashboard:access'];
+            ? ['*', \App\Http\Middleware\EnsureDashboardToken::ABILITY]
+            : [\App\Http\Middleware\EnsureDashboardToken::ABILITY];
 
         /*
          |--------------------------------------------------------------------------

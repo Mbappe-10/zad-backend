@@ -446,6 +446,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/cashier/loyalty', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'loyalty']);
         Route::put('/cashier/loyalty', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'saveLoyalty'])->middleware('throttle:30,1');
         Route::get('/cashier/loyalty/lookup', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'lookup'])->middleware('throttle:120,1');
+        Route::match(['get', 'put'], '/cashier/loyalty/card', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'loyaltyCard'])->middleware('throttle:60,1');
+        Route::get('/cashier/orders', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'orders'])->middleware('throttle:120,1');
+        Route::patch('/cashier/orders/{receipt}', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'orderStatus'])->whereNumber('receipt')->middleware('throttle:120,1');
         Route::get('/cashier/attendance', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'attendance']);
         Route::get('/cashier/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'expenses']);
         Route::post('/cashier/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'storeExpense'])->middleware('throttle:60,1');
@@ -1629,6 +1632,9 @@ $zadCashierShared = function (): void {
     Route::get('/loyalty', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'loyalty']);
     Route::put('/loyalty', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'saveLoyalty'])->middleware('throttle:30,1');
     Route::get('/loyalty/lookup', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'lookup'])->middleware('throttle:120,1');
+    Route::match(['get', 'put'], '/loyalty/card', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'loyaltyCard'])->middleware('throttle:60,1');
+    Route::get('/orders', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'orders'])->middleware('throttle:120,1');
+    Route::patch('/orders/{receipt}', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'orderStatus'])->whereNumber('receipt')->middleware('throttle:120,1');
     Route::get('/attendance', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'attendance']);
     Route::get('/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'expenses']);
     Route::post('/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'storeExpense'])->middleware('throttle:60,1');

@@ -115,6 +115,9 @@ class FamilyCashierController extends Controller
             'customer_city' => ['nullable', 'string', 'max:60'],
             'customer_postal' => ['nullable', 'digits:5'],
             'loyalty_redeem' => ['sometimes', 'boolean'],
+            'loyalty_card' => ['nullable', 'string', 'max:120'],
+            'order_pager' => ['sometimes', 'boolean'],
+            'order_eta_minutes' => ['nullable', 'integer', 'min:1', 'max:180'],
         ], [
             'customer_vat_number.regex' => 'رقم العميل الضريبي ١٥ رقم، يبدأ بـ 3 وينتهي بـ 3.',
             'customer_building.digits' => 'رقم مبنى العميل ٤ أرقام.',
@@ -126,6 +129,13 @@ class FamilyCashierController extends Controller
                 'customer_district' => 'الحي', 'customer_city' => 'المدينة', 'customer_postal' => 'الرمز البريدي'] as $k => $label) {
                 abort_if(blank($data[$k] ?? null), 422, 'للفاتورة الضريبية لمنشأة: اكتب '.$label.' للعميل.');
             }
+        }
+        $pager = app(\App\Services\App\CashierPagerService::class);
+        if (! empty($data['loyalty_card']) && $pager->ready()) {
+            // The customer showed his loyalty card QR: it stands for his phone number.
+            $member = $pager->memberByCard($store, $data['loyalty_card']);
+            abort_unless($member, 422, 'بطاقة الولاء هذي مو لمتجرك.');
+            $data['customer_phone'] = '0'.substr($member->phone, 3);
         }
         $ids = collect($data['items'])->pluck('product_id')->filter()->unique()->values();
         $products = Product::query()->where('store_id', $store->id)->whereIn('id', $ids)->get()->keyBy('id');
@@ -188,11 +198,21 @@ class FamilyCashierController extends Controller
                 'customer_postal' => $data['customer_postal'] ?? null,
             ]);
         $loyalty = $growth->ready() ? $growth->applySale($store, $receipt, $redeem) : null;
+        $order = null;
+        if ($pager->ready()) {
+            if ($loyalty && isset($loyalty['id'])) {
+                $loyalty['card_url'] = $pager->cardUrl($pager->cardToken((int) $loyalty['id']));
+            }
+            if (! empty($data['order_pager']) && ($this->cashier->entitlement($store->productiveFamily)['tier'] ?? null) === 'pro') {
+                $order = $pager->orderPayload($pager->startOrder($store, $receipt, (int) ($data['order_eta_minutes'] ?? 10)));
+            }
+        }
         $payload = $this->receipts->payload($receipt);
 
         return response()->json(['message' => 'تم حفظ البيع وإصدار الإيصال.', 'data' => $payload + [
             'loyalty' => $loyalty,
-            'whatsapp' => $growth->whatsappMessage($store, $receipt, $payload['url'], $loyalty),
+            'order' => $order,
+            'whatsapp' => $growth->whatsappMessage($store, $receipt, $payload['url'], $loyalty, $order['order_url'] ?? null),
         ]], 201);
     }
 

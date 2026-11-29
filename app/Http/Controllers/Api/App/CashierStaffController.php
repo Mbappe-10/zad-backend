@@ -100,7 +100,7 @@ class CashierStaffController extends Controller
             'name' => ['required', 'string', 'max:60'],
         ]);
         $owner = $this->staff->ownerRow($store);
-        abort_if($owner->pin_hash === null, 422, 'حددي رمزك أول، عشان تقدرين تفتحين الكاشير على هذا الجهاز.');
+        abort_if($owner->pin_hash === null, 422, 'حدد رمزك أول، عشان تقدر تفتح الكاشير على هذا الجهاز.');
         [$device, $token] = $this->staff->linkDevice($store, $data['kind'], $data['name'], $request->user()->id);
 
         return response()->json([
@@ -130,7 +130,7 @@ class CashierStaffController extends Controller
         ]);
         $from = Carbon::parse($data['from'] ?? now(self::TZ)->toDateString(), self::TZ)->startOfDay();
         $to = Carbon::parse($data['to'] ?? $from->toDateString(), self::TZ)->endOfDay();
-        abort_if($from->diffInDays($to) > 92, 422, 'اختاري فترة ٣ شهور أو أقل.');
+        abort_if($from->diffInDays($to) > 92, 422, 'اختر فترة ٣ شهور أو أقل.');
 
         $base = SaleReceipt::query()->where('store_id', $store->id)->where('status', 'paid')
             ->where('sale_type', '!=', SaleReceipt::TYPE_PLATFORM)
@@ -217,7 +217,7 @@ class CashierStaffController extends Controller
         ]);
         $from = Carbon::parse($data['from'] ?? now(self::TZ)->subDays(29)->toDateString(), self::TZ)->startOfDay();
         $to = Carbon::parse($data['to'] ?? now(self::TZ)->toDateString(), self::TZ)->endOfDay();
-        abort_if($from->diffInDays($to) > 366, 422, 'اختاري سنة أو أقل.');
+        abort_if($from->diffInDays($to) > 366, 422, 'اختر سنة أو أقل.');
         $receipts = SaleReceipt::query()->where('store_id', $store->id)->where('status', 'paid')
             ->whereBetween('issued_at', [$from->copy()->utc(), $to->copy()->utc()])->get(['items', 'sale_type']);
         $rows = [];

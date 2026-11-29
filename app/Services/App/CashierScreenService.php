@@ -70,7 +70,7 @@ class CashierScreenService
             Store::query()->whereKey($store->id)->lockForUpdate()->first();
             $limit = $this->cashier->settings()['screens_limit'];
             $count = CashierDevice::query()->where('store_id', $store->id)->whereIn('kind', self::KINDS)->whereNull('revoked_at')->count();
-            abort_if($count >= $limit, 422, "وصلتِ للحد: {$limit} شاشات.");
+            abort_if($count >= $limit, 422, "وصلت للحد: {$limit} شاشات.");
             $token = Str::random(64);
             $device = CashierDevice::query()->create([
                 'store_id' => $store->id,
@@ -89,7 +89,7 @@ class CashierScreenService
     {
         $code = preg_replace('/\D/', '', $code);
         $poll = Cache::get('screen_pair_code:'.$code);
-        abort_unless(is_string($poll), 422, 'الكود غير صحيح أو انتهى. حدّثي الشاشة وجرّبي مرة ثانية.');
+        abort_unless(is_string($poll), 422, 'الكود غير صحيح أو انتهى. حدّث الشاشة وجرّب مرة ثانية.');
 
         return DB::transaction(function () use ($store, $code, $poll, $kind, $name, $userId): CashierDevice {
             [$device, $token] = $this->createScreen($store, $kind, $name, $userId);
@@ -104,7 +104,7 @@ class CashierScreenService
     public function poll(string $poll): ?string
     {
         $row = Cache::get('screen_pair_poll:'.$poll);
-        abort_unless(is_array($row), 410, 'انتهى الكود. حدّثي الشاشة.');
+        abort_unless(is_array($row), 410, 'انتهى الكود. حدّث الشاشة.');
         if (empty($row['token'])) {
             return null;
         }

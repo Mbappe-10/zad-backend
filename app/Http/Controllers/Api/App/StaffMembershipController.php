@@ -24,7 +24,7 @@ class StaffMembershipController extends Controller
         $member = $this->staff->join($request->user(), $data['code']);
 
         return response()->json([
-            'message' => 'تم! صرتِ ضمن فريق المتجر.',
+            'message' => 'تم! صرت ضمن فريق المتجر.',
             'data' => $this->staff->memberships($request->user())->firstWhere('id', $member->id),
         ]);
     }

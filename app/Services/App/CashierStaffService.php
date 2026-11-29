@@ -131,7 +131,7 @@ class CashierStaffService
             $staff = CashierStaff::query()->whereKey($device->staff_id)->where('store_id', $store->id)
                 ->where('active', true)->whereNull('removed_at')->first();
         }
-        abort_unless($staff !== null || $allowLocked, 423, 'الكاشير مقفل. اختاري اسمك واكتبي رمزك.');
+        abort_unless($staff !== null || $allowLocked, 423, 'الكاشير مقفل. اختر اسمك واكتب رمزك.');
         if ($staff !== null) {
             abort_unless($staff->isOwner() || $this->enabled($store), 403, 'كاشير برو غير مفعّل لهذا المتجر.');
         }
@@ -171,7 +171,7 @@ class CashierStaffService
         return DB::transaction(function () use ($store, $data): array {
             Store::query()->whereKey($store->id)->lockForUpdate()->first();
             abort_if($this->employeeCount($store) >= $this->limit(), 422,
-                'وصلتِ للحد: '.$this->limit().' موظفين في كاشير برو.');
+                'وصلت للحد: '.$this->limit().' موظفين في كاشير برو.');
             $staff = CashierStaff::query()->create([
                 'store_id' => $store->id,
                 'name' => $data['name'],
@@ -210,7 +210,7 @@ class CashierStaffService
 
     public function remove(CashierStaff $staff): void
     {
-        abort_if($staff->isOwner(), 422, 'ما تقدرين تحذفين حساب المالكة.');
+        abort_if($staff->isOwner(), 422, 'ما تقدر تحذف حساب المالكة.');
         $staff->forceFill(['active' => false, 'removed_at' => now(), 'user_id' => null])->save();
         CashierDevice::query()->where('personal_staff_id', $staff->id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
         CashierStaffInvite::query()->where('staff_id', $staff->id)->whereNull('used_at')->delete();
@@ -255,12 +255,12 @@ class CashierStaffService
         return DB::transaction(function () use ($user, $code): CashierStaff {
             $invite = CashierStaffInvite::query()->where('code', $code)->lockForUpdate()->first();
             abort_unless($invite !== null && $invite->used_at === null && $invite->expires_at->isFuture(), 422,
-                'الكود غير صحيح أو انتهى. اطلبي كود جديد من صاحبة المتجر.');
+                'الكود غير صحيح أو انتهى. اطلب كود جديد من صاحبة المتجر.');
             $staff = CashierStaff::query()->whereKey($invite->staff_id)->whereNull('removed_at')->where('active', true)->first();
             abort_unless($staff !== null, 422, 'هذه الدعوة ما عادت صالحة.');
             $ownerFamily = AppProfile::query()->where('user_id', $user->id)->value('productive_family_id');
             $store = Store::query()->find($staff->store_id);
-            abort_if($ownerFamily !== null && (int) $ownerFamily === (int) $store?->productive_family_id, 422, 'هذا متجرك أنتِ.');
+            abort_if($ownerFamily !== null && (int) $ownerFamily === (int) $store?->productive_family_id, 422, 'هذا متجرك أنت.');
             CashierStaff::query()->where('store_id', $staff->store_id)->where('user_id', $user->id)
                 ->whereKeyNot($staff->id)->update(['user_id' => null]);
             $staff->forceFill(['user_id' => $user->id, 'last_seen_at' => now()])->save();
@@ -301,7 +301,7 @@ class CashierStaffService
         $count = CashierDevice::query()->where('store_id', $store->id)->where('kind', $kind)
             ->whereNull('personal_staff_id')->whereNull('revoked_at')->count();
         $limit = $kind === 'cashier' ? self::CASHIER_DEVICE_LIMIT : $this->cashier->settings()['screens_limit'];
-        abort_if($count >= $limit, 422, "وصلتِ للحد: {$limit} أجهزة.");
+        abort_if($count >= $limit, 422, "وصلت للحد: {$limit} أجهزة.");
         $token = Str::random(64);
         $device = CashierDevice::query()->create([
             'store_id' => $store->id,
@@ -350,13 +350,13 @@ class CashierStaffService
     /** @return string the employee's session token on this device */
     public function unlock(CashierDevice $device, int $staffId, string $pin): array
     {
-        abort_if($device->locked_until?->isFuture(), 429, 'محاولات كثيرة. جرّبي بعد دقائق.');
+        abort_if($device->locked_until?->isFuture(), 429, 'محاولات كثيرة. جرّب بعد دقائق.');
         abort_if($device->personal_staff_id !== null && (int) $device->personal_staff_id !== $staffId, 403, 'هذا الجوال لموظفة ثانية.');
         $staff = CashierStaff::query()->whereKey($staffId)->where('store_id', $device->store_id)
             ->where('active', true)->whereNull('removed_at')->first();
         abort_unless($staff !== null, 404, 'الموظفة غير موجودة.');
         abort_unless($staff->pin_hash !== null, 422, $staff->isOwner()
-            ? 'حددي رمزك من جوالك: كاشير زاد ← الموظفين.' : 'ما لها رمز. المالكة تحدده من جوالها.');
+            ? 'حدد رمزك من جوالك: كاشير زاد ← الموظفين.' : 'ما لها رمز. المالكة تحدده من جوالها.');
 
         if (! Hash::check($pin, $staff->pin_hash)) {
             $failed = $device->failed_pins + 1;
@@ -401,7 +401,7 @@ class CashierStaffService
     public function startShift(CashierContext $ctx, float $openingCash): CashierShift
     {
         abort_if($ctx->staff === null, 422, 'الورديات تحتاج تفعيل الموظفين.');
-        abort_if($this->openShift($ctx) !== null, 422, 'عندك وردية مفتوحة. اقفليها أول.');
+        abort_if($this->openShift($ctx) !== null, 422, 'عندك وردية مفتوحة. اقفلها أول.');
 
         return CashierShift::query()->create([
             'store_id' => $ctx->store->id,

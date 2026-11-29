@@ -132,7 +132,7 @@ class SaleReceiptService
                 }
             }
             if (! empty($invoice['vat'])) {
-                abort_unless($store->vat_number, 422, 'أضيفي الرقم الضريبي في بيانات المتجر أول.');
+                abort_unless($store->vat_number, 422, 'أضف الرقم الضريبي في بيانات المتجر أول.');
                 $vat = $tax->vatFor($net);
                 $extra += [
                     'seller_trade_name' => $store->tax_trade_name,

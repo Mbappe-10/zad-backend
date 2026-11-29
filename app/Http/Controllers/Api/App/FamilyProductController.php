@@ -61,7 +61,7 @@ class FamilyProductController extends Controller
         abort_if($data['is_featured'] && $limit === 0, 403, 'المنتجات المميزة متاحة في الباقة الذهبية.');
         if ($data['is_featured'] && ! $product->is_featured) {
             $count = Product::query()->where('store_id', $store->id)->where('is_featured', true)->count();
-            abort_if($count >= $limit, 422, "تقدرين تميّزين {$limit} منتجات بحد أقصى. ألغي تمييز منتج أولاً.");
+            abort_if($count >= $limit, 422, "تقدر تميّز {$limit} منتجات بحد أقصى. ألغِ تمييز منتج أولاً.");
         }
         $product->forceFill(['is_featured' => (bool) $data['is_featured']])->save();
 
@@ -111,7 +111,7 @@ class FamilyProductController extends Controller
                 if ($maxProducts > 0 && $productsCount >= $maxProducts) {
                     throw ValidationException::withMessages([
                         'product' => [
-                            "وصلتِ للحد الأقصى في باقتك ({$maxProducts} منتجات). رقّي باقتك من «إدارة المتجر ← الباقات» لإضافة منتجات أكثر.",
+                            "وصلت للحد الأقصى في باقتك ({$maxProducts} منتجات). رقِّ باقتك من «إدارة المتجر ← الباقات» لإضافة منتجات أكثر.",
                         ],
                     ]);
                 }

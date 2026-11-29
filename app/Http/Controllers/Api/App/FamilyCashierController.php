@@ -143,7 +143,7 @@ class FamilyCashierController extends Controller
         $customItems = collect($data['items'])->filter(fn ($i) => empty($i['product_id']));
         if ($customItems->isNotEmpty()) {
             abort_unless($this->cashier->entitlement($store->productiveFamily)['tier'] === 'pro', 422,
-                'أضيفي المنتج في متجرك على زاد سينك عشان يطلع لك هنا.');
+                'أضف المنتج في متجرك على زاد سينك عشان يطلع لك هنا.');
         }
         $stockLive = app(\App\Services\App\CashierInventoryService::class)->active($store);
         foreach (collect($data['items'])->groupBy('product_id') as $productId => $lines) {
@@ -180,7 +180,7 @@ class FamilyCashierController extends Controller
             abort_if($max > 0 && $subtotal > 0 && $discount > $subtotal * $max / 100 + 0.001, 422, "أقصى خصم لك {$max}٪.");
         }
         $shift = $this->staffService->openShift($ctx);
-        abort_if($shift === null && ! $ctx->isOwner(), 422, 'افتحي الوردية أول.');
+        abort_if($shift === null && ! $ctx->isOwner(), 422, 'افتح الوردية أول.');
         $receipt = $this->receipts->issueQuickSale($store, $items, $data['payment_method'], $data['channel'],
             $data['customer_phone'] ?? null, $discount + ($redeem['amount'] ?? 0), $ctx->staff ? [
                 'cashier_staff_id' => $ctx->staff->id,
@@ -330,14 +330,14 @@ class FamilyCashierController extends Controller
         if ($toCashierOnly) {
             $limit = $this->cashier->settings()['cashier_only_limit'];
             $count = Product::query()->where('store_id', $store->id)->where('cashier_only', true)->count();
-            abort_if($count >= $limit, 422, "وصلتِ لحد منتجات الكاشير ({$limit}).");
+            abort_if($count >= $limit, 422, "وصلت لحد منتجات الكاشير ({$limit}).");
 
             return;
         }
         $platform = (int) app(\App\Services\App\PlatformOperationGate::class)->number('products_categories', 'maximumProductsPerStore', 10);
         $limit = app(\App\Services\App\FamilyStorefrontService::class)->productLimit($store, $platform);
         $count = Product::query()->where('store_id', $store->id)->onlineVisible()->count();
-        abort_if($limit > 0 && $count >= $limit, 422, "باقتك تسمح بـ {$limit} منتجات في المتجر أونلاين. رقّي باقتك لعرض منتجات أكثر.");
+        abort_if($limit > 0 && $count >= $limit, 422, "باقتك تسمح بـ {$limit} منتجات في المتجر أونلاين. رقِّ باقتك لعرض منتجات أكثر.");
     }
 
     public function saveMaterial(Request $request, ?\App\Models\CashierMaterial $material = null): JsonResponse
@@ -357,7 +357,7 @@ class FamilyCashierController extends Controller
         $inventory = app(\App\Services\App\CashierInventoryService::class);
         $material = DB::transaction(function () use ($data, $material, $store, $inventory): \App\Models\CashierMaterial {
             if (! $material) {
-                abort_if(\App\Models\CashierMaterial::query()->where('store_id', $store->id)->count() >= 500, 422, 'وصلتِ للحد الأقصى للمواد.');
+                abort_if(\App\Models\CashierMaterial::query()->where('store_id', $store->id)->count() >= 500, 422, 'وصلت للحد الأقصى للمواد.');
                 $material = \App\Models\CashierMaterial::query()->create([
                     'store_id' => $store->id, 'name' => $data['name'], 'unit' => $data['unit'],
                     'kind' => $data['kind'] ?? 'raw', 'unit_cost' => $data['unit_cost'] ?? 0, 'low_alert' => $data['low_alert'] ?? null,
@@ -409,7 +409,7 @@ class FamilyCashierController extends Controller
             \App\Models\CashierRecipeItem::query()->where('product_id', $product->id)->delete();
             foreach ($data['items'] as $item) {
                 $perUnit = isset($item['per_unit']) ? (float) $item['per_unit'] : (isset($item['yield']) ? 1 / (float) $item['yield'] : null);
-                abort_if($perUnit === null, 422, 'حددي الكمية لكل مادة.');
+                abort_if($perUnit === null, 422, 'حدد الكمية لكل مادة.');
                 \App\Models\CashierRecipeItem::query()->updateOrCreate(
                     ['product_id' => $product->id, 'material_id' => $item['material_id']],
                     ['per_unit' => round($perUnit, 5)],

@@ -47,7 +47,7 @@ class JobApplicationTest extends TestCase
     public function test_hr_sees_and_filters_applicants(): void
     {
         $this->apply()->assertCreated();
-        $this->apply(['kind' => 'job', 'phone' => '0501111111', 'name' => 'سالم', 'area' => 'التقنية والمنتج'])->assertCreated();
+        $this->apply(['kind' => 'job', 'phone' => '0501111111', 'name' => 'سالم', 'email' => 'salem@example.com', 'area' => 'التقنية والمنتج'])->assertCreated();
 
         $this->getJson('/api/job-applications')->assertUnauthorized();
 

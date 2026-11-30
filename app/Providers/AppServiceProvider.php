@@ -132,7 +132,7 @@ class AppServiceProvider extends ServiceProvider
         // Self-service ordering: each limit counts on its own, so a customer polling her
         // order page never uses up the sends, and per store so one shop can't block another.
         RateLimiter::for('job-applications', fn (Request $request) => [
-            Limit::perMinute(3)->by('job:'.$request->ip()),
+            Limit::perMinute(6)->by('job:'.$request->ip()),
             Limit::perDay(20)->by('job-day:'.$request->ip()),
         ]);
         RateLimiter::for('self-order-place', fn (Request $request) => [

@@ -971,6 +971,8 @@ class LaunchAnalyticsController extends Controller
             'status' => [$campaign ? 'sometimes' : 'nullable', Rule::in(['draft', 'scheduled', 'active', 'paused', 'completed'])],
             'landing_path' => ['nullable', 'string', 'max:500', 'regex:/^\//'],
             'description' => ['nullable', 'string', 'max:3000'],
+            'platform' => ['nullable', Rule::in(\App\Support\AdPlatform::PLATFORMS)],
+            'external_campaign_id' => ['nullable', 'string', 'max:64'],
         ]);
     }
 

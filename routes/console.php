@@ -186,3 +186,6 @@ Artisan::command('zad:cashier-attendance-close', function (): void {
 })->purpose('Close attendance records left open for more than 16 hours');
 
 Schedule::command('zad:cashier-attendance-close')->hourly()->withoutOverlapping(10);
+
+// Campaign analytics: TikTok spend / impressions every hour (no-op until the token is set).
+Schedule::command('zad:sync-tiktok-ads --days=3')->hourly()->withoutOverlapping();

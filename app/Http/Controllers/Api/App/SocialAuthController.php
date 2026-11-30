@@ -275,6 +275,8 @@ class SocialAuthController extends Controller
                 'max:180',
                 'regex:/^(productive_family|driver)\.[A-Za-z0-9_-]{32,128}$/',
             ],
+            'launch_session_token' => ['nullable', 'string', 'max:128'],
+            'guest_session_id' => ['nullable', 'uuid', 'exists:app_guest_sessions,id'],
         ]);
 
         $cached = Cache::pull(
@@ -300,6 +302,17 @@ class SocialAuthController extends Controller
                 'message' =>
                     'تعذر التحقق من جلسة تسجيل Google. أعد المحاولة.',
             ], 422);
+        }
+
+        // The web sign-up (the path ad and bio links take) credits the campaign that
+        // brought this visitor, like the in-app Google sign-in already does.
+        $userId = (int) data_get($cached['payload'], 'user.id', 0);
+        if ($userId > 0 && filled($data['launch_session_token'] ?? null)) {
+            $this->launchAttribution->claim(
+                $data['launch_session_token'],
+                $userId,
+                $data['guest_session_id'] ?? null,
+            );
         }
 
         return response()->json(

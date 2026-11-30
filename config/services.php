@@ -93,4 +93,10 @@ return [
         'basic_auth' => env('ZAD_WORKGROUP_OLLAMA_BASIC_AUTH'),
     ],
 
+    // Campaign analytics: TikTok Marketing API (read-only reports).
+    'tiktok_ads' => [
+        'token' => env('TIKTOK_ADS_TOKEN'),
+        'advertiser_id' => env('TIKTOK_ADVERTISER_ID'),
+    ],
+
 ];

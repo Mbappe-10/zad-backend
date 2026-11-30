@@ -1019,6 +1019,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
                 Route::get('/links', [LaunchAnalyticsController::class, 'links']);
                 Route::get('/realtime', [LaunchAnalyticsController::class, 'realtime']);
                 Route::get('/options', [LaunchAnalyticsController::class, 'options']);
+                // Campaign analytics by ad platform (TikTok, Snapchat, Meta, Google, bio link).
+                Route::get('/platforms', [\App\Http\Controllers\Api\Admin\CampaignInsightsController::class, 'platforms']);
+                Route::get('/campaigns/{campaign}/report', [\App\Http\Controllers\Api\Admin\CampaignInsightsController::class, 'report'])->whereNumber('campaign');
                 // Read-only coupon options and dated attribution history.
                 Route::get('/coupon-options', [CreatorCouponLinkController::class, 'coupons']);
                 Route::get('/marketing-hub/partners', [MarketingHubController::class, 'partners']);
@@ -1031,6 +1034,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
             Route::middleware('permission:manage_launch_campaigns')->group(function (): void {
                 Route::post('/campaigns', [LaunchAnalyticsController::class, 'storeCampaign']);
+                Route::post('/campaigns/{campaign}/ad-stats', [\App\Http\Controllers\Api\Admin\CampaignInsightsController::class, 'storeStats'])->whereNumber('campaign');
                 Route::match(['put', 'patch'], '/campaigns/{campaign}', [LaunchAnalyticsController::class, 'updateCampaign']);
                 Route::delete('/campaigns/{campaign}', [LaunchAnalyticsController::class, 'destroyCampaign']);
                 Route::post('/creators', [LaunchAnalyticsController::class, 'storeCreator']);

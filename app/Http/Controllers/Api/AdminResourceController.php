@@ -372,7 +372,19 @@ class AdminResourceController extends Controller
                     'stores.name_ar as store_name_ar',
                     'stores.name_en as store_name_en',
                     'stores.logo_path as store_logo_path',
-                ]);
+                    'products.images',
+                ])
+                // The banner uses the product's own main photo when no ad image is uploaded.
+                ->map(function (object $product): object {
+                    $images = is_string($product->images) ? json_decode($product->images, true) : $product->images;
+                    $first = collect(is_array($images) ? $images : [])
+                        ->first(fn (mixed $image): bool => is_string($image) && trim($image) !== '');
+                    $product->image_url = $first === null ? null
+                        : (preg_match('~^https?://~i', $first) ? $first : \Illuminate\Support\Facades\Storage::disk('public')->url(preg_replace('~^/?(storage/)?~', '', $first)));
+                    unset($product->images);
+
+                    return $product;
+                });
 
             return response()->json([
                 'data' => [

@@ -877,19 +877,22 @@ class LaunchAnalyticsController extends Controller
     public function links(Request $request): JsonResponse
     {
         $filters = $this->analytics->filters($request);
+        // PostgreSQL types a bare NULL as text, which then clashes with the bigint ids
+        // in the other parts of the UNION; give the empty id columns their real type.
+        $nullId = DB::connection()->getDriverName() === 'pgsql' ? 'CAST(NULL AS BIGINT)' : 'NULL';
         $campaignLinks = DB::table('launch_campaigns as campaign')
             ->whereNull('campaign.deleted_at')
-            ->selectRaw("campaign.id AS source_id, 'campaign' AS kind, campaign.name AS label, campaign.id AS campaign_id, campaign.name AS campaign_name, NULL AS creator_id, NULL AS family_id, NULL AS booth, campaign.tracking_code AS tracking_code, campaign.status AS status");
+            ->selectRaw("campaign.id AS source_id, 'campaign' AS kind, campaign.name AS label, campaign.id AS campaign_id, campaign.name AS campaign_name, {$nullId} AS creator_id, {$nullId} AS family_id, NULL AS booth, campaign.tracking_code AS tracking_code, campaign.status AS status");
         $creatorLinks = DB::table('launch_campaign_creators as assignment')
             ->join('launch_campaigns as campaign', 'campaign.id', '=', 'assignment.campaign_id')
             ->join('launch_creators as creator', 'creator.id', '=', 'assignment.creator_id')
             ->whereNull('campaign.deleted_at')->whereNull('creator.deleted_at')
-            ->selectRaw("assignment.id AS source_id, 'creator' AS kind, creator.name AS label, campaign.id AS campaign_id, campaign.name AS campaign_name, creator.id AS creator_id, NULL AS family_id, NULL AS booth, assignment.tracking_code AS tracking_code, assignment.status AS status");
+            ->selectRaw("assignment.id AS source_id, 'creator' AS kind, creator.name AS label, campaign.id AS campaign_id, campaign.name AS campaign_name, creator.id AS creator_id, {$nullId} AS family_id, NULL AS booth, assignment.tracking_code AS tracking_code, assignment.status AS status");
         $familyLinks = DB::table('launch_campaign_families as assignment')
             ->join('launch_campaigns as campaign', 'campaign.id', '=', 'assignment.campaign_id')
             ->join('productive_families as family', 'family.id', '=', 'assignment.family_id')
             ->whereNull('campaign.deleted_at')->whereNull('family.deleted_at')
-            ->selectRaw("assignment.id AS source_id, CASE WHEN assignment.booth_code IS NULL THEN 'family' ELSE 'booth' END AS kind, family.owner_name AS label, campaign.id AS campaign_id, campaign.name AS campaign_name, NULL AS creator_id, family.id AS family_id, assignment.booth_code AS booth, assignment.tracking_code AS tracking_code, assignment.status AS status");
+            ->selectRaw("assignment.id AS source_id, CASE WHEN assignment.booth_code IS NULL THEN 'family' ELSE 'booth' END AS kind, family.owner_name AS label, campaign.id AS campaign_id, campaign.name AS campaign_name, {$nullId} AS creator_id, family.id AS family_id, assignment.booth_code AS booth, assignment.tracking_code AS tracking_code, assignment.status AS status");
         $query = DB::query()->fromSub(
             $campaignLinks->unionAll($creatorLinks)->unionAll($familyLinks),
             'tracking_links',

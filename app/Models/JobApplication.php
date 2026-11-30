@@ -12,7 +12,7 @@ class JobApplication extends Model
 
     public const STATUSES = ['new', 'reviewed', 'contacted', 'accepted', 'rejected'];
 
-    protected $fillable = ['kind', 'name', 'phone', 'email', 'area', 'area_other', 'city', 'message', 'status', 'ip_hash'];
+    protected $fillable = ['kind', 'name', 'phone', 'email', 'area', 'area_other', 'city', 'tiktok', 'snapchat', 'instagram', 'company', 'message', 'status', 'ip_hash'];
 
     protected $hidden = ['ip_hash'];
 }

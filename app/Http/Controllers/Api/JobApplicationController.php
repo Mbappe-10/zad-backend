@@ -18,15 +18,36 @@ class JobApplicationController extends Controller
             return response()->json(['message' => 'تم استلام طلبك.'], 201);
         }
 
+        // Usernames are kept without the @ and without links.
+        foreach (['tiktok', 'snapchat', 'instagram'] as $network) {
+            $value = trim((string) $request->input($network));
+            $value = preg_replace('~^(https?://)?(www\.)?(tiktok\.com/@|snapchat\.com/add/|instagram\.com/)~i', '', $value);
+            $request->merge([$network => $value === '' ? null : ltrim(rtrim((string) $value, '/'), '@')]);
+        }
+
+        $handle = ['nullable', 'string', 'regex:/^[A-Za-z0-9._-]{2,30}$/'];
         $data = $request->validate([
             'kind' => ['required', Rule::in(JobApplication::KINDS)],
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'phone' => ['required', 'string', 'regex:/^\+?[0-9\s-]{8,20}$/'],
             'email' => ['required', 'email:rfc', 'max:160'],
-            'area' => ['required', Rule::in(JobApplication::AREAS)],
+            'area' => ['nullable', 'required_if:kind,job,partnership', Rule::in(JobApplication::AREAS)],
             'area_other' => ['nullable', 'required_if:area,أخرى', 'string', 'max:120'],
             'city' => ['nullable', 'string', 'max:80'],
+            // A content creator gives at least one of the three usernames.
+            'tiktok' => [...$handle, Rule::requiredIf(fn (): bool => $request->input('kind') === 'influencer'
+                && blank($request->input('snapchat')) && blank($request->input('instagram')))],
+            'snapchat' => $handle,
+            'instagram' => $handle,
+            'company' => ['nullable', 'required_if:kind,agency', 'string', 'max:120'],
             'message' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'tiktok.required' => 'اكتب يوزر واحد على الأقل (تيك توك أو سناب أو إنستقرام).',
+            'tiktok.regex' => 'اكتب اليوزر بس، بدون رابط.',
+            'snapchat.regex' => 'اكتب اليوزر بس، بدون رابط.',
+            'instagram.regex' => 'اكتب اليوزر بس، بدون رابط.',
+            'company.required_if' => 'اكتب اسم الشركة.',
+            'area.required_if' => 'اختر المجال.',
         ]);
 
         $data['phone'] = preg_replace('/[\s-]+/', '', $data['phone']);
@@ -58,7 +79,7 @@ class JobApplicationController extends Controller
             ->when($data['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
             ->when($data['search'] ?? null, function ($q, $v): void {
                 $like = '%'.addcslashes($v, '%_\\').'%';
-                $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('phone', 'like', $like)->orWhere('email', 'like', $like));
+                $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('phone', 'like', $like)->orWhere('email', 'like', $like)->orWhere('tiktok', 'like', $like)->orWhere('snapchat', 'like', $like)->orWhere('instagram', 'like', $like)->orWhere('company', 'like', $like));
             })
             ->latest('id');
 

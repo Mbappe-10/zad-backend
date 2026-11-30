@@ -17,9 +17,14 @@ return new class extends Migration
             $table->string('name', 120);
             $table->string('phone', 20);
             $table->string('email', 160);
-            $table->string('area', 60)->index();
+            $table->string('area', 60)->nullable()->index();
             $table->string('area_other', 120)->nullable();
             $table->string('city', 80)->nullable();
+            // Content creators: usernames only. Marketing agencies: company name.
+            $table->string('tiktok', 40)->nullable();
+            $table->string('snapchat', 40)->nullable();
+            $table->string('instagram', 40)->nullable();
+            $table->string('company', 120)->nullable();
             $table->text('message')->nullable();
             $table->string('status', 20)->default('new')->index();
             $table->string('ip_hash', 64)->nullable();

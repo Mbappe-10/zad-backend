@@ -21,6 +21,7 @@ class JobApplicationTest extends TestCase
             'email' => 'noura@example.com',
             'area' => 'المبيعات والشراكات',
             'city' => 'مكة',
+            'tiktok' => '@noura.cooks',
             'message' => 'عندي حساب طبخ 40 ألف متابع.',
         ], $overrides));
     }
@@ -42,6 +43,17 @@ class JobApplicationTest extends TestCase
 
         $this->apply(['phone' => '0559999999', 'website' => 'http://spam'])->assertCreated();
         $this->assertDatabaseMissing('job_applications', ['phone' => '0559999999']);
+    }
+
+    public function test_creators_give_usernames_and_agencies_their_company(): void
+    {
+        $this->apply(['tiktok' => null])->assertUnprocessable()->assertJsonValidationErrors('tiktok');
+        $this->apply(['tiktok' => null, 'instagram' => 'https://instagram.com/noura_cooks/'])->assertCreated();
+        $this->assertDatabaseHas('job_applications', ['instagram' => 'noura_cooks']);
+
+        $this->apply(['kind' => 'agency', 'phone' => '0502222222', 'area' => null])->assertUnprocessable()->assertJsonValidationErrors('company');
+        $this->apply(['kind' => 'agency', 'phone' => '0502222222', 'area' => null, 'company' => 'وكالة لمعة'])->assertCreated();
+        $this->apply(['kind' => 'job', 'phone' => '0503333333', 'area' => null])->assertUnprocessable()->assertJsonValidationErrors('area');
     }
 
     public function test_hr_sees_and_filters_applicants(): void

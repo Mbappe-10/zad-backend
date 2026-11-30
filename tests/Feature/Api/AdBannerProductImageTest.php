@@ -43,4 +43,37 @@ class AdBannerProductImageTest extends TestCase
         $this->assertNotNull($banner, 'the ad reaches the app');
         $this->assertSame($photo, $banner['media_url']);
     }
+
+    public function test_every_active_ad_reaches_the_app_and_the_ad_code_is_not_a_coupon(): void
+    {
+        $family = ProductiveFamily::query()->create(['code' => 'PF-ADS2', 'owner_name' => 'أسرة', 'phone' => '0551113333', 'status' => 'approved']);
+        $store = Store::query()->create(['productive_family_id' => $family->id, 'name_ar' => 'سوبو', 'slug' => 'sobo-ads', 'status' => 'active', 'is_open' => true]);
+        $products = collect(['حبحبوه', 'كركديه', 'ثلج توت'])->map(fn (string $name, int $i) => Product::query()->forceCreate([
+            'store_id' => $store->id, 'name_ar' => $name, 'price' => 5 + $i, 'status' => 'active',
+            'is_available' => true, 'preparation_minutes' => 5, 'package_size' => 'small', 'images' => ["https://res.cloudinary.com/demo/image/upload/p{$i}.jpg"],
+        ]));
+
+        Sanctum::actingAs(User::factory()->create(['is_platform_owner' => true]));
+
+        foreach ($products as $i => $product) {
+            $this->postJson('/api/admin/ads', [
+                'code' => 'AD-'.(1000 + $i),
+                'titleAr' => $product->name_ar,
+                'productId' => $product->id,
+                'status' => 'active',
+                'visible' => true,
+                'startDate' => now()->toDateString(),
+                // ending today still counts as live today
+                'endDate' => $i === 0 ? now()->toDateString() : '',
+            ])->assertSuccessful();
+        }
+
+        \Illuminate\Support\Facades\Cache::flush();
+        $response = $this->getJson('/api/v1/app/bootstrap')->assertOk();
+        $banners = collect($response->json('data.banners') ?? $response->json('banners') ?? []);
+
+        $this->assertCount(3, $banners);
+        $this->assertEqualsCanonicalizing($products->pluck('name_ar')->all(), $banners->pluck('product_name_ar')->all());
+        $this->assertTrue($banners->every(fn (array $banner) => $banner['coupon_code'] === null));
+    }
 }

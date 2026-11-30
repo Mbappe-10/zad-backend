@@ -51,6 +51,16 @@ class JobApplicationController extends Controller
         ]);
 
         $data['phone'] = preg_replace('/[\s-]+/', '', $data['phone']);
+        // Keep only what belongs to the chosen kind.
+        if ($data['kind'] !== 'influencer') {
+            $data['tiktok'] = $data['snapchat'] = $data['instagram'] = null;
+        }
+        if ($data['kind'] !== 'agency') {
+            $data['company'] = null;
+        }
+        if (! in_array($data['kind'], ['job', 'partnership'], true)) {
+            $data['area'] = $data['area_other'] = null;
+        }
         $data['ip_hash'] = hash('sha256', (string) $request->ip().'|'.config('app.key'));
 
         // One open application per phone: a resend updates it instead of piling up.

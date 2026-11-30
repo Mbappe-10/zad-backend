@@ -143,6 +143,13 @@ class LaunchAnalyticsTest extends TestCase
             ->assertJsonPath('data.gmv', 100)
             ->assertJsonPath('data.creator_commission', 3)
             ->assertJsonPath('data.zad_revenue', 10);
+
+        // Every report tab answers with real data in it (production runs on PostgreSQL,
+        // which is strict about mixing text and number columns).
+        foreach (['timeseries', 'funnel', 'creators', 'families', 'campaigns', 'links', 'realtime', 'options'] as $report) {
+            $this->getJson('/api/admin/launch-analytics/'.$report)->assertOk();
+            $this->getJson('/api/admin/launch-analytics/'.$report.'?attribution=first')->assertOk();
+        }
     }
 
     private function campaign(): LaunchCampaign

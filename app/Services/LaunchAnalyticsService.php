@@ -737,7 +737,10 @@ class LaunchAnalyticsService
             return "CASE WHEN orders.customer_id IS NOT NULL THEN 'customer:' || orders.customer_id ELSE 'guest:' || COALESCE(orders.guest_session_id, orders.id) END";
         }
 
-        return "CASE WHEN orders.customer_id IS NOT NULL THEN CONCAT('customer:', orders.customer_id) ELSE CONCAT('guest:', COALESCE(orders.guest_session_id, orders.id)) END";
+        // PostgreSQL will not COALESCE a text column with a bigint, so the id is cast to text.
+        $orderId = DB::connection()->getDriverName() === 'pgsql' ? 'CAST(orders.id AS TEXT)' : 'CAST(orders.id AS CHAR)';
+
+        return "CASE WHEN orders.customer_id IS NOT NULL THEN CONCAT('customer:', orders.customer_id) ELSE CONCAT('guest:', COALESCE(orders.guest_session_id, {$orderId})) END";
     }
 
     private function gmvExpression(): string

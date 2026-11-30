@@ -30,3 +30,36 @@ jobs:
         run: php artisan route:cache && php artisan route:clear
       - name: Family store plans, coupons and receipts
         run: php artisan test tests/Feature/Api/FamilyStoreSubscriptionsTest.php tests/Feature/Api/FamilySubscriptionCouponsTest.php tests/Feature/Api/FamilySalesAndLimitsTest.php tests/Feature/Api/SaleReceiptsTest.php tests/Feature/Api/FamilyPlanDashboardTest.php tests/Feature/Api/CashierZadTest.php tests/Feature/Api/CashierInventoryTest.php tests/Feature/Api/CashierStaffTest.php tests/Feature/Api/CashierScreensTest.php tests/Feature/Api/DeviceLinkTest.php tests/Feature/Api/CashierOperationsTest.php tests/Feature/Api/ReceiptStyleTest.php tests/Feature/Api/ZatcaFlowTest.php tests/Feature/Api/ReturnsAccountabilityTest.php tests/Feature/Api/HomeTierOrderTest.php tests/Feature/Api/CashierSupplyTest.php tests/Feature/Api/CashierGrowthTest.php tests/Feature/Api/CashierPagerTest.php tests/Feature/Api/ZatcaSandboxTest.php tests/Feature/Api/CashierSelfOrderTest.php tests/Feature/Api/CashierScreensProTest.php tests/Feature/SecurityProbeTest.php
+
+  # Production runs on PostgreSQL (Neon): the launch analytics SQL is checked there too.
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: zad
+          POSTGRES_PASSWORD: zad
+          POSTGRES_DB: zad_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U zad" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_DATABASE: zad_test
+      DB_USERNAME: zad
+      DB_PASSWORD: zad
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo_pgsql, pdo_sqlite, gd, zip, intl, bcmath
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Launch analytics on PostgreSQL
+        run: php artisan test tests/Feature/Api/LaunchAnalyticsTest.php tests/Feature/Api/MarketingHubTest.php tests/Feature/Api/CreatorCouponLinkTest.php

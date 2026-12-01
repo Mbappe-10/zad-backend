@@ -94,6 +94,23 @@ class CashierPagerTest extends TestCase
         $this->get('/o/'.basename(parse_url($plain->json('data.url'), PHP_URL_PATH)))->assertNotFound();
     }
 
+    public function test_the_counter_sees_the_customer_phone_for_whatsapp_but_the_order_page_does_not(): void
+    {
+        $coffee = $this->product('موكا', 12);
+        $r = $this->postJson(self::API.'/sales', ['items' => [['product_id' => $coffee->id, 'quantity' => 1]],
+            'payment_method' => 'cash', 'channel' => 'shop', 'order_pager' => true, 'order_eta_minutes' => 2,
+            'customer_phone' => '0551234567'])->assertCreated();
+
+        $board = $this->getJson(self::API.'/orders')->assertOk();
+        $this->assertNotEmpty($board->json('data.preparing.0.customer_phone'));
+        $this->patchJson(self::API.'/orders/'.$r->json('data.id'), ['status' => 'ready'])->assertOk()
+            ->assertJsonPath('data.ready.0.order_no', $r->json('data.order.order_no'));
+
+        $token = basename(parse_url($r->json('data.order.order_url'), PHP_URL_PATH));
+        $status = $this->getJson('/o/'.$token.'/status')->assertOk();
+        $this->assertStringNotContainsString('551234567', $status->getContent());
+    }
+
     public function test_the_loyalty_card_shows_stamps_and_scanning_it_adds_the_next_one(): void
     {
         $coffee = $this->product('لاتيه', 14);

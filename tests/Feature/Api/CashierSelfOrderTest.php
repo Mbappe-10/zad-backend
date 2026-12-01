@@ -136,4 +136,17 @@ class CashierSelfOrderTest extends TestCase
         $feed = app(\App\Services\App\CashierScreenService::class)->feed($this->store->fresh());
         $this->assertStringContainsString('/s/'.$token, $feed['self_order']['url']);
     }
+
+    public function test_owner_picks_the_menu_colour_and_customers_see_it(): void
+    {
+        $this->product('لاتيه', 14);
+        $token = $this->token();
+
+        $this->get('/s/'.$token)->assertOk()->assertSee('#C49A3C', false)->assertSee('لاتيه');
+        $this->putJson(self::API.'/self-orders/settings', ['theme' => 'teal'])->assertOk()
+            ->assertJsonPath('data.theme', 'teal')->assertJsonPath('data.enabled', true);
+        $this->get('/s/'.$token)->assertOk()->assertSee('#0FA3A3', false);
+        $this->putJson(self::API.'/self-orders/settings', ['theme' => 'purple'])->assertUnprocessable();
+        $this->putJson(self::API.'/self-orders/settings', [])->assertUnprocessable();
+    }
 }

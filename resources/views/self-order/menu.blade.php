@@ -2,118 +2,220 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex">
-<meta name="theme-color" content="#0B1B3A">
+<meta name="theme-color" content="{{ $c['bg'] }}">
 <title>اطلب من {{ $menu['store']['name'] }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&display=swap" rel="stylesheet">
 <style>
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  body{margin:0;background:#F3F4F7;font-family:-apple-system,"SF Arabic","Segoe UI",Tahoma,Arial,sans-serif;color:#0B1B3A;padding-bottom:120px}
-  header{background:#0B1B3A;color:#fff;padding:22px 18px 18px;text-align:center}
-  header img{width:64px;height:64px;border-radius:18px;background:#fff;object-fit:cover}
-  header h1{font-size:20px;margin:10px 0 4px} header p{margin:0;color:#C9D3E3;font-size:14px}
-  .steps{display:flex;gap:6px;justify-content:center;margin-top:12px;font-size:12px;color:#fff}
-  .steps span{background:rgba(255,255,255,.12);padding:6px 10px;border-radius:99px}
-  nav{position:sticky;top:0;z-index:5;background:#F3F4F7;display:flex;gap:8px;overflow-x:auto;padding:12px 14px}
-  nav a{flex:none;background:#fff;border-radius:99px;padding:8px 14px;text-decoration:none;color:#0B1B3A;font-weight:800;font-size:14px;border:1px solid #E3E6EC}
-  section{padding:0 14px} h2{font-size:17px;margin:18px 4px 10px}
-  .item{display:flex;gap:12px;align-items:center;background:#fff;border-radius:16px;padding:10px;margin-bottom:10px}
-  .item img,.ph{width:72px;height:72px;border-radius:12px;object-fit:cover;background:#FFF1E8;flex:none}
-  .info{flex:1;min-width:0} .info b{display:block;font-size:15px} .info small{color:#77808F;display:block;margin-top:2px;line-height:1.5;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-  .price{color:#F6691E;font-weight:900;margin-top:4px}
-  .qty{display:flex;align-items:center;gap:8px}
-  .qty button{width:36px;height:36px;border-radius:12px;border:0;font-size:20px;font-weight:900;background:#F6691E;color:#fff}
-  .qty button.m{background:#EEF0F4;color:#0B1B3A} .qty span{min-width:18px;text-align:center;font-weight:900}
-  .bar{position:fixed;inset:auto 0 0 0;background:#fff;box-shadow:0 -10px 30px rgba(11,27,58,.12);padding:14px 16px calc(14px + env(safe-area-inset-bottom));display:none}
-  .bar.on{display:block}
-  .bar button{width:100%;padding:16px;border:0;border-radius:16px;background:#F6691E;color:#fff;font-size:17px;font-weight:900;display:flex;justify-content:space-between}
-  .sheet{position:fixed;inset:0;background:rgba(11,27,58,.55);display:none;align-items:flex-end;z-index:20}
-  .sheet.on{display:flex} .card{background:#fff;width:100%;border-radius:22px 22px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
-  .line{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #E3E6EC;font-size:15px}
-  .total{display:flex;justify-content:space-between;font-weight:900;font-size:18px;margin:12px 0}
-  input,textarea{width:100%;padding:13px;border-radius:12px;border:1px solid #DDE1E7;font-size:16px;margin-top:8px;font-family:inherit}
-  .send{width:100%;margin-top:14px;padding:16px;border:0;border-radius:14px;background:#0B1B3A;color:#fff;font-size:17px;font-weight:900}
-  .send:disabled{opacity:.6} .err{color:#D32F2F;font-weight:800;margin-top:10px} .hint{color:#77808F;font-size:13px;line-height:1.7}
-  .x{float:left;background:#EEF0F4;border:0;border-radius:10px;width:34px;height:34px;font-size:18px}
-  .empty{text-align:center;color:#77808F;padding:40px 20px}
+  :root{--bg:{{ $c['bg'] }};--ink:{{ $c['ink'] }};--mute:{{ $c['mute'] }};--acc:{{ $c['acc'] }};--acc2:{{ $c['acc2'] }};--on:{{ $c['onAcc'] }};--line:{{ $c['line'] }};--glow:{{ $c['acc2'] }}55}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:Tajawal,-apple-system,"SF Arabic","Segoe UI",Tahoma,Arial,sans-serif;padding-bottom:120px;overflow-x:hidden}
+  button{font:inherit;border:0;cursor:pointer}
+  header{text-align:center;padding:30px 18px 16px;background:radial-gradient(120% 90% at 50% -10%,var(--glow),transparent 70%)}
+  header img{width:70px;height:70px;border-radius:50%;object-fit:cover;background:#fff;border:2px solid var(--acc);box-shadow:0 8px 22px var(--glow);animation:float 4s ease-in-out infinite}
+  @keyframes float{50%{transform:translateY(-4px)}}
+  header h1{font-size:22px;font-weight:900;margin:10px 0 2px}
+  header p{margin:0;color:var(--acc);font-weight:800;font-size:14px}
+  nav{position:sticky;top:0;z-index:5;display:flex;justify-content:center;gap:22px;overflow-x:auto;scrollbar-width:none;padding:0 16px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  nav::-webkit-scrollbar{display:none}
+  nav a{flex:none;padding:13px 0;text-decoration:none;color:var(--mute);font-weight:800;font-size:15px;transition:color .25s}
+  nav a.on{color:var(--ink)}
+  nav .ind{position:absolute;bottom:-1px;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:left .4s cubic-bezier(.2,.9,.3,1.2),width .4s}
+  main{max-width:560px;margin:0 auto}
+  h2{font-size:14px;font-weight:900;color:var(--acc);margin:22px 18px 6px;display:flex;align-items:center;gap:8px;scroll-margin-top:60px}
+  h2::after{content:"";flex:1;height:1px;background:var(--line)}
+  .item{display:flex;gap:12px;align-items:center;padding:12px 14px;margin:0 8px;border-radius:22px;transition:background .3s,box-shadow .3s;animation:rise .6s cubic-bezier(.2,.9,.3,1) both}
+  @keyframes rise{from{opacity:0;transform:translateY(18px)}}
+  .item.in{background:#fff;box-shadow:0 10px 24px -10px var(--glow),0 0 0 1px var(--line)}
+  .ph{position:relative;flex:none}
+  .ph img,.ph .no{width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid var(--line);background:#fff;display:block;transition:transform .5s cubic-bezier(.3,1.5,.5,1),border-color .3s}
+  .item.in .ph img,.item.in .ph .no{transform:rotate(-14deg) scale(1.06);border-color:var(--acc)}
+  .ph em{position:absolute;top:-4px;left:-4px;min-width:23px;height:23px;border-radius:12px;background:var(--acc);color:var(--on);font-style:normal;font-size:12px;font-weight:900;display:grid;place-items:center;padding:0 5px;transform:scale(0);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+  .item.in .ph em{transform:scale(1)}
+  .info{flex:1}
+  .info b{display:block;font-size:16px;font-weight:900;line-height:1.3}
+  .info small{color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.45;font-size:13px;margin-top:2px}
+  .price{color:var(--acc);font-weight:900;margin-top:4px;white-space:nowrap}
+  .add{height:38px;padding:0 16px;border-radius:14px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--on);font-weight:900;font-size:14px;box-shadow:0 6px 14px -4px var(--glow);position:relative;overflow:hidden;flex:none}
+  .stp{display:flex;align-items:center;gap:4px;background:#fff;border-radius:14px;padding:3px;box-shadow:0 0 0 1px var(--line);flex:none}
+  .stp button{width:34px;height:34px;border-radius:11px;font-size:20px;font-weight:900;display:grid;place-items:center;position:relative;overflow:hidden;transition:transform .12s}
+  .stp button:active,.add:active{transform:scale(.9)}
+  .stp .p{background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--on)}
+  .stp .m{background:transparent;color:var(--ink)}
+  .stp span{min-width:20px;text-align:center;font-weight:900}
+  .pop{animation:pop .35s cubic-bezier(.3,1.5,.5,1)} @keyframes pop{from{transform:scale(.6);opacity:.3}}
+  .roll{display:inline-block;animation:roll .3s cubic-bezier(.2,.9,.3,1.3)} @keyframes roll{from{transform:translateY(-70%);opacity:0}}
+  .rip{position:absolute;border-radius:50%;background:#fff8;transform:scale(0);animation:rip .5s ease-out forwards;pointer-events:none} @keyframes rip{to{transform:scale(4);opacity:0}}
+  .fly{position:fixed;left:0;top:0;width:58px;height:58px;border-radius:50%;object-fit:cover;z-index:30;pointer-events:none;box-shadow:0 10px 20px #0004}
+  .bar{position:fixed;inset-inline:12px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:536px;margin:0 auto;height:62px;border-radius:20px;background:var(--ink);color:#fff;display:flex;align-items:center;gap:10px;padding:0 10px 0 16px;transform:translateY(140px);transition:transform .45s cubic-bezier(.2,.9,.3,1.2);z-index:8;box-shadow:0 12px 26px #0005}
+  .bar.on{transform:none}
+  .bar .cnt{width:36px;height:36px;border-radius:12px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--on);display:grid;place-items:center;font-weight:900}
+  .bar .tt{flex:1;font-weight:900;font-size:17px;line-height:1.1}.bar .tt small{display:block;font-size:11px;opacity:.7;font-weight:700}
+  .bar .go{background:#fff;color:var(--ink);font-weight:900;font-size:15px;padding:11px 16px;border-radius:14px}
+  .bump{animation:bump .35s} @keyframes bump{40%{transform:scale(1.2)}}
+  .sheet{position:fixed;inset:0;z-index:20;pointer-events:none}
+  .sheet .sc{position:absolute;inset:0;background:#0000;transition:background .3s}
+  .sheet .card{position:absolute;inset-inline:0;bottom:0;max-width:560px;margin:0 auto;max-height:90vh;overflow:auto;background:#fff;border-radius:26px 26px 0 0;padding:12px 18px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .42s cubic-bezier(.2,.9,.3,1)}
+  .sheet.on{pointer-events:auto}.sheet.on .sc{background:#0007}.sheet.on .card{transform:none}
+  .gr{width:42px;height:5px;border-radius:3px;background:#dde1e8;margin:0 auto 12px}
+  .card h3{font-size:20px;font-weight:900;margin:0 0 6px}
+  .line{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #f0f1f4}
+  .line img,.line .no{width:46px;height:46px;border-radius:12px;object-fit:cover;background:var(--line)}
+  .line .nm{flex:1;font-weight:800;font-size:14.5px;line-height:1.3}.line .nm small{display:block;color:var(--acc);font-weight:900}
+  label{display:block;font-size:13px;font-weight:800;color:var(--mute);margin-top:12px}
+  input,textarea{width:100%;padding:12px 13px;border-radius:14px;border:1px solid var(--line);background:#fafafa;font:600 16px Tajawal,sans-serif;margin-top:5px;color:var(--ink);resize:none}
+  input:focus,textarea:focus{outline:2px solid var(--acc2);outline-offset:0}
+  .total{display:flex;justify-content:space-between;font-weight:900;font-size:18px;margin:14px 0 4px}
+  .send{width:100%;margin-top:10px;height:54px;border-radius:16px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--on);font-size:17px;font-weight:900}
+  .send:disabled{opacity:.6}
+  .err{color:#D32F2F;font-weight:800;margin-top:10px;min-height:1px}
+  .hint{color:var(--mute);font-size:13px;text-align:center;margin:8px 0 0}
+  .empty{text-align:center;color:var(--mute);padding:40px 20px}
+  .toast{position:fixed;top:14px;left:50%;translate:-50% -40px;background:var(--ink);color:#fff;font-size:13px;font-weight:800;padding:9px 15px;border-radius:13px;opacity:0;transition:.3s;z-index:40;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis}
+  .toast.on{opacity:1;translate:-50% 0}
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
 </style>
 </head>
 <body>
 <header>
   @if($logo)<img src="{{ $logo }}" alt="">@endif
   <h1>{{ $menu['store']['name'] }}</h1>
-  <p>اطلب من جوالك وادفع عند الكاشير</p>
-  <div class="steps"><span>١ اختر</span><span>٢ أرسل</span><span>٣ ادفع برقم طلبك</span></div>
+  <p>اطلب بنفسك · ادفع عند الكاشير</p>
 </header>
 @if(count($menu['categories']) > 1)
-<nav>@foreach($menu['categories'] as $i => $c)<a href="#c{{ $i }}">{{ $c['name'] }}</a>@endforeach</nav>
+<nav id="nav">@foreach($menu['categories'] as $i => $cat)<a href="#c{{ $i }}" data-c="{{ $i }}" class="{{ $i === 0 ? 'on' : '' }}">{{ $cat['name'] }}</a>@endforeach<span class="ind"></span></nav>
 @endif
-@forelse($menu['categories'] as $i => $c)
+<main>
+@forelse($menu['categories'] as $i => $cat)
 <section id="c{{ $i }}">
-  <h2>{{ $c['name'] }}</h2>
-  @foreach($c['products'] as $p)
-  <div class="item">
-    @if($p['image_url'])<img src="{{ $p['image_url'] }}" alt="" loading="lazy">@else<div class="ph"></div>@endif
+  <h2>{{ $cat['name'] }}</h2>
+  @foreach($cat['products'] as $k => $p)
+  <div class="item" style="animation-delay:{{ min($k, 6) * 60 }}ms" data-id="{{ $p['id'] }}" data-name="{{ $p['name'] }}" data-price="{{ $p['price'] }}" data-img="{{ $p['image_url'] ?? '' }}">
+    <div class="ph">@if($p['image_url'])<img src="{{ $p['image_url'] }}" alt="" loading="lazy">@else<div class="no"></div>@endif<em></em></div>
     <div class="info"><b>{{ $p['name'] }}</b>@if($p['description'])<small>{{ $p['description'] }}</small>@endif
       <div class="price">{{ rtrim(rtrim(number_format($p['price'], 2, '.', ''), '0'), '.') }} ر.س</div></div>
-    <div class="qty" data-id="{{ $p['id'] }}" data-name="{{ $p['name'] }}" data-price="{{ $p['price'] }}">
-      <button class="m" type="button" aria-label="أنقص">−</button><span>0</span><button type="button" aria-label="أضف">+</button>
-    </div>
+    <div class="ctl"></div>
   </div>
   @endforeach
 </section>
 @empty
 <div class="empty">المنيو فاضي الحين، اطلب من الكاشير مباشرة.</div>
 @endforelse
+</main>
 
-<div class="bar" id="bar"><button type="button" id="review"><span>راجع طلبك</span><span id="barTotal"></span></button></div>
+<div class="bar" id="bar"><span class="cnt" id="cnt">0</span><span class="tt"><small>المجموع</small><span id="barTotal"></span></span><button class="go" type="button" id="review">راجع وأرسل</button></div>
 
-<div class="sheet" id="sheet"><div class="card">
-  <button class="x" type="button" id="close" aria-label="إغلاق">×</button>
-  <h2 style="margin-top:4px">طلبك</h2>
+<div class="sheet" id="sheet"><div class="sc" id="scrim"></div><div class="card">
+  <div class="gr"></div>
+  <h3>طلبك</h3>
   <div id="lines"></div>
-  <div class="total"><span>الإجمالي</span><span id="sumTotal"></span></div>
-  <input id="name" maxlength="60" placeholder="اسمك (اختياري) — ينادونك فيه">
-  <input id="phone" inputmode="tel" maxlength="15" placeholder="جوالك (اختياري) — لنقاط الولاء">
-  <textarea id="note" maxlength="200" rows="2" placeholder="ملاحظة (اختياري)"></textarea>
+  <label for="name">اسمك (عشان ننادي عليك)</label><input id="name" maxlength="60" placeholder="اختياري">
+  <label for="phone">جوالك (لنقاط الولاء)</label><input id="phone" inputmode="tel" maxlength="15" placeholder="اختياري">
+  <label for="note">ملاحظة على الطلب</label><textarea id="note" maxlength="200" rows="2" placeholder="اختياري"></textarea>
+  <div class="total"><span>المجموع</span><span id="sumTotal"></span></div>
   <div class="err" id="err"></div>
   <button class="send" type="button" id="send">أرسل الطلب للكاشير</button>
   <p class="hint">الدفع عند الكاشير. بعد الإرسال يطلع لك رقم طلبك.</p>
 </div></div>
+<div class="toast" id="toast"></div>
 
 <script>
 (function(){
-  var cart = {}, api = @json(url('/api/v1/self-order/'.$token.'/orders'));
+  var cart = {}, last = null, morph = false, api = @json(url('/api/v1/self-order/'.$token.'/orders'));
+  var items = Array.prototype.slice.call(document.querySelectorAll('.item'));
   var fmt = function(n){ return (Math.round(n*100)/100).toString() + ' ر.س'; };
   function total(){ var t=0; Object.keys(cart).forEach(function(k){ t += cart[k].price*cart[k].q; }); return t; }
   function count(){ var c=0; Object.keys(cart).forEach(function(k){ c += cart[k].q; }); return c; }
-  function refresh(){
-    document.querySelectorAll('.qty').forEach(function(el){ var it=cart[el.dataset.id]; el.querySelector('span').textContent = it ? it.q : 0; });
-    var bar=document.getElementById('bar'); bar.classList.toggle('on', count()>0);
-    document.getElementById('barTotal').textContent = count()+' • '+fmt(total());
+  function ctl(id){
+    var it = cart[id], pop = (last === id && morph) ? ' pop' : '';
+    if (!it) return '<button type="button" class="add'+pop+'" data-a="+" data-id="'+id+'">أضف +</button>';
+    return '<div class="stp'+pop+'"><button type="button" class="p" data-a="+" data-id="'+id+'" aria-label="أضف">+</button><span><span class="'+(last===id?'roll':'')+'">'+it.q+'</span></span><button type="button" class="m" data-a="-" data-id="'+id+'" aria-label="أنقص">−</button></div>';
   }
-  document.querySelectorAll('.qty').forEach(function(el){
-    var id=el.dataset.id, btn=el.querySelectorAll('button');
-    btn[1].onclick=function(){ var it=cart[id]||{name:el.dataset.name,price:parseFloat(el.dataset.price),q:0}; if(it.q<20){it.q++;} cart[id]=it; refresh(); };
-    btn[0].onclick=function(){ var it=cart[id]; if(!it) return; it.q--; if(it.q<=0) delete cart[id]; refresh(); };
+  function refresh(){
+    items.forEach(function(el){
+      var id = el.dataset.id, it = cart[id];
+      el.classList.toggle('in', !!it);
+      el.querySelector('.ph em').textContent = it ? it.q : '';
+      if (el._q !== (it ? it.q : 0) || el._first === undefined) { el.querySelector('.ctl').innerHTML = ctl(id); el._q = it ? it.q : 0; el._first = 1; }
+    });
+    var n = count(), c = document.getElementById('cnt');
+    document.getElementById('bar').classList.toggle('on', n > 0);
+    c.textContent = n; c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump');
+    document.getElementById('barTotal').textContent = fmt(total());
+    morph = false;
+  }
+  var toast = document.getElementById('toast'), tt;
+  function say(t){ toast.textContent = t; toast.classList.add('on'); clearTimeout(tt); tt = setTimeout(function(){ toast.classList.remove('on'); }, 1300); }
+  function fly(img){
+    if (!img || !img.src) return;
+    var a = img.getBoundingClientRect(), b = document.getElementById('cnt').getBoundingClientRect();
+    if (!b.width) b = {left: innerWidth - 60, top: innerHeight - 60};
+    var f = document.createElement('img'); f.src = img.src; f.className = 'fly'; document.body.appendChild(f);
+    if (!f.animate) { f.remove(); return; }
+    f.animate([
+      {transform:'translate('+a.left+'px,'+a.top+'px) scale(1)'},
+      {transform:'translate('+((a.left+b.left)/2)+'px,'+(Math.min(a.top,b.top)-80)+'px) scale(.8)', offset:.5},
+      {transform:'translate('+b.left+'px,'+b.top+'px) scale(.25)', opacity:.6}
+    ], {duration:650, easing:'cubic-bezier(.5,0,.3,1)'}).onfinish = function(){ f.remove(); };
+  }
+  function change(id, dir, btn){
+    var el = items.filter(function(x){ return x.dataset.id === String(id); })[0]; if (!el) return;
+    var it = cart[id] || {name:el.dataset.name, price:parseFloat(el.dataset.price), img:el.dataset.img, q:0}, was = it.q;
+    if (dir === '+') { if (it.q >= 20) return; it.q++; } else { it.q--; }
+    last = String(id); morph = (dir === '+' && was === 0) || (dir === '-' && was === 1);
+    if (it.q <= 0) delete cart[id]; else cart[id] = it;
+    if (dir === '+' && btn && btn.closest('.item')) { fly(el.querySelector('.ph img')); say('انضاف ' + it.name); }
+    refresh();
+  }
+  document.addEventListener('click', function(e){
+    var b = e.target.closest('[data-a]'); if (!b) return;
+    var r = b.getBoundingClientRect(), sp = document.createElement('span'); sp.className = 'rip';
+    sp.style.cssText = 'width:'+r.width+'px;height:'+r.width+'px;left:'+(e.clientX-r.left-r.width/2)+'px;top:'+(e.clientY-r.top-r.width/2)+'px';
+    b.appendChild(sp);
+    change(b.dataset.id, b.dataset.a, b);
+    if (b.closest('#lines')) { if (!count()) closeSheet(); else openSheet(); }
   });
-  var sheet=document.getElementById('sheet');
-  document.getElementById('review').onclick=function(){
-    var html=''; Object.keys(cart).forEach(function(k){ var it=cart[k]; var d=document.createElement('div'); d.textContent=it.q+' × '+it.name; html+='<div class="line"><span>'+d.innerHTML+'</span><span>'+fmt(it.price*it.q)+'</span></div>'; });
-    document.getElementById('lines').innerHTML=html; document.getElementById('sumTotal').textContent=fmt(total()); sheet.classList.add('on');
-  };
-  document.getElementById('close').onclick=function(){ sheet.classList.remove('on'); };
-  var send=document.getElementById('send'), err=document.getElementById('err');
-  send.onclick=function(){
-    if(!count()) return; send.disabled=true; err.textContent='';
-    var body={items:Object.keys(cart).map(function(k){return {product_id:parseInt(k,10),quantity:cart[k].q};}),
-      customer_name:document.getElementById('name').value||null, customer_phone:document.getElementById('phone').value||null, note:document.getElementById('note').value||null};
-    fetch(api,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(body)})
-      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok,status:r.status,j:j}; }); })
+  // sliding category indicator that follows the scroll
+  var nav = document.getElementById('nav');
+  if (nav) {
+    var links = Array.prototype.slice.call(nav.querySelectorAll('a')), ind = nav.querySelector('.ind'), lock = 0;
+    var setOn = function(a){ links.forEach(function(x){ x.classList.toggle('on', x === a); }); ind.style.left = a.offsetLeft + 'px'; ind.style.width = a.offsetWidth + 'px'; };
+    setOn(links[0]);
+    links.forEach(function(a){ a.addEventListener('click', function(){ lock = Date.now(); setOn(a); }); });
+    addEventListener('resize', function(){ setOn(nav.querySelector('a.on') || links[0]); });
+    addEventListener('scroll', function(){
+      if (Date.now() - lock < 800) return;
+      var cur = links[0];
+      links.forEach(function(a){ var s = document.getElementById('c' + a.dataset.c); if (s && s.getBoundingClientRect().top < 90) cur = a; });
+      if (!cur.classList.contains('on')) setOn(cur);
+    }, {passive:true});
+  }
+  var sheet = document.getElementById('sheet');
+  function esc(t){ var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+  function openSheet(){
+    var html = '';
+    Object.keys(cart).forEach(function(k){ var it = cart[k];
+      html += '<div class="line">' + (it.img ? '<img src="'+esc(it.img)+'" alt="">' : '<div class="no"></div>') + '<div class="nm">'+esc(it.name)+'<small>'+fmt(it.price*it.q)+'</small></div>' + ctl(k) + '</div>'; });
+    document.getElementById('lines').innerHTML = html; document.getElementById('sumTotal').textContent = fmt(total()); sheet.classList.add('on');
+  }
+  function closeSheet(){ sheet.classList.remove('on'); }
+  document.getElementById('review').onclick = openSheet;
+  document.getElementById('scrim').onclick = closeSheet;
+  var send = document.getElementById('send'), err = document.getElementById('err');
+  send.onclick = function(){
+    if (!count()) return; send.disabled = true; err.textContent = '';
+    var body = {items:Object.keys(cart).map(function(k){ return {product_id:parseInt(k,10), quantity:cart[k].q}; }),
+      customer_name:document.getElementById('name').value || null, customer_phone:document.getElementById('phone').value || null, note:document.getElementById('note').value || null};
+    fetch(api, {method:'POST', headers:{'Content-Type':'application/json','Accept':'application/json'}, body:JSON.stringify(body)})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, status:r.status, j:j}; }); })
       .then(function(res){
-        if(res.ok && res.j.data && res.j.data.url){ location.href=res.j.data.url; return; }
-        var m=(res.j && (res.j.errors ? Object.values(res.j.errors)[0][0] : res.j.message)) || 'تعذّر الإرسال، حاول مرة ثانية.';
-        if(res.status===429) m='محاولات كثيرة، انتظر دقيقة وحاول.'; err.textContent=m; send.disabled=false;
-      }).catch(function(){ err.textContent='تأكد من الإنترنت وحاول مرة ثانية.'; send.disabled=false; });
+        if (res.ok && res.j.data && res.j.data.url) { location.href = res.j.data.url; return; }
+        var m = (res.j && (res.j.errors ? Object.values(res.j.errors)[0][0] : res.j.message)) || 'تعذّر الإرسال، حاول مرة ثانية.';
+        if (res.status === 429) m = 'محاولات كثيرة، انتظر دقيقة وحاول.'; err.textContent = m; send.disabled = false;
+      }).catch(function(){ err.textContent = 'تأكد من الإنترنت وحاول مرة ثانية.'; send.disabled = false; });
   };
+  refresh();
+  document.getElementById('cnt').classList.remove('bump');
 })();
 </script>
 </body>

@@ -11,6 +11,7 @@ use App\Models\LaunchEvent;
 use App\Models\LaunchOrderAttribution;
 use App\Models\Order;
 use App\Models\ProductiveFamily;
+use App\Support\AdPlatform;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -132,6 +133,12 @@ class LaunchAttributionService
                         ->orWhere('tracking_code', $campaignValue);
                 })
                 ->first();
+
+            // An ad link (utm_source=tiktok&utm_campaign=cashier_pro) names a campaign the
+            // dashboard has not seen yet: open it under its platform so it shows up by itself.
+            if ($campaign === null) {
+                $campaign = $this->autoCampaign($campaignValue, $parameters['source'] ?? null);
+            }
         }
 
         $creator = null;
@@ -536,6 +543,35 @@ class LaunchAttributionService
             min($eligibleZadRevenue, max(0, $amount)),
             2
         );
+    }
+
+    private function autoCampaign(string $code, ?string $source): ?LaunchCampaign
+    {
+        $platform = AdPlatform::fromSource($source);
+
+        if ($platform === 'other' || ! preg_match('/^[A-Za-z0-9_-]{2,60}$/', $code)) {
+            return null;
+        }
+
+        // A ceiling so random links can never fill the table.
+        if (LaunchCampaign::query()->where('auto_created', true)->count() >= 300) {
+            return null;
+        }
+
+        try {
+            return LaunchCampaign::query()->firstOrCreate(
+                ['code' => $code],
+                [
+                    'name' => $code,
+                    'tracking_code' => 'auto-'.Str::lower(Str::random(12)),
+                    'status' => 'active',
+                    'platform' => $platform,
+                    'auto_created' => true,
+                ],
+            );
+        } catch (\Illuminate\Database\QueryException) {
+            return LaunchCampaign::query()->where('code', $code)->first();
+        }
     }
 
     private function campaignCanTrack(?LaunchCampaign $campaign): bool

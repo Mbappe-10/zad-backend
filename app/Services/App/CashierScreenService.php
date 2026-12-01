@@ -244,7 +244,7 @@ class CashierScreenService
             $items = $items->map($mark);
         }
 
-        $publicWeb = rtrim((string) env('ZAD_PUBLIC_WEB_URL', 'https://zad-sync-sa.onrender.com'), '/');
+        $publicWeb = rtrim((string) config('zad_runtime.public_web_url', 'https://zad-sync-sa.onrender.com'), '/');
 
         return [
             'store' => [

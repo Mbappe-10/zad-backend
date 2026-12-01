@@ -33,7 +33,7 @@ class PublicSaleReceiptController extends Controller
             'r' => $this->receipts->payload($receipt),
             'pdfUrl' => url('/r/'.$token.'/pdf'),
             'whatsapp' => $this->receipts->whatsappUrl($receipt),
-            'appUrl' => config('services.zad.app_url', env('ZAD_APP_URL', 'https://zad-sync-sa.onrender.com')),
+            'appUrl' => config('services.zad.app_url', config('zad_runtime.app_url', 'https://zad-sync-sa.onrender.com')),
         ])->header('X-Robots-Tag', 'noindex');
     }
 

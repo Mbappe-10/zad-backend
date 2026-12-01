@@ -139,10 +139,45 @@ class FamilyStorefrontService
 
     public function entitlement(?ProductiveFamily $family): array
     {
-        $grant = $family ? $this->currentGrant($family->id) : null;
-        $plan = FamilyStorePlan::query()->where('code', $grant?->plan_code ?? 'free')->first();
-        $plan ??= FamilyStorePlan::query()->where('code', 'free')->first();
+        // The home feed asks for the same store's plan once per product, which
+        // was 2–3 queries each time. A read-only web request can't change a
+        // plan, so it reuses the first answer. Writes and console jobs (no route) don't.
+        $request = request();
+        $memo = $request->route() !== null && $request->isMethodSafe();
+        $attributes = $request->attributes;
+        $memoKey = 'zad.catalog.entitlement.'.($family?->id ?? 0);
+        if ($memo && $attributes->has($memoKey)) {
+            return $attributes->get($memoKey);
+        }
 
+        $grant = $family ? $this->currentGrant($family->id) : null;
+        $plan = $this->planByCode($grant?->plan_code ?? 'free');
+        $plan ??= $this->planByCode('free');
+
+        $result = $this->entitlementPayload($grant, $plan);
+        if ($memo) {
+            $attributes->set($memoKey, $result);
+        }
+
+        return $result;
+    }
+
+    private function planByCode(string $code): ?FamilyStorePlan
+    {
+        $request = request();
+        if ($request->route() === null || ! $request->isMethodSafe()) {
+            return FamilyStorePlan::query()->where('code', $code)->first();
+        }
+        $key = 'zad.catalog.plan.'.$code;
+        if (! $request->attributes->has($key)) {
+            $request->attributes->set($key, FamilyStorePlan::query()->where('code', $code)->first());
+        }
+
+        return $request->attributes->get($key);
+    }
+
+    private function entitlementPayload(mixed $grant, ?FamilyStorePlan $plan): array
+    {
         return [
             'plan' => $plan?->code ?? 'free',
             'capabilities' => $plan?->capabilities ?? [],

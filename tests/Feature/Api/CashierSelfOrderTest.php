@@ -89,8 +89,9 @@ class CashierSelfOrderTest extends TestCase
         $this->patchJson(self::API.'/self-orders/'.$id, ['status' => 'taken'])->assertOk();
         $sale = $this->postJson(self::API.'/sales', ['items' => [['product_id' => $latte->id, 'quantity' => 2], ['product_id' => $cake->id, 'quantity' => 1]],
             'payment_method' => 'cash', 'channel' => 'shop'])->assertCreated();
+        // Paid orders stay on the counter until handed over, so "ready" can still ring.
         $this->patchJson(self::API.'/self-orders/'.$id, ['status' => 'paid', 'sale_receipt_id' => $sale->json('data.id')])->assertOk()
-            ->assertJsonCount(0, 'data.orders');
+            ->assertJsonCount(1, 'data.orders')->assertJsonPath('data.orders.0.paid', true);
 
         $status = str_replace('/s/'.$token.'/o/', '/api/v1/self-order/'.$token.'/orders/', $page).'/status';
         $this->getJson($status)->assertOk()->assertJsonPath('data.status', 'paid');
@@ -148,5 +149,29 @@ class CashierSelfOrderTest extends TestCase
         $this->get('/s/'.$token)->assertOk()->assertSee('#0FA3A3', false);
         $this->putJson(self::API.'/self-orders/settings', ['theme' => 'purple'])->assertUnprocessable();
         $this->putJson(self::API.'/self-orders/settings', [])->assertUnprocessable();
+    }
+
+    public function test_counter_gives_a_time_then_ready_rings_the_customer_page(): void
+    {
+        $latte = $this->product('لاتيه', 14);
+        $token = $this->token();
+        $r = $this->postJson('/api/v1/self-order/'.$token.'/orders', [
+            'items' => [['product_id' => $latte->id, 'quantity' => 1]], 'customer_phone' => '0551234567',
+        ])->assertCreated();
+        $status = str_replace('/s/'.$token.'/o/', '/api/v1/self-order/'.$token.'/orders/', parse_url($r->json('data.url'), PHP_URL_PATH)).'/status';
+        $id = $this->getJson(self::API.'/self-orders')->json('data.orders.0.id');
+
+        $this->patchJson(self::API.'/self-orders/'.$id, ['eta_minutes' => 3])->assertOk()
+            ->assertJsonPath('data.orders.0.eta_minutes', 3)->assertJsonPath('data.orders.0.ready', false);
+        $this->assertNotNull($this->getJson($status)->json('data.eta_at'));
+        $this->assertFalse($this->getJson($status)->json('data.ready'));
+
+        $this->patchJson(self::API.'/self-orders/'.$id, ['action' => 'ready'])->assertOk()
+            ->assertJsonPath('data.orders.0.ready', true)->assertJsonPath('data.orders.0.customer_phone', '0551234567');
+        $this->getJson($status)->assertJsonPath('data.ready', true);
+
+        $this->patchJson(self::API.'/self-orders/'.$id, ['action' => 'collected'])->assertOk();
+        $this->getJson($status)->assertJsonPath('data.collected', true)->assertJsonPath('data.ready', false);
+        $this->patchJson(self::API.'/self-orders/'.$id, ['eta_minutes' => 0])->assertUnprocessable();
     }
 }

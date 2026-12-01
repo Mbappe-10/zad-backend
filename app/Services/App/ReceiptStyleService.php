@@ -122,7 +122,7 @@ class ReceiptStyleService
             'address_text' => $s['show_address'] ? ($s['address'] ?: $this->defaultAddress($store)) : null,
             'order_label' => $receipt->order?->number ? (string) $receipt->order->number : (string) $this->sequence($receipt),
             'english' => $s['show_english'] ? $this->englishNames($receipt) : [],
-            'store_url' => rtrim((string) env('ZAD_PUBLIC_WEB_URL', 'https://zad-sync-sa.onrender.com'), '/').'/stores/'.$store->id,
+            'store_url' => rtrim((string) config('zad_runtime.public_web_url', 'https://zad-sync-sa.onrender.com'), '/').'/stores/'.$store->id,
         ];
     }
 

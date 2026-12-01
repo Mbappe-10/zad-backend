@@ -6,20 +6,14 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Measure live response times
+      - name: Compression and light routes
         run: |
           B=https://zad-backend-w2a2.onrender.com
           W=https://zad-sync-sa.onrender.com
-          fmt='%{http_code} dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} first_byte=%{time_starttransfer} total=%{time_total} size=%{size_download}\n'
-          for u in "$B/up" "$B/api/v1/app/bootstrap" "$B/api/v1/app/home" "$W/" "$W/main.dart.js"; do
-            echo "== $u"
-            for i in 1 2 3 4 5 6; do curl -s -o /dev/null -H 'Accept: application/json' -w "$fmt" "$u"; done
+          fmt='%{http_code} first_byte=%{time_starttransfer} total=%{time_total} bytes_on_wire=%{size_download}\n'
+          for u in "$W/main.dart.js" "$W/canvaskit/canvaskit.wasm" "$B/api/v1/app/bootstrap"; do
+            echo "== $u"; curl -s -o /dev/null -H 'Accept-Encoding: br, gzip' -D - "$u" | grep -iE "content-encoding|content-type|cache-control|etag|cf-cache-status"
+            curl -s -o /dev/null -H 'Accept-Encoding: br, gzip' -w "$fmt" "$u"
           done
-          echo "== 16 parallel bootstrap requests"
-          seq 16 | xargs -P16 -I{} curl -s -o /dev/null -w "$fmt" "$B/api/v1/app/bootstrap?n={}"
-          echo "== 24 parallel /up while busy"
-          (seq 24 | xargs -P24 -I{} curl -s -o /dev/null -w "par $fmt" "$B/api/v1/app/bootstrap?p={}") &
-          sleep 0.3; for i in 1 2 3; do curl -s -o /dev/null -w "up-during-load $fmt" "$B/up"; done; wait
-          echo "== headers"
-          curl -sI "$B/api/v1/app/bootstrap" | head -20
-          curl -sI "$W/main.dart.js" | head -20
+          echo "== /up x5 (no database)"; for i in 1 2 3 4 5; do curl -s -o /dev/null -w "$fmt" "$B/up"; done
+          echo "== missing api route x5 (framework only)"; for i in 1 2 3 4 5; do curl -s -o /dev/null -H 'Accept: application/json' -w "$fmt" "$B/api/zz-none"; done

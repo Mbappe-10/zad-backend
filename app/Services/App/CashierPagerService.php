@@ -67,9 +67,13 @@ class CashierPagerService
         $rows = SaleReceipt::query()->where('store_id', $store->id)->whereIn('order_status', ['preparing', 'ready'])
             ->where('issued_at', '>=', $since)->orderBy('order_no')->limit(200)->get();
 
+        // The counter also gets the customer's phone, for the "ready" WhatsApp message.
+        // The public order page uses orderPayload() alone, so the phone never shows there.
+        $withPhone = fn ($r) => $this->orderPayload($r) + ['customer_phone' => $r->customer_phone ?: null];
+
         return [
-            'preparing' => $rows->where('order_status', 'preparing')->map(fn ($r) => $this->orderPayload($r))->values(),
-            'ready' => $rows->where('order_status', 'ready')->map(fn ($r) => $this->orderPayload($r))->values(),
+            'preparing' => $rows->where('order_status', 'preparing')->map($withPhone)->values(),
+            'ready' => $rows->where('order_status', 'ready')->map($withPhone)->values(),
         ];
     }
 

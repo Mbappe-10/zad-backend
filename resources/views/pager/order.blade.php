@@ -37,7 +37,7 @@
   <div class="done">🎉 تفضّل استلمه من الكاونتر</div>
   <div class="eta" id="eta"></div>
   <button class="btn" id="arm">🔔 نبّهني لما يجهز</button>
-  <div class="hint">خلّ هالصفحة مفتوحة وارجع لجلستك، وجوالك يرن ويهتز أول ما يجهز طلبك.</div>
+  <div class="hint">اضغط الزر، وخلّ هالصفحة مفتوحة والجوال على الطاولة. يرن أول ما يجهز طلبك. لو قفلت الشاشة أو فتحت تطبيق ثاني ما يرن، وبيوصلك تنبيه واتساب إذا عطيت الكاشير رقمك.</div>
   <div class="hint" style="margin-top:22px"><a href="{{ $receiptUrl }}">عرض الفاتورة</a></div>
 <script>
 (function () {
@@ -65,12 +65,23 @@
     try { if (window.Notification && Notification.permission === 'granted') new Notification('طلبك رقم ' + @json($o['order_no']) + ' جاهز', { body: @json($o['store_name']) }); } catch (e) {}
     document.title = '🔔 طلبك جاهز!';
   }
-  document.getElementById('arm').onclick = async function () {
+  // Any touch on the page arms the alarm: browsers only allow sound after the
+  // visitor touches the page once, and the screen is kept awake from then on.
+  async function arm() {
+    var b = document.getElementById('arm');
+    if (armed) return;
     try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume(); var o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = 0.0001; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.05); } catch (e) {}
     try { if (window.Notification && Notification.permission === 'default') await Notification.requestPermission(); } catch (e) {}
     try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
-    armed = true; this.textContent = '✅ التنبيه شغّال'; this.className = 'btn on';
-  };
+    armed = true; b.textContent = '✅ التنبيه شغّال — خلّ الصفحة مفتوحة'; b.className = 'btn on';
+  }
+  document.addEventListener('pointerdown', arm, { once: true });
+  // The screen lock is dropped when the visitor leaves the page; take it again on return.
+  document.addEventListener('visibilitychange', async function () {
+    if (armed && document.visibilityState === 'visible' && 'wakeLock' in navigator) { try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+    if (document.visibilityState === 'visible' && status !== 'ready') poll();
+  });
+  document.getElementById('arm').onclick = async function () { await arm(); };
   async function poll() {
     try {
       var r = await fetch(statusUrl, { cache: 'no-store' }); var j = await r.json();

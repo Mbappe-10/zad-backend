@@ -22,6 +22,9 @@ class CashierSelfOrder extends Model
             'total' => 'decimal:2',
             'taken_at' => 'datetime',
             'paid_at' => 'datetime',
+            'eta_set_at' => 'datetime',
+            'ready_at' => 'datetime',
+            'collected_at' => 'datetime',
         ];
     }
 }

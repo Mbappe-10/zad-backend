@@ -176,13 +176,18 @@ class CashierSelfOrderService
         if (! $this->ready()) {
             return ['orders' => [], 'url' => null, 'enabled' => false, 'theme' => 'gold', 'themes' => array_keys(self::THEMES)];
         }
+        // Open orders: not paid yet, or paid but not handed over. A paid order stays
+        // so the counter can still set its time and press "ready".
         $orders = CashierSelfOrder::query()->where('store_id', $store->id)
-            ->whereIn('status', [CashierSelfOrder::WAITING, CashierSelfOrder::TAKEN])
             ->where('created_at', '>=', now()->subMinutes(self::EXPIRE_MINUTES))
+            ->where(function ($q): void {
+                $q->whereIn('status', [CashierSelfOrder::WAITING, CashierSelfOrder::TAKEN])
+                    ->orWhere(fn ($p) => $p->where('status', CashierSelfOrder::PAID)->whereNull('collected_at'));
+            })
             ->orderBy('created_at')->get();
 
         return [
-            'orders' => $orders->map(fn (CashierSelfOrder $o) => $this->payload($o))->values()->all(),
+            'orders' => $orders->map(fn (CashierSelfOrder $o) => $this->payload($o) + ['store_name' => $store->name_ar])->values()->all(),
             'url' => $this->available($store) ? $this->url($store) : null,
             'enabled' => $this->available($store),
             'theme' => $this->theme($store),
@@ -215,6 +220,36 @@ class CashierSelfOrderService
         return $order;
     }
 
+    /** The counter gives the order a preparation time (1–180 minutes). */
+    public function setEta(CashierSelfOrder $order, int $minutes): CashierSelfOrder
+    {
+        abort_if($order->status === CashierSelfOrder::CANCELLED, 422, 'هذا الطلب ملغي.');
+        $order->forceFill(['eta_minutes' => max(1, min(180, $minutes)), 'eta_set_at' => now(), 'ready_at' => null])->save();
+
+        return $order;
+    }
+
+    /** "Ready": the customer's order page rings. "Collected" closes it. */
+    public function markReady(CashierSelfOrder $order): CashierSelfOrder
+    {
+        abort_if($order->status === CashierSelfOrder::CANCELLED, 422, 'هذا الطلب ملغي.');
+        $order->forceFill(['ready_at' => now()])->save();
+
+        return $order;
+    }
+
+    public function markCollected(CashierSelfOrder $order): CashierSelfOrder
+    {
+        $order->forceFill(['collected_at' => now()])->save();
+
+        return $order;
+    }
+
+    private function etaAt(CashierSelfOrder $o): ?string
+    {
+        return $o->eta_minutes && $o->eta_set_at ? $o->eta_set_at->copy()->addMinutes((int) $o->eta_minutes)->toISOString() : null;
+    }
+
     public function payload(CashierSelfOrder $o): array
     {
         return [
@@ -228,6 +263,10 @@ class CashierSelfOrderService
             'note' => $o->note,
             'created_at' => $o->created_at?->toISOString(),
             'minutes_ago' => (int) $o->created_at?->diffInMinutes(now()),
+            'eta_minutes' => $o->eta_minutes,
+            'eta_at' => $this->etaAt($o),
+            'ready' => $o->ready_at !== null,
+            'paid' => $o->status === CashierSelfOrder::PAID,
         ];
     }
 
@@ -241,6 +280,9 @@ class CashierSelfOrderService
             'status' => $expired ? 'expired' : $o->status,
             'items' => collect($o->items)->map(fn ($i) => ['name' => $i['name'], 'quantity' => $i['quantity'], 'unit_price' => $i['unit_price']])->all(),
             'total' => (float) $o->total,
+            'eta_at' => $this->etaAt($o),
+            'ready' => $o->ready_at !== null && $o->collected_at === null,
+            'collected' => $o->collected_at !== null,
         ];
     }
 }

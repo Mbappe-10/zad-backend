@@ -29,16 +29,32 @@ class CashierSelfOrderController extends Controller
     {
         $store = $this->store($request);
         $data = $request->validate([
-            'status' => ['required', 'in:taken,paid,cancelled,waiting'],
+            'status' => ['required_without_all:eta_minutes,action', 'in:taken,paid,cancelled,waiting'],
             'sale_receipt_id' => ['nullable', 'integer', 'min:1'],
+            'eta_minutes' => ['nullable', 'integer', 'min:1', 'max:180'],
+            'action' => ['nullable', 'in:ready,collected'],
         ]);
         $row = $this->orders->find($store, $order);
-        $this->orders->setStatus($row, $data['status'], $data['sale_receipt_id'] ?? null);
+        if (isset($data['eta_minutes'])) {
+            $this->orders->setEta($row, (int) $data['eta_minutes']);
+        }
+        if (($data['action'] ?? null) === 'ready') {
+            $this->orders->markReady($row);
+        }
+        if (($data['action'] ?? null) === 'collected') {
+            $this->orders->markCollected($row);
+        }
+        if (isset($data['status'])) {
+            $this->orders->setStatus($row, $data['status'], $data['sale_receipt_id'] ?? null);
+        }
 
         return response()->json([
-            'message' => match ($data['status']) {
-                CashierSelfOrder::PAID => 'تم تحصيل الطلب.',
-                CashierSelfOrder::CANCELLED => 'تم إلغاء الطلب.',
+            'message' => match (true) {
+                ($data['action'] ?? null) === 'ready' => 'رنّ جوال العميل: طلبه جاهز.',
+                ($data['action'] ?? null) === 'collected' => 'تم التسليم.',
+                isset($data['eta_minutes']) => 'وصل العميل وقت التجهيز.',
+                ($data['status'] ?? null) === CashierSelfOrder::PAID => 'تم تحصيل الطلب.',
+                ($data['status'] ?? null) === CashierSelfOrder::CANCELLED => 'تم إلغاء الطلب.',
                 default => 'تم.',
             },
             'data' => $this->orders->live($store),

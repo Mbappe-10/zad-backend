@@ -2,19 +2,20 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<meta name="theme-color" content="#0B1B3A">
+<meta name="theme-color" content="{{ $c['bg'] }}">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;900&display=swap" rel="stylesheet">
 <title>طلبك رقم {{ $o['number'] }} — {{ $store->name_ar }}</title>
 <style>
-  *{box-sizing:border-box} body{margin:0;background:#F3F4F7;font-family:-apple-system,"SF Arabic","Segoe UI",Tahoma,Arial,sans-serif;color:#0B1B3A}
+  *{box-sizing:border-box} body{margin:0;background:{{ $c['bg'] }};font-family:Tajawal,-apple-system,"SF Arabic","Segoe UI",Tahoma,Arial,sans-serif;color:{{ $c['ink'] }}}
   .wrap{max-width:440px;margin:0 auto;padding:26px 18px;text-align:center}
   .logo{width:60px;height:60px;border-radius:18px;background:#fff;object-fit:cover}
-  .num{background:#0B1B3A;color:#fff;border-radius:26px;padding:26px 18px;margin-top:16px}
-  .num small{color:#C9D3E3;font-size:15px} .num b{display:block;font-size:84px;line-height:1.1;margin-top:6px}
+  .num{background:linear-gradient(160deg,{{ $c['ink'] }},color-mix(in srgb,{{ $c['ink'] }} 72%,{{ $c['acc'] }}));color:#fff;border-radius:26px;padding:26px 18px;margin-top:16px}
+  .num small{color:#C9D3E3;font-size:15px} .num b{display:block;color:{{ $c['acc2'] }};font-size:84px;line-height:1.1;margin-top:6px}
   .state{margin-top:14px;font-size:20px;font-weight:900} .hint{color:#77808F;line-height:1.8}
   .box{background:#fff;border-radius:18px;padding:16px;margin-top:16px;text-align:start}
   .line{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed #E3E6EC}
   .total{display:flex;justify-content:space-between;font-weight:900;font-size:18px;margin-top:10px}
-  a.btn{display:block;margin-top:16px;padding:15px;border-radius:14px;background:#F6691E;color:#fff;text-decoration:none;font-weight:900}
+  a.btn{display:block;margin-top:16px;padding:15px;border-radius:14px;background:linear-gradient(135deg,{{ $c['acc'] }},{{ $c['acc2'] }});color:{{ $c['onAcc'] }};text-decoration:none;font-weight:900}
   .ok{color:#1B8A4B} .bad{color:#D32F2F}
 </style>
 </head>

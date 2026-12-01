@@ -36,7 +36,7 @@ class CashierGrowthService
 
     public static function supportWhatsapp(): string
     {
-        $configured = preg_replace('/\D+/', '', (string) config('services.zad.support_whatsapp', env('ZAD_SUPPORT_WHATSAPP', '')));
+        $configured = preg_replace('/\D+/', '', (string) config('services.zad.support_whatsapp', config('zad_runtime.support_whatsapp', '')));
 
         return $configured !== '' ? $configured : self::SUPPORT_WHATSAPP;
     }

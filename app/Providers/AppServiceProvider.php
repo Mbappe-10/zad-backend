@@ -86,7 +86,7 @@ class AppServiceProvider extends ServiceProvider
             $identity = $request->user()?->getAuthIdentifier() ?: $request->ip();
 
             return [
-                Limit::perMinute((int) env('API_RATE_LIMIT_PER_MINUTE', 120))
+                Limit::perMinute((int) config('zad_runtime.rate_limits.api', 120))
                     ->by((string) $identity),
             ];
         });
@@ -122,7 +122,7 @@ class AppServiceProvider extends ServiceProvider
             $email = strtolower(trim((string) $request->input('email')));
             $key = ($email !== '' ? $email.'|' : '').$request->ip();
 
-            return Limit::perMinute((int) env('LOGIN_RATE_LIMIT_PER_MINUTE', 5))
+            return Limit::perMinute((int) config('zad_runtime.rate_limits.login', 5))
                 ->by($key)
                 ->response(fn () => response()->json([
                     'message' => 'تم تجاوز عدد محاولات تسجيل الدخول المسموح بها. حاول مرة أخرى بعد دقيقة.',
@@ -131,6 +131,10 @@ class AppServiceProvider extends ServiceProvider
 
         // Self-service ordering: each limit counts on its own, so a customer polling her
         // order page never uses up the sends, and per store so one shop can't block another.
+        RateLimiter::for('job-applications', fn (Request $request) => [
+            Limit::perMinute(6)->by('job:'.$request->ip()),
+            Limit::perDay(20)->by('job-day:'.$request->ip()),
+        ]);
         RateLimiter::for('self-order-place', fn (Request $request) => [
             Limit::perMinute(6)->by('self-order-place|'.$request->ip()),
             Limit::perMinute(60)->by('self-order-store|'.$request->route('token')),
@@ -151,10 +155,10 @@ class AppServiceProvider extends ServiceProvider
             ], 429, $headers);
 
             return [
-                Limit::perMinute((int) env('SOCIAL_AUTH_RATE_LIMIT_PER_MINUTE', 20))
+                Limit::perMinute((int) config('zad_runtime.rate_limits.social_auth', 20))
                     ->by("social-auth-account:{$joinType}:{$accountKey}")
                     ->response($response),
-                Limit::perMinute((int) env('SOCIAL_AUTH_IP_RATE_LIMIT_PER_MINUTE', 60))
+                Limit::perMinute((int) config('zad_runtime.rate_limits.social_auth_ip', 60))
                     ->by('social-auth-ip:'.$request->ip())
                     ->response($response),
             ];
@@ -172,7 +176,7 @@ class AppServiceProvider extends ServiceProvider
                     ? 'guest:'.hash('sha256', $guestSession)
                     : 'ip:'.$request->ip());
 
-            return Limit::perMinute((int) env('ORDER_RATING_RATE_LIMIT_PER_MINUTE', 6))
+            return Limit::perMinute((int) config('zad_runtime.rate_limits.order_rating', 6))
                 ->by("order-rating:{$orderId}:{$actor}")
                 ->response(fn (Request $request, array $headers) => response()->json([
                     'message' => 'تم استلام طلب التقييم بالفعل، ولا حاجة للضغط مرة أخرى.',
@@ -193,7 +197,7 @@ class AppServiceProvider extends ServiceProvider
                     ? 'guest:'.hash('sha256', $guestSession)
                     : 'ip:'.$request->ip());
 
-            return Limit::perMinute((int) env('PAYMENT_ACTION_RATE_LIMIT_PER_MINUTE', 30))
+            return Limit::perMinute((int) config('zad_runtime.rate_limits.payment_action', 30))
                 ->by("payment-action:{$orderId}:{$actor}")
                 ->response(fn (Request $request, array $headers) => response()->json([
                     'message' => 'طلبات الدفع متقاربة جدًا. انتظر لحظات ثم أعد المحاولة مرة واحدة.',
@@ -214,7 +218,7 @@ class AppServiceProvider extends ServiceProvider
                     ? 'guest:'.hash('sha256', $guestSession)
                     : 'ip:'.$request->ip());
 
-            return Limit::perMinute((int) env('PAYMENT_STATUS_RATE_LIMIT_PER_MINUTE', 120))
+            return Limit::perMinute((int) config('zad_runtime.rate_limits.payment_status', 120))
                 ->by("payment-status:{$orderId}:{$actor}");
         });
     }

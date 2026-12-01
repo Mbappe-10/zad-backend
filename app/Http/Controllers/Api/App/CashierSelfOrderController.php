@@ -50,10 +50,23 @@ class CashierSelfOrderController extends Controller
         $ctx = $this->staff->resolve($request);
         abort_unless($ctx->isOwner(), 403, 'هذا للمالك فقط.');
         $store = $this->store($request);
-        $enabled = $request->validate(['enabled' => ['required', 'boolean']])['enabled'];
-        $store->forceFill(['self_order_enabled' => $enabled])->save();
+        $data = $request->validate([
+            'enabled' => ['required_without:theme', 'boolean'],
+            'theme' => ['required_without:enabled', 'string', \Illuminate\Validation\Rule::in(array_keys(CashierSelfOrderService::THEMES))],
+        ]);
+        $fill = [];
+        if (array_key_exists('enabled', $data)) {
+            $fill['self_order_enabled'] = (bool) $data['enabled'];
+        }
+        if (array_key_exists('theme', $data)) {
+            $fill['self_order_theme'] = $data['theme'];
+        }
+        $store->forceFill($fill)->save();
+        $message = array_key_exists('theme', $data) && ! array_key_exists('enabled', $data)
+            ? 'تم تغيير لون المنيو.'
+            : (($data['enabled'] ?? false) ? 'تم تفعيل الطلب الذاتي.' : 'تم إيقاف الطلب الذاتي.');
 
-        return response()->json(['message' => $enabled ? 'تم تفعيل الطلب الذاتي.' : 'تم إيقاف الطلب الذاتي.', 'data' => $this->orders->live($store->fresh())]);
+        return response()->json(['message' => $message, 'data' => $this->orders->live($store->fresh())]);
     }
 
     private function store(Request $request): Store

@@ -28,6 +28,31 @@ class CashierSelfOrderService
     /** Waiting orders older than this drop off the cashier's list. */
     public const EXPIRE_MINUTES = 90;
 
+    /** Colours the owner can pick for the self-order menu (key => [background, ink, muted, accent, accent 2, text on accent, line]). */
+    public const THEMES = [
+        'gold' => ['#FFFDF8', '#1B1712', '#8A8170', '#C49A3C', '#E9C977', '#1B1712', '#F0E9DA'],
+        'orange' => ['#FFF8F1', '#2A160B', '#8B6E5A', '#F47B20', '#FFB15E', '#FFFFFF', '#F6E3D1'],
+        'navy' => ['#F7F8FC', '#101629', '#6B7385', '#B8923A', '#E2C26F', '#101629', '#E6E9F2'],
+        'olive' => ['#F6F8F3', '#1D2A1F', '#6F7D6C', '#5F8A4E', '#C9B26B', '#FFFFFF', '#E3EADC'],
+        'rose' => ['#FFF7F6', '#2B1518', '#8F6F72', '#C0717A', '#E7B6A0', '#FFFFFF', '#F5E2E0'],
+        'teal' => ['#F3FBFA', '#0C2A2A', '#5F7C7B', '#0FA3A3', '#6FE0C8', '#06302F', '#DCEFED'],
+    ];
+
+    public function theme(Store $store): string
+    {
+        $key = (string) ($store->self_order_theme ?? '');
+
+        return array_key_exists($key, self::THEMES) ? $key : 'gold';
+    }
+
+    /** @return array<string, string> */
+    public function palette(Store $store): array
+    {
+        [$bg, $ink, $mute, $acc, $acc2, $onAcc, $line] = self::THEMES[$this->theme($store)];
+
+        return compact('bg', 'ink', 'mute', 'acc', 'acc2', 'onAcc', 'line');
+    }
+
     public function __construct(
         private readonly CashierZadService $cashier,
         private readonly CashierScreenService $screens,
@@ -149,7 +174,7 @@ class CashierSelfOrderService
     public function live(Store $store): array
     {
         if (! $this->ready()) {
-            return ['orders' => [], 'url' => null, 'enabled' => false];
+            return ['orders' => [], 'url' => null, 'enabled' => false, 'theme' => 'gold', 'themes' => array_keys(self::THEMES)];
         }
         $orders = CashierSelfOrder::query()->where('store_id', $store->id)
             ->whereIn('status', [CashierSelfOrder::WAITING, CashierSelfOrder::TAKEN])
@@ -160,6 +185,8 @@ class CashierSelfOrderService
             'orders' => $orders->map(fn (CashierSelfOrder $o) => $this->payload($o))->values()->all(),
             'url' => $this->available($store) ? $this->url($store) : null,
             'enabled' => $this->available($store),
+            'theme' => $this->theme($store),
+            'themes' => array_keys(self::THEMES),
         ];
     }
 

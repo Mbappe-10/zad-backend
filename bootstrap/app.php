@@ -67,6 +67,9 @@ return Application::configure(basePath: dirname(__DIR__))
             SecurityHeaders::class
         );
 
+        // Times every request and logs the slow ones ("ZAD-SLOW" in Render logs).
+        $middleware->prepend(\App\Http\Middleware\LogSlowRequests::class);
+
         /*
         |--------------------------------------------------------------------------
         | Middleware Aliases

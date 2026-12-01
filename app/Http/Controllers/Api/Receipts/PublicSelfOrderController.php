@@ -26,6 +26,7 @@ class PublicSelfOrderController extends Controller
             'menu' => $this->orders->menu($store),
             'logo' => $this->pager->storeLogo($store),
             'token' => $token,
+            'c' => $this->orders->palette($store),
         ])->header('X-Robots-Tag', 'noindex')->header('Cache-Control', 'no-store');
     }
 
@@ -61,6 +62,7 @@ class PublicSelfOrderController extends Controller
             'logo' => $this->pager->storeLogo($store),
             'statusUrl' => url('/api/v1/self-order/'.$token.'/orders/'.$order.'/status'),
             'menuUrl' => url('/s/'.$token),
+            'c' => $this->orders->palette($store),
         ])->header('X-Robots-Tag', 'noindex')->header('Cache-Control', 'no-store');
     }
 

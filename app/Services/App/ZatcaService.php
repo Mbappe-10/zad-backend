@@ -55,7 +55,7 @@ class ZatcaService
 
     public function environment(): string
     {
-        $env = (string) config('services.zatca.env', env('ZATCA_ENV', 'production'));
+        $env = (string) config('services.zatca.env', config('zad_runtime.zatca_env', 'production'));
 
         return in_array($env, ['sandbox', 'simulation', 'production'], true) ? $env : 'production';
     }

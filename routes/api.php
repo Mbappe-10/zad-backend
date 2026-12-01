@@ -106,6 +106,10 @@ Route::get('/v1/app/media', [PublicMediaController::class, 'show'])
 | through the protected Owner Control Center.
 */
 
+// «انضم إلينا» on the company profile: jobs, partnerships, influencers, agencies.
+Route::post('/public/job-applications', [\App\Http\Controllers\Api\JobApplicationController::class, 'store'])
+    ->middleware('throttle:job-applications');
+
 Route::get('/public/social-links', function () {
     $value = \App\Models\PlatformControl::query()
         ->where('section', 'social_media')
@@ -679,6 +683,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/orders/{order}/assignments', [DeliveryOperationsController::class, 'assignments']);
         Route::post('/quote', [DeliveryOperationsController::class, 'quote']);
     });
+
+    Route::get('/job-applications', [\App\Http\Controllers\Api\JobApplicationController::class, 'index'])->middleware('permission:hr.view');
+    Route::patch('/job-applications/{application}', [\App\Http\Controllers\Api\JobApplicationController::class, 'update'])->whereNumber('application')->middleware('permission:hr.edit');
 
     Route::prefix('workforce')->group(function () {
         Route::get('/dashboard', [WorkforceController::class, 'dashboard']);

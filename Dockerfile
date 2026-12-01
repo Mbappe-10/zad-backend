@@ -81,4 +81,4 @@ RUN mkdir -p \
 
 EXPOSE 10000
 
-CMD set -e; php artisan optimize:clear; if [ "${ZAD_RUN_MIGRATIONS:-false}" = "true" ]; then php artisan migrate --force; fi; php artisan zad:db-diagnose || true; php artisan schedule:work >> storage/logs/scheduler.log 2>&1 & exec php artisan serve --no-reload --host=0.0.0.0 --port=${PORT:-10000}
+CMD set -e; php artisan optimize:clear; if [ "${ZAD_RUN_MIGRATIONS:-false}" = "true" ]; then php artisan migrate --force; fi; (php artisan config:cache || php artisan config:clear); (php artisan route:cache || php artisan route:clear); (php artisan event:cache || true); php artisan zad:db-diagnose || true; php artisan schedule:work >> storage/logs/scheduler.log 2>&1 & exec php artisan serve --no-reload --host=0.0.0.0 --port=${PORT:-10000}

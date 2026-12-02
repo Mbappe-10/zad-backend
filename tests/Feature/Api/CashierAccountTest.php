@@ -34,6 +34,10 @@ final class CashierAccountTest extends TestCase
         $this->getJson("/api/v1/app/stores/{$store->id}/products")->assertForbidden();
 
         $this->register(['email' => 'other@example.com'])->assertUnprocessable()->assertJsonValidationErrors(['phone']);
+
+        $this->register(['phone' => '0557777777', 'email' => 'sub@example.com', 'store_name' => 'محل الاشتراك', 'start' => 'subscribe'])->assertCreated();
+        $sub = Store::query()->where('name_ar', 'محل الاشتراك')->firstOrFail();
+        $this->assertFalse(FamilyCashierGrant::query()->where('productive_family_id', $sub->productive_family_id)->exists());
         $this->register(['phone' => '0559999999'])->assertUnprocessable()->assertJsonValidationErrors(['email']);
         $this->register(['phone' => '0558888888', 'email' => 'x@example.com', 'pin_confirmation' => '1111'])
             ->assertUnprocessable()->assertJsonValidationErrors(['pin']);

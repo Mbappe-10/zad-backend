@@ -24,6 +24,7 @@ class CashierAccountController extends Controller
             'phone' => ['required', 'string', 'max:20'],
             'email' => ['required', 'email', 'max:120'],
             'pin' => ['required', 'digits:4', 'confirmed'],
+            'start' => ['sometimes', 'in:trial,subscribe'],
         ], [
             'pin.digits' => 'الرمز 4 أرقام.',
             'pin.confirmed' => 'الرمزين مو متطابقين.',
@@ -33,7 +34,9 @@ class CashierAccountController extends Controller
 
         [$user, $profile, $store] = $this->accounts->register($data);
 
-        return $this->session($user, $profile, $store, true, 'تم تسجيل الكاشير. عندك تجربة مجانية، ابدأ أضف منتجاتك.', 201);
+        return $this->session($user, $profile, $store, true, ($data['start'] ?? 'trial') === 'trial'
+            ? 'تم تسجيل الكاشير. عندك تجربة مجانية، ابدأ أضف منتجاتك.'
+            : 'تم تسجيل الكاشير. كمّل الدفع عشان يتفعّل اشتراكك.', 201);
     }
 
     public function login(Request $request): JsonResponse

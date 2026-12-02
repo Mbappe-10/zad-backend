@@ -238,4 +238,25 @@ final class SponsoredCheckoutHttpIntegrationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.schedule.family_status', 'pending');
     }
+
+    public function test_scheduled_checkout_needs_the_minimum_lead_time_and_occasion_is_optional(): void
+    {
+        $this->getJson('/api/v1/app/order-rules')->assertOk()->assertJsonPath('data.schedule_min_lead_minutes', 15);
+
+        $f = $this->fixture();
+        $f['payload']['schedule'] = ['delivery_at' => now()->addMinutes(5)->toIso8601String()];
+
+        $this->withHeaders($f['headers'])
+            ->postJson('/api/v1/app/orders', $f['payload'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['delivery_at']);
+
+        $f['payload']['schedule'] = ['delivery_at' => now()->addMinutes(20)->toIso8601String()];
+
+        $this->withHeaders($f['headers'])
+            ->postJson('/api/v1/app/orders', $f['payload'])
+            ->assertCreated()
+            ->assertJsonPath('data.schedule.occasion', 'طلب مجدول')
+            ->assertJsonPath('data.schedule.family_status', 'pending');
+    }
 }

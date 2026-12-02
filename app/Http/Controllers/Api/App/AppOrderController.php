@@ -341,17 +341,21 @@ class AppOrderController extends Controller
             }
             // ZAD_SAVE_ORDER_SCHEDULE
             $schedInput = $request->input('schedule');
-            if (is_array($schedInput) && ! empty($schedInput['delivery_at']) && ! empty($schedInput['occasion'])) {
+            if (is_array($schedInput) && ! empty($schedInput['delivery_at'])) {
+                // Families cook to order: a scheduled time must leave them at
+                // least the minimum lead time (2 minutes grace for checkout).
+                $leadMinutes = $this->scheduleMinLeadMinutes();
+                $earliest = now()->addMinutes(max(0, $leadMinutes - 2));
                 $schedData = \Illuminate\Support\Facades\Validator::make($schedInput, [
-                    'delivery_at' => ['required', 'date', 'after:now'],
-                    'occasion' => ['required', 'string', 'max:120'],
+                    'delivery_at' => ['required', 'date', 'after:'.$earliest->toIso8601String()],
+                    'occasion' => ['nullable', 'string', 'max:120'],
                     'guest_count' => ['nullable', 'integer', 'min:1', 'max:10000'],
                 ])->validate();
 
                 \App\Models\OrderSchedule::query()->create([
                     'order_id' => $order->id,
                     'delivery_at' => \Illuminate\Support\Carbon::parse($schedData['delivery_at'])->utc(),
-                    'occasion' => trim((string) $schedData['occasion']),
+                    'occasion' => trim((string) ($schedData['occasion'] ?? '')) ?: 'طلب مجدول',
                     'guest_count' => $schedData['guest_count'] ?? null,
                     'family_status' => 'pending',
                 ]);
@@ -386,11 +390,24 @@ class AppOrderController extends Controller
 
         return response()->json([
             'message' => 'تم إنشاء الطلب بنجاح.',
-            'data' => $order->load(['items', 'store']),
+            'data' => $order->load(['items', 'store', 'schedule']),
             'vehicle_recommendation' => $vehicleRecommendation,
             'sponsored_funded' => $sponsoredFunded,
             'amount_due' => $sponsoredFunded ? 0 : (float) $order->total,
         ], 201);
+    }
+
+    /** Public checkout rules the app shows before payment. */
+    public function rules(): JsonResponse
+    {
+        return response()->json(['data' => [
+            'schedule_min_lead_minutes' => $this->scheduleMinLeadMinutes(),
+        ]]);
+    }
+
+    private function scheduleMinLeadMinutes(): int
+    {
+        return (int) min(10080, max(0, $this->operations->number('orders_sales', 'scheduleMinLeadMinutes', 15)));
     }
 
     public function index(Request $request): JsonResponse

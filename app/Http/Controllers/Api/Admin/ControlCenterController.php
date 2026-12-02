@@ -80,6 +80,7 @@ class ControlCenterController extends Controller
             'guestOrdersEnabled' => true,
             'scheduledOrdersEnabled' => true,
             'scheduleReminderHours' => [48, 24, 5],
+            'scheduleMinLeadMinutes' => 15,
             'allowCustomerCancellation' => true,
             'allowRefundRequests' => true,
             'requireCancellationReason' => true,

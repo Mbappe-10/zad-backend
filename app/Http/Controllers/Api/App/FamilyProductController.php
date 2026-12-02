@@ -82,7 +82,8 @@ class FamilyProductController extends Controller
     {
         $store = $this->familyStore($request);
         $data = $this->validatedProduct($request);
-        $cashierOnly = $request->boolean('cashier_only') && Product::hasCashierColumns();
+        // A «كاشير فقط» account has no market store: everything it adds is for the cashier.
+        $cashierOnly = ($request->boolean('cashier_only') || \App\Services\App\CashierAccountService::isCashierOnly($store)) && Product::hasCashierColumns();
         if ($cashierOnly) {
             $features = app(\App\Services\App\CashierZadService::class)->entitlement($store->productiveFamily)['features'];
             abort_unless(! empty($features['quick_sale']), 403, 'منتجات الكاشير فقط متاحة مع كاشير زاد.');

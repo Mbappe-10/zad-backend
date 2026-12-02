@@ -246,6 +246,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::patch('/admin/cashier-zad/settings', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'updateSettings']);
     Route::post('/admin/cashier-zad/purge-media', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'purgeMedia'])->middleware('throttle:10,1');
     Route::get('/admin/cashier-zad/subscribers', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'subscribers']);
+    Route::get('/admin/cashier-zad/accounts', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'accounts'])->middleware('throttle:60,1');
+    Route::post('/admin/cashier-zad/accounts/{store}/reset-pin', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'resetPin'])->whereNumber('store')->middleware('throttle:20,1');
     Route::post('/admin/cashier-zad/grants', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'grant'])->middleware('throttle:20,1');
     Route::post('/admin/cashier-zad/grants/{grant}/revoke', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'revoke'])->whereNumber('grant')->middleware('throttle:20,1');
     Route::get('/admin/family-store-plans', [FamilyStoreSubscriptionController::class, 'plans']);
@@ -1706,6 +1708,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/staff')->gro
     Route::prefix('{membership}/cashier')->whereNumber('membership')
         ->middleware(\App\Http\Middleware\ResolveCashierMembership::class)->group($zadCashierShared);
 });
+
+/* «كاشير فقط»: a shop registers the cashier without a market store and signs in with phone + PIN. */
+Route::post('v1/app/cashier-account/register', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'register'])->middleware('throttle:5,1');
+Route::post('v1/app/cashier-account/login', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'login'])->middleware('throttle:10,1');
 
 /* «ربط جهاز»: a device scans the owner's one-time code from حسابي (no login). */
 Route::post('v1/devices/link', [\App\Http\Controllers\Api\App\DeviceLinkController::class, 'link'])->middleware('throttle:10,1');

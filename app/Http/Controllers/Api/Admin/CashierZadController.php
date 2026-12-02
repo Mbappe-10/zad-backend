@@ -196,6 +196,83 @@ class CashierZadController extends Controller
         return response()->json(['message' => "انحذفت {$count} صورة.", 'data' => ['deleted' => $count]]);
     }
 
+    /** Every store using the cashier: «كاشير فقط» accounts and stores with the cashier, with staff and devices. */
+    public function accounts(Request $request): JsonResponse
+    {
+        $this->owner($request);
+        $q = trim((string) $request->query('q', ''));
+        $type = (string) $request->query('type', '');
+        $storeIds = \App\Models\CashierStaff::query()->select('store_id');
+        $grantFamilies = \App\Models\FamilyCashierGrant::query()->select('productive_family_id');
+        $stores = \App\Models\Store::query()->with('productiveFamily')
+            ->where(fn ($w) => $w->where('status', \App\Services\App\CashierAccountService::STORE_STATUS)
+                ->orWhereIn('id', $storeIds)->orWhereIn('productive_family_id', $grantFamilies))
+            ->when($type === 'cashier_only', fn ($w) => $w->where('status', \App\Services\App\CashierAccountService::STORE_STATUS))
+            ->when($type === 'store', fn ($w) => $w->where('status', '!=', \App\Services\App\CashierAccountService::STORE_STATUS))
+            ->when($q !== '', function ($w) use ($q) {
+                $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $q).'%';
+                $w->where(fn ($x) => $x->where('name_ar', 'like', $like)
+                    ->orWhereHas('productiveFamily', fn ($f) => $f->where('phone', 'like', $like)->orWhere('owner_name', 'like', $like)->orWhere('email', 'like', $like)));
+            })
+            ->latest('id')->limit(300)->get();
+        $ids = $stores->pluck('id');
+        $staff = \App\Models\CashierStaff::query()->whereIn('store_id', $ids)->whereNull('removed_at')->orderByRaw("role = 'owner' desc")->orderBy('id')->get()->groupBy('store_id');
+        $devices = \App\Models\CashierDevice::query()->whereIn('store_id', $ids)->whereNull('revoked_at')
+            ->selectRaw('store_id, count(*) as n, max(last_seen_at) as seen')->groupBy('store_id')->get()->keyBy('store_id');
+
+        $rows = $stores->map(function (\App\Models\Store $store) use ($staff, $devices) {
+            $family = $store->productiveFamily;
+            $pro = $family ? $this->cashier->activeProGrant($family->id) : null;
+            $members = $staff->get($store->id, collect());
+            $seen = collect([$devices->get($store->id)?->seen, $members->max('last_seen_at')])->filter()->max();
+
+            return [
+                'store_id' => $store->id,
+                'store_name' => $store->name_ar,
+                'type' => \App\Services\App\CashierAccountService::isCashierOnly($store) ? 'cashier_only' : 'store',
+                'store_status' => $store->status,
+                'owner_name' => $family?->owner_name,
+                'phone' => $family?->phone,
+                'email' => $family?->email,
+                'family_id' => $family?->id,
+                'created_at' => $store->created_at?->toISOString(),
+                'pro' => $pro !== null,
+                'trial' => $pro?->source === 'trial',
+                'pro_ends_at' => $pro?->ends_at?->toISOString(),
+                'last_seen_at' => $seen ? \Illuminate\Support\Carbon::parse($seen)->toISOString() : null,
+                'devices' => (int) ($devices->get($store->id)?->n ?? 0),
+                'staff' => $members->map(fn ($m) => [
+                    'id' => $m->id, 'name' => $m->name, 'role' => $m->role, 'active' => (bool) $m->active,
+                    'has_pin' => $m->pin_hash !== null, 'last_seen_at' => $m->last_seen_at?->toISOString(),
+                ])->values(),
+            ];
+        })->values();
+
+        return response()->json([
+            'data' => $rows,
+            'summary' => [
+                'total' => $rows->count(),
+                'cashier_only' => $rows->where('type', 'cashier_only')->count(),
+                'with_store' => $rows->where('type', 'store')->count(),
+                'pro' => $rows->where('pro', true)->count(),
+            ],
+        ]);
+    }
+
+    /** Support: a new 4-digit PIN, shown once. The old PIN is never readable. */
+    public function resetPin(Request $request, \App\Models\Store $store): JsonResponse
+    {
+        $this->owner($request);
+        $data = $request->validate(['staff_id' => ['nullable', 'integer']]);
+        [$staff, $pin] = app(\App\Services\App\CashierAccountService::class)->resetPin($store, $data['staff_id'] ?? null);
+        \Illuminate\Support\Facades\Log::info('cashier pin reset by support', ['store_id' => $store->id, 'staff_id' => $staff->id, 'by' => $request->user()?->id]);
+
+        return response()->json([
+            'message' => "رمز جديد لـ {$staff->name}. أعطه للعميل، ويقدر يغيّره من داخل الكاشير.",
+            'data' => ['pin' => $pin, 'staff_id' => $staff->id, 'staff_name' => $staff->name, 'phone' => $store->productiveFamily?->phone],
+        ]);
+    }
+
     private function owner(Request $request): void
     {
         abort_unless($request->user()?->isPlatformOwner(), 403, 'إدارة كاشير زاد خاصة بمالك المنصة.');

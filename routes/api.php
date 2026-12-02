@@ -1283,6 +1283,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
 Route::prefix('v1/app')->group(function (): void {
     Route::get('/bootstrap', BootstrapController::class);
+    Route::get('/order-rules', [\App\Http\Controllers\Api\App\AppOrderController::class, 'rules']);
     Route::get('/categories', [\App\Http\Controllers\Api\App\CategoryCatalogController::class, 'index']);
     Route::get('/categories/{category}/products', [\App\Http\Controllers\Api\App\CategoryCatalogController::class, 'products'])->whereNumber('category');
 

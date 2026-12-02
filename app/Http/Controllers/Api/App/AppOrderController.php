@@ -344,7 +344,7 @@ class AppOrderController extends Controller
             if (is_array($schedInput) && ! empty($schedInput['delivery_at'])) {
                 // Families cook to order: a scheduled time must leave them at
                 // least the minimum lead time (2 minutes grace for checkout).
-                $leadMinutes = max(0, (int) $this->operations->number('orders_sales', 'scheduleMinLeadMinutes', 15));
+                $leadMinutes = $this->scheduleMinLeadMinutes();
                 $earliest = now()->addMinutes(max(0, $leadMinutes - 2));
                 $schedData = \Illuminate\Support\Facades\Validator::make($schedInput, [
                     'delivery_at' => ['required', 'date', 'after:'.$earliest->toIso8601String()],
@@ -395,6 +395,19 @@ class AppOrderController extends Controller
             'sponsored_funded' => $sponsoredFunded,
             'amount_due' => $sponsoredFunded ? 0 : (float) $order->total,
         ], 201);
+    }
+
+    /** Public checkout rules the app shows before payment. */
+    public function rules(): JsonResponse
+    {
+        return response()->json(['data' => [
+            'schedule_min_lead_minutes' => $this->scheduleMinLeadMinutes(),
+        ]]);
+    }
+
+    private function scheduleMinLeadMinutes(): int
+    {
+        return (int) min(10080, max(0, $this->operations->number('orders_sales', 'scheduleMinLeadMinutes', 15)));
     }
 
     public function index(Request $request): JsonResponse

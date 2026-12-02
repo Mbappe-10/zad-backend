@@ -104,7 +104,10 @@ class CashierAccountService
             ]);
             $store->setRelation('productiveFamily', $family);
             $this->staff->ownerRow($store)->forceFill(['name' => $owner, 'pin_hash' => Hash::make($data['pin'])])->save();
-            $this->cashier->startTrialIfEligible($family);
+            // «اشتراك 30 يوم» goes straight to payment, so no trial is started for it.
+            if (($data['start'] ?? 'trial') === 'trial') {
+                $this->cashier->startTrialIfEligible($family);
+            }
 
             return [$user, $profile, $store];
         });

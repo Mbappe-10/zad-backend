@@ -24,6 +24,7 @@ class CashierAccountController extends Controller
             'phone' => ['required', 'string', 'max:20'],
             'email' => ['required', 'email', 'max:120'],
             'pin' => ['required', 'digits:4', 'confirmed'],
+            'start' => ['sometimes', 'in:trial,subscribe'],
         ], [
             'pin.digits' => 'الرمز 4 أرقام.',
             'pin.confirmed' => 'الرمزين مو متطابقين.',
@@ -33,7 +34,26 @@ class CashierAccountController extends Controller
 
         [$user, $profile, $store] = $this->accounts->register($data);
 
-        return $this->session($user, $profile, $store, true, 'تم تسجيل الكاشير. عندك تجربة مجانية، ابدأ أضف منتجاتك.', 201);
+        return $this->session($user, $profile, $store, true, ($data['start'] ?? 'trial') === 'trial'
+            ? 'تم تسجيل الكاشير. عندك تجربة مجانية، ابدأ أضف منتجاتك.'
+            : 'تم تسجيل الكاشير. كمّل الدفع عشان يتفعّل اشتراكك.', 201);
+    }
+
+    /** Public: what the «كاشير فقط» page shows before sign-up (price, trial, Pro features). */
+    public function offer(\App\Services\App\CashierZadService $cashier): JsonResponse
+    {
+        $s = $cashier->settings();
+
+        return response()->json(['data' => [
+            'name' => $s['name'],
+            'price' => $s['price'],
+            'compare_at_price' => $s['compare_at_price'],
+            'duration_days' => $s['duration_days'],
+            'trial_enabled' => $s['trial_enabled'],
+            'trial_days' => $s['trial_days'],
+            'selling_enabled' => $s['selling_enabled'],
+            'features' => collect($s['features'])->filter(fn ($f) => $f['pro'])->pluck('label')->values(),
+        ]]);
     }
 
     public function login(Request $request): JsonResponse

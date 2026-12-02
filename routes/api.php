@@ -1468,6 +1468,7 @@ Route::prefix('v1/app')->group(function (): void {
         Route::post('/productive-family/storefront/purchases/{purchase}/verify', [FamilyStorePurchaseController::class, 'verify'])->whereNumber('purchase')->middleware('throttle:10,1');
         Route::post('/productive-family/storefront/purchases/{purchase}/web-intent', [FamilyStorePurchaseController::class, 'webIntent'])->whereNumber('purchase')->middleware('throttle:10,1');
         Route::get('/productive-family/storefront/purchases/{purchase}/receipt', [FamilyStorePurchaseController::class, 'receipt'])->whereNumber('purchase')->middleware('throttle:10,1');
+        Route::post('/productive-family/storefront/purchases/{purchase}/email-receipt', \App\Http\Controllers\Api\App\SubscriptionReceiptEmailController::class)->whereNumber('purchase')->middleware('throttle:5,1');
         Route::get('/productive-family/storefront/plans', [FamilyStorefrontController::class, 'plans']);
         Route::get('/productive-family/storefront', [FamilyStorefrontController::class, 'show']);
         Route::get('/productive-family/storefront/status', [FamilyStorefrontController::class, 'status']);
@@ -1711,6 +1712,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/staff')->gro
 
 /* «كاشير فقط»: a shop registers the cashier without a market store and signs in with phone + PIN. */
 Route::post('v1/app/cashier-account/register', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'register'])->middleware('throttle:5,1');
+Route::get('v1/app/cashier-account/offer', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'offer'])->middleware('throttle:60,1');
 Route::post('v1/app/cashier-account/login', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'login'])->middleware('throttle:10,1');
 
 /* «ربط جهاز»: a device scans the owner's one-time code from حسابي (no login). */

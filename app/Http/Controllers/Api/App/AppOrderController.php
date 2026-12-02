@@ -341,17 +341,21 @@ class AppOrderController extends Controller
             }
             // ZAD_SAVE_ORDER_SCHEDULE
             $schedInput = $request->input('schedule');
-            if (is_array($schedInput) && ! empty($schedInput['delivery_at']) && ! empty($schedInput['occasion'])) {
+            if (is_array($schedInput) && ! empty($schedInput['delivery_at'])) {
+                // Families cook to order: a scheduled time must leave them at
+                // least the minimum lead time (2 minutes grace for checkout).
+                $leadMinutes = max(0, (int) $this->operations->number('orders_sales', 'scheduleMinLeadMinutes', 15));
+                $earliest = now()->addMinutes(max(0, $leadMinutes - 2));
                 $schedData = \Illuminate\Support\Facades\Validator::make($schedInput, [
-                    'delivery_at' => ['required', 'date', 'after:now'],
-                    'occasion' => ['required', 'string', 'max:120'],
+                    'delivery_at' => ['required', 'date', 'after:'.$earliest->toIso8601String()],
+                    'occasion' => ['nullable', 'string', 'max:120'],
                     'guest_count' => ['nullable', 'integer', 'min:1', 'max:10000'],
                 ])->validate();
 
                 \App\Models\OrderSchedule::query()->create([
                     'order_id' => $order->id,
                     'delivery_at' => \Illuminate\Support\Carbon::parse($schedData['delivery_at'])->utc(),
-                    'occasion' => trim((string) $schedData['occasion']),
+                    'occasion' => trim((string) ($schedData['occasion'] ?? '')) ?: 'طلب مجدول',
                     'guest_count' => $schedData['guest_count'] ?? null,
                     'family_status' => 'pending',
                 ]);

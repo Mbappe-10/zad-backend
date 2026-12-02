@@ -26,9 +26,10 @@ final class SubscriptionReceiptEmailTest extends TestCase
         Store::query()->create(['productive_family_id' => $family->id, 'name_ar' => 'محل سالم', 'slug' => 'mail-shop', 'status' => 'cashier_only', 'is_open' => false]);
         $user = User::factory()->create();
         AppProfile::query()->create(['user_id' => $user->id, 'productive_family_id' => $family->id, 'roles' => ['productive_family'], 'active_mode' => 'productive_family']);
-        $purchase = FamilyStorePurchase::query()->create([
+        $purchase = FamilyStorePurchase::query()->forceCreate([
+            'callback_token_hash' => hash('sha256', 'cb'),
             'productive_family_id' => $family->id, 'plan_code' => 'cashier_pro', 'amount_halalas' => 5980, 'duration_days' => 30,
-            'currency' => 'SAR', 'mode' => 'sandbox', 'status' => 'paid', 'paid_at' => now(), 'receipt_number' => 'ZR-1',
+            'currency' => 'SAR', 'mode' => 'sandbox', 'status' => 'paid', 'paid_at' => now(), 'expires_at' => now()->addHour(), 'receipt_number' => 'ZR-1',
             'receipt_snapshot' => ['x' => 1], 'receipt_pdf_path' => 'receipts/r1.pdf', 'receipt_pdf_sha256' => hash('sha256', '%PDF-test'),
         ]);
         Sanctum::actingAs($user);

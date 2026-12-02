@@ -1712,6 +1712,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/staff')->gro
 
 /* «كاشير فقط»: a shop registers the cashier without a market store and signs in with phone + PIN. */
 Route::post('v1/app/cashier-account/register', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'register'])->middleware('throttle:5,1');
+Route::get('v1/app/cashier-account/offer', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'offer'])->middleware('throttle:60,1');
 Route::post('v1/app/cashier-account/login', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'login'])->middleware('throttle:10,1');
 
 /* «ربط جهاز»: a device scans the owner's one-time code from حسابي (no login). */

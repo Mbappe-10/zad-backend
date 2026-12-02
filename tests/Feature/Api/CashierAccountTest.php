@@ -43,6 +43,13 @@ final class CashierAccountTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['pin']);
     }
 
+    public function test_public_offer_lists_price_trial_and_features(): void
+    {
+        $this->getJson('/api/v1/app/cashier-account/offer')->assertOk()
+            ->assertJsonPath('data.trial_days', 3)
+            ->assertJsonStructure(['data' => ['price', 'duration_days', 'features']]);
+    }
+
     public function test_login_with_phone_and_pin_and_lock_after_five_wrong_tries(): void
     {
         $this->register()->assertCreated();

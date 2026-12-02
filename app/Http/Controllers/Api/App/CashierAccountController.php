@@ -39,6 +39,23 @@ class CashierAccountController extends Controller
             : 'تم تسجيل الكاشير. كمّل الدفع عشان يتفعّل اشتراكك.', 201);
     }
 
+    /** Public: what the «كاشير فقط» page shows before sign-up (price, trial, Pro features). */
+    public function offer(\App\Services\App\CashierZadService $cashier): JsonResponse
+    {
+        $s = $cashier->settings();
+
+        return response()->json(['data' => [
+            'name' => $s['name'],
+            'price' => $s['price'],
+            'compare_at_price' => $s['compare_at_price'],
+            'duration_days' => $s['duration_days'],
+            'trial_enabled' => $s['trial_enabled'],
+            'trial_days' => $s['trial_days'],
+            'selling_enabled' => $s['selling_enabled'],
+            'features' => collect($s['features'])->filter(fn ($f) => $f['pro'])->pluck('label')->values(),
+        ]]);
+    }
+
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([

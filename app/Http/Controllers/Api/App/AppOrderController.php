@@ -390,7 +390,7 @@ class AppOrderController extends Controller
 
         return response()->json([
             'message' => 'تم إنشاء الطلب بنجاح.',
-            'data' => $order->load(['items', 'store']),
+            'data' => $order->load(['items', 'store', 'schedule']),
             'vehicle_recommendation' => $vehicleRecommendation,
             'sponsored_funded' => $sponsoredFunded,
             'amount_due' => $sponsoredFunded ? 0 : (float) $order->total,

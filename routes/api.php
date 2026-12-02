@@ -1468,6 +1468,7 @@ Route::prefix('v1/app')->group(function (): void {
         Route::post('/productive-family/storefront/purchases/{purchase}/verify', [FamilyStorePurchaseController::class, 'verify'])->whereNumber('purchase')->middleware('throttle:10,1');
         Route::post('/productive-family/storefront/purchases/{purchase}/web-intent', [FamilyStorePurchaseController::class, 'webIntent'])->whereNumber('purchase')->middleware('throttle:10,1');
         Route::get('/productive-family/storefront/purchases/{purchase}/receipt', [FamilyStorePurchaseController::class, 'receipt'])->whereNumber('purchase')->middleware('throttle:10,1');
+        Route::post('/productive-family/storefront/purchases/{purchase}/email-receipt', \App\Http\Controllers\Api\App\SubscriptionReceiptEmailController::class)->whereNumber('purchase')->middleware('throttle:5,1');
         Route::get('/productive-family/storefront/plans', [FamilyStorefrontController::class, 'plans']);
         Route::get('/productive-family/storefront', [FamilyStorefrontController::class, 'show']);
         Route::get('/productive-family/storefront/status', [FamilyStorefrontController::class, 'status']);

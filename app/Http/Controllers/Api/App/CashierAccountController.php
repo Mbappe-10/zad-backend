@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Http\Controllers\Api\App;
+
+use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureDashboardToken;
+use App\Models\AppProfile;
+use App\Models\Store;
+use App\Models\User;
+use App\Services\App\CashierAccountService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/** «كاشير فقط»: register a cashier without a market store, and sign in with phone + PIN. */
+class CashierAccountController extends Controller
+{
+    public function __construct(private readonly CashierAccountService $accounts) {}
+
+    public function register(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'store_name' => ['required', 'string', 'min:2', 'max:80'],
+            'owner_name' => ['required', 'string', 'min:2', 'max:80'],
+            'phone' => ['required', 'string', 'max:20'],
+            'email' => ['required', 'email', 'max:120'],
+            'pin' => ['required', 'digits:4', 'confirmed'],
+        ], [
+            'pin.digits' => 'الرمز 4 أرقام.',
+            'pin.confirmed' => 'الرمزين مو متطابقين.',
+        ]);
+        $phone = CashierAccountService::normalizePhone($data['phone']);
+        abort_unless(preg_match('/^05[0-9]{8}$/', $phone) === 1, 422, 'اكتب رقم جوال سعودي صحيح 05XXXXXXXX.');
+
+        [$user, $profile, $store] = $this->accounts->register($data);
+
+        return $this->session($user, $profile, $store, true, 'تم تسجيل الكاشير. عندك تجربة مجانية، ابدأ أضف منتجاتك.', 201);
+    }
+
+    public function login(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:20'],
+            'pin' => ['required', 'digits:4'],
+        ], ['pin.digits' => 'الرمز 4 أرقام.']);
+
+        [$user, $profile, $store] = $this->accounts->login($data['phone'], $data['pin']);
+
+        return $this->session($user, $profile, $store, false, 'أهلاً فيك، تم الدخول.');
+    }
+
+    private function session(User $user, AppProfile $profile, Store $store, bool $new, string $message, int $status = 200): JsonResponse
+    {
+        $token = $user->createToken(
+            EnsureDashboardToken::appTokenName('zad-cashier-pin'),
+            ['*'],
+            EnsureDashboardToken::appSessionExpiry(),
+        )->plainTextToken;
+
+        return response()->json([
+            'message' => $message,
+            'is_new_user' => $new,
+            'token' => $token,
+            'cashier_only' => CashierAccountService::isCashierOnly($store),
+            'store' => ['id' => $store->id, 'name' => $store->name_ar],
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->displayName('ar'),
+                'email' => $user->email,
+                'auth_provider' => $user->auth_provider,
+                'roles' => $profile->roles ?? [],
+                'active_mode' => $profile->active_mode,
+                'productive_family_id' => $profile->productive_family_id,
+                'driver_id' => $profile->driver_id,
+            ],
+            'next_step' => 'dashboard',
+        ], $status);
+    }
+}

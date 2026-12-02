@@ -306,6 +306,7 @@ class FamilyCashierController extends Controller
         $inventory = app(\App\Services\App\CashierInventoryService::class);
         DB::transaction(function () use ($data, $product, $store, $inventory): void {
             Product::query()->whereKey($product->id)->lockForUpdate()->first();
+            abort_if(array_key_exists('cashier_only', $data) && ! $data['cashier_only'] && \App\Services\App\CashierAccountService::isCashierOnly($store), 422, 'حسابك كاشير فقط، فمنتجاتك ما تنعرض في السوق.');
             if (array_key_exists('cashier_only', $data) && $data['cashier_only'] !== (bool) $product->cashier_only) {
                 $this->checkCatalogLimits($store, $data['cashier_only']);
                 $product->forceFill(['cashier_only' => $data['cashier_only']])->save();

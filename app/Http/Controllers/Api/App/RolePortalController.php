@@ -427,6 +427,9 @@ class RolePortalController extends Controller
                     'ip_address' => $request->ip(),
                     'user_agent' => Str::limit((string) $request->userAgent(), 500),
                     'accepted_at' => $acceptedAt->toIso8601String(),
+                    // Frozen at signing: later edits to the template never change a signed copy.
+                    'platform_party' => data_get($contract->payload, 'platform_party', []),
+                    'signer_party' => $this->signerParty($request, $context),
                     'brand' => [
                         'logo_url' => data_get($contract->payload, 'logo_url'),
                         'seal_url' => data_get($contract->payload, 'seal_url'),
@@ -448,6 +451,22 @@ class RolePortalController extends Controller
             'data' => $this->recordPayload($acceptance),
             'document_hash' => $documentHash,
         ]);
+    }
+
+    private function signerParty(Request $request, array $context): array
+    {
+        $entity = $context['entity'];
+        if ($context['role'] === 'partner') {
+            $family = \App\Models\ProductiveFamily::query()->with('store')->find($entity->productive_family_id);
+
+            return ['legal_name' => $entity->legal_name, 'unified_number' => $entity->unified_number,
+                'representative_name' => $entity->signatory_name, 'store_name' => $family?->store?->name_ar, 'phone' => $family?->phone];
+        }
+        if ($context['role'] === 'family') {
+            return ['name' => $entity->owner_name, 'store_name' => $entity->store?->name_ar, 'phone' => $entity->phone];
+        }
+
+        return ['name' => $entity->name ?? $request->user()->name, 'phone' => $entity->phone ?? null];
     }
 
     private function salesData(array $context): array

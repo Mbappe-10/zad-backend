@@ -158,6 +158,26 @@ class PartnerCouponsTest extends TestCase
         $row = FamilyStorePurchase::query()->findOrFail($purchase['id']);
         $this->assertSame($coupon->id, $row->partner_coupon_id);
         $this->assertNull($row->coupon_id);
+        $this->assertSame('رقم الشريك', $row->receipt_snapshot['account_label']);
+        $this->assertSame('مؤسسة بيت عبير', $row->receipt_snapshot['family_name']);
+        $this->assertNotNull($row->receipt_snapshot['ends_at']);
+    }
+
+    public function test_partner_plan_includes_the_pro_cashier_while_it_runs(): void
+    {
+        $user = $this->partner();
+        $family = ProductiveFamily::query()->findOrFail($this->account($user)->productive_family_id);
+        $cashier = app(\App\Services\App\CashierZadService::class);
+        $this->assertNotSame('pro', $cashier->entitlement($family)['tier']);
+        $this->subscriptionCoupon(['code' => 'ALLFREE', 'discount_type' => 'percentage', 'discount_value' => 100]);
+        Sanctum::actingAs($user);
+        $this->postJson('/api/v1/app/productive-family/storefront/purchases', ['plan' => 'partner', 'coupon' => 'ALLFREE'])->assertSuccessful();
+        $e = $cashier->entitlement($family->fresh());
+        $this->assertSame('pro', $e['tier']);
+        $this->assertSame('partner', $e['source']);
+        $this->assertFalse($e['can_buy_pro']);
+        $this->account($user)->update(['status' => 'suspended']);
+        $this->assertNotSame('pro', $cashier->entitlement($family->fresh())['tier']);
     }
 
     public function test_price_change_between_screen_and_payment_needs_a_new_approval(): void
@@ -325,6 +345,17 @@ class PartnerCouponsTest extends TestCase
         $this->account($user)->update(['zad_commission_rate' => 15]);
         $id = PartnerStoreCoupon::query()->where('code', 'FIX')->value('id');
         $this->approve($id)->assertStatus(422);
+    }
+
+    public function test_partner_without_families_or_commission_can_send_a_coupon_for_review(): void
+    {
+        $user = $this->partner();
+        Sanctum::actingAs($user);
+        $this->postJson('/api/v1/app/partner/store-coupons', ['code' => 'ZAD', 'name' => 'zad22', 'discount_type' => 'percentage',
+            'discount_value' => '٢٠', 'min_order_halalas' => '4000', 'max_uses' => '٢', 'per_customer_limit' => '1'])
+            ->assertCreated()->assertJsonPath('data.status', 'pending_review')->assertJsonPath('data.max_uses', 2);
+        $this->postJson('/api/v1/app/partner/store-coupons', ['code' => 'ZERO', 'name' => 'x', 'discount_type' => 'percentage', 'discount_value' => 0])
+            ->assertStatus(422)->assertJsonPath('errors.discount_value.0', 'قيمة الخصم لازم تكون أكبر من صفر.');
     }
 
     public function test_13_14_coupon_comes_out_of_the_partner_margin_only(): void

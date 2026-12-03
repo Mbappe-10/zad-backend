@@ -67,7 +67,7 @@
     <td width="49%" class="card" style="vertical-align:top">
         <div class="label">فاتورة إلى</div>
         <div class="value">{{ $receipt['store_name'] }}</div>
-        <div class="muted">{{ $receipt['family_name'] }} · رقم الأسرة {{ $receipt['family_id'] }}</div>
+        <div class="muted">{{ $receipt['family_name'] }} · {{ $receipt['account_label'] ?? 'رقم الأسرة' }} {{ $receipt['family_id'] }}</div>
     </td>
 </tr></table>
 

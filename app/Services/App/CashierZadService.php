@@ -117,7 +117,9 @@ class CashierZadService
         $settings = $this->settings();
         $storePlan = $family ? ($this->storefront->catalogEntitlement($family)['plan'] ?? 'free') : 'free';
         $pro = $family ? $this->activeProGrant($family->id) : null;
-        $tier = $pro ? 'pro' : (in_array($storePlan, $settings['basic_for'], true) ? 'basic' : 'none');
+        // The partner plan includes the cashier at Pro level while the partner subscription runs.
+        $partnerEnds = ! $pro && $family ? $this->partnerCashierEndsAt($family) : null;
+        $tier = $pro || $partnerEnds ? 'pro' : (in_array($storePlan, $settings['basic_for'], true) ? 'basic' : 'none');
         $features = [];
         foreach ($settings['features'] as $key => $row) {
             $features[$key] = $tier !== 'none' && (bool) $row[$tier];
@@ -128,16 +130,28 @@ class CashierZadService
         return [
             'tier' => $tier,
             'store_plan' => $storePlan,
-            'source' => $pro?->source ?? ($tier === 'basic' ? $storePlan : null),
-            'pro_ends_at' => $lastEnd && $pro ? Carbon::parse($lastEnd)->toISOString() : null,
+            'source' => $pro?->source ?? ($partnerEnds ? 'partner' : ($tier === 'basic' ? $storePlan : null)),
+            'pro_ends_at' => $lastEnd && $pro ? Carbon::parse($lastEnd)->toISOString() : $partnerEnds?->toISOString(),
             'features' => $features,
-            'can_buy_pro' => $settings['selling_enabled'] && in_array($storePlan, $settings['available_for'], true),
+            'can_buy_pro' => ! $partnerEnds && $settings['selling_enabled'] && in_array($storePlan, $settings['available_for'], true),
             'price' => $settings['price'],
             'compare_at_price' => $settings['compare_at_price'],
             'trial' => $pro?->source === 'trial',
             'duration_days' => $settings['duration_days'],
             'launch_offer' => $family ? $this->launchOfferFor($family, $storePlan, $settings) : null,
         ];
+    }
+
+    /** End of the running partner subscription, or null when this family is not an active partner. */
+    private function partnerCashierEndsAt(ProductiveFamily $family): ?Carbon
+    {
+        $partner = \App\Models\PartnerAccount::query()->where('productive_family_id', $family->id)
+            ->first(['status', 'subscription_ends_at']);
+        if (! $partner || $partner->status === 'suspended' || ! $partner->subscription_ends_at?->isFuture()) {
+            return null;
+        }
+
+        return Carbon::parse($partner->subscription_ends_at);
     }
 
     public function launchOfferFor(ProductiveFamily $family, string $storePlan, ?array $settings = null): ?array

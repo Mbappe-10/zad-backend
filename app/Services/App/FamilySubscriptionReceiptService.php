@@ -39,13 +39,17 @@ class FamilySubscriptionReceiptService
         $store = Store::query()->where('productive_family_id', $family->id)->first();
         $grant = $purchase->grant_id ? \App\Models\FamilyStoreGrant::query()->findOrFail($purchase->grant_id)
             : \App\Models\FamilyCashierGrant::query()->where('purchase_id', $purchase->id)->first();
+        // The partner plan has no store grant: its period is the partner subscription it just extended.
+        $partner = $purchase->plan_code === \App\Services\Partners\PartnerAccountService::PLAN_CODE
+            ? \App\Models\PartnerAccount::query()->where('productive_family_id', $family->id)->first() : null;
+        $partnerEnds = $partner?->subscription_ends_at;
         $number = 'ZAD-SUB-'.now('Asia/Riyadh')->format('Y').'-'.str_pad((string) $purchase->id, 8, '0', STR_PAD_LEFT);
         $settings = $this->settings();
         $snapshot = [
             'number' => $number,
             'issuer_name' => (string) $settings['issuer_name'],
             'heading' => (string) $settings['heading'],
-            'intro' => (string) $settings['intro'],
+            'intro' => $partner ? 'تم سداد اشتراك حساب الشريك عبر ميسر.' : (string) $settings['intro'],
             'footer' => (string) $settings['footer'],
             'accent_color' => (string) $settings['accent_color'],
             'layout' => (string) $settings['layout'],
@@ -53,8 +57,9 @@ class FamilySubscriptionReceiptService
             'image_path' => $settings['image_path'],
             'stamp_path' => $settings['stamp_path'] ?? null,
             'issued_at' => now()->toIso8601String(),
-            'family_id' => $family->id,
-            'family_name' => (string) $family->owner_name,
+            'family_id' => $partner?->id ?? $family->id,
+            'family_name' => (string) ($partner?->legal_name ?? $family->owner_name),
+            'account_label' => $partner ? 'رقم الشريك' : 'رقم الأسرة',
             'store_name' => (string) ($store?->name_ar ?? 'متجر الأسرة'),
             'plan_code' => $purchase->plan_code,
             'plan_name' => (string) (\App\Models\FamilyStorePlan::query()->where('code', $purchase->plan_code)->value('name') ?? $purchase->plan_code),
@@ -64,8 +69,8 @@ class FamilySubscriptionReceiptService
             'coupon_code' => $purchase->coupon_code,
             'currency' => $purchase->currency,
             'paid_at' => $purchase->paid_at?->toIso8601String(),
-            'starts_at' => $grant?->starts_at?->toIso8601String(),
-            'ends_at' => $grant?->ends_at?->toIso8601String(),
+            'starts_at' => $partnerEnds ? $partnerEnds->copy()->subDays($purchase->duration_days)->toIso8601String() : $grant?->starts_at?->toIso8601String(),
+            'ends_at' => $partnerEnds ? $partnerEnds->toIso8601String() : $grant?->ends_at?->toIso8601String(),
             'duration_days' => $purchase->duration_days,
             'moyasar_payment_id' => $paymentId,
             'payment_mode' => $purchase->mode,

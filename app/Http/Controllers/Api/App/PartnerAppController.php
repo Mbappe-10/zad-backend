@@ -73,11 +73,12 @@ class PartnerAppController extends Controller
         abort_unless(preg_match('/^05[0-9]{8}$/', $phone) === 1, 422, 'اكتب رقم جوال سعودي صحيح 05XXXXXXXX.');
         abort_unless($this->partners->plan()?->is_visible, 403, 'حساب الشريك غير متاح حالياً.');
 
-        [, , , $partner] = $this->partners->register($data, $request->user());
+        [, $profile, , $partner] = $this->partners->register($data, $request->user());
 
         return response()->json([
             'message' => 'تم تسجيل حساب الشريك. الخطوة الجاية: توقيع العقد.',
             'partner' => $this->partners->summary($partner),
+            'user' => ['active_mode' => $profile->active_mode, 'productive_family_id' => $profile->productive_family_id],
             'next_step' => 'partner_dashboard',
         ], 201);
     }

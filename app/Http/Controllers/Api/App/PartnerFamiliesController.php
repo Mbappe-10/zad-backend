@@ -60,21 +60,27 @@ class PartnerFamiliesController extends Controller
             'partner_party.phone' => ['nullable', 'string', 'max:20'],
             'stamp' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:400'],
             'remove_stamp' => ['sometimes', 'boolean'],
+            'logo' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:400'],
+            'remove_logo' => ['sometimes', 'boolean'],
         ], $this->messages() + [
             'body.min' => 'نص العقد قصير.',
             'partner_party.legal_name.required' => 'اكتب اسم المنشأة.',
             'stamp.mimes' => 'الختم لازم يكون صورة PNG أو JPG أو WEBP.',
             'stamp.max' => 'حجم الختم لازم يكون أقل من 400 كيلوبايت.',
+            'logo.mimes' => 'الشعار لازم يكون صورة PNG أو JPG أو WEBP.',
+            'logo.max' => 'حجم الشعار لازم يكون أقل من 400 كيلوبايت.',
         ]);
         $draft = $this->agency->draft($partner->loadMissing('family'));
         $update = ['title' => trim($data['title']), 'body' => trim($data['body']), 'partner_party' => $data['partner_party']];
-        if ($request->hasFile('stamp')) {
-            $file = $request->file('stamp');
-            $mime = $file->getMimeType();
-            abort_unless(in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true) && @getimagesize($file->getRealPath()), 422, 'الملف مو صورة صالحة.');
-            $update['stamp'] = 'data:'.$mime.';base64,'.base64_encode((string) file_get_contents($file->getRealPath()));
-        } elseif ($request->boolean('remove_stamp')) {
-            $update['stamp'] = null;
+        foreach (['stamp', 'logo'] as $key) {
+            if ($request->hasFile($key)) {
+                $file = $request->file($key);
+                $mime = $file->getMimeType();
+                abort_unless(in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true) && @getimagesize($file->getRealPath()), 422, 'الملف مو صورة صالحة.');
+                $update[$key] = 'data:'.$mime.';base64,'.base64_encode((string) file_get_contents($file->getRealPath()));
+            } elseif ($request->boolean('remove_'.$key)) {
+                $update[$key] = null;
+            }
         }
         $draft->update($update);
         $this->families->audit($partner, null, 'partner', $request->user()->id, 'agency_draft_saved', ['version' => [null, $draft->version]], null, $request->ip());

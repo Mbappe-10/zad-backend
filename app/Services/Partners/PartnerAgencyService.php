@@ -57,6 +57,8 @@ TXT;
                 'phone' => $partner->family?->phone,
             ],
             'stamp' => $last?->stamp,
+            // The partner's own logo; starts from its brand logo («هويتي»).
+            'logo' => $last?->logo ?? $partner->brand_logo,
             'status' => 'draft',
         ]);
     }
@@ -138,6 +140,7 @@ TXT;
                     'fl_number' => $family->fl_number, 'phone' => $family->phone,
                 ],
                 'stamp' => $template->stamp,
+                'logo' => $template->logo,
                 'signature' => $signature,
                 'signed_at' => now(),
                 'ip' => $ip,
@@ -159,7 +162,7 @@ TXT;
     {
         return $t ? [
             'id' => $t->id, 'version' => $t->version, 'title' => $t->title, 'body' => $t->body,
-            'partner_party' => $t->partner_party, 'stamp' => $t->stamp, 'status' => $t->status,
+            'partner_party' => $t->partner_party, 'stamp' => $t->stamp, 'logo' => $t->logo, 'status' => $t->status,
             'published_at' => $t->published_at?->toIso8601String(),
         ] : null;
     }
@@ -172,7 +175,8 @@ TXT;
             'signed_at' => $s->signed_at?->toIso8601String(), 'revoked_at' => $s->revoked_at?->toIso8601String(),
             'revoke_reason' => $s->revoke_reason,
         ] + ($full ? [
-            'body' => $s->body, 'partner_party' => $s->partner_party, 'stamp' => $s->stamp, 'signature' => $s->signature,
+            'body' => $s->body, 'partner_party' => $s->partner_party, 'stamp' => $s->stamp, 'logo' => $s->logo,
+            'signature' => $s->signature,
         ] : []);
     }
 }

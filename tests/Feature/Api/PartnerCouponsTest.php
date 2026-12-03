@@ -160,6 +160,23 @@ class PartnerCouponsTest extends TestCase
         $this->assertNull($row->coupon_id);
     }
 
+    public function test_partner_plan_includes_the_pro_cashier_while_it_runs(): void
+    {
+        $user = $this->partner();
+        $family = ProductiveFamily::query()->findOrFail($this->account($user)->productive_family_id);
+        $cashier = app(\App\Services\App\CashierZadService::class);
+        $this->assertNotSame('pro', $cashier->entitlement($family)['tier']);
+        $this->subscriptionCoupon(['code' => 'ALLFREE', 'discount_type' => 'percentage', 'discount_value' => 100]);
+        Sanctum::actingAs($user);
+        $this->postJson('/api/v1/app/productive-family/storefront/purchases', ['plan' => 'partner', 'coupon' => 'ALLFREE'])->assertSuccessful();
+        $e = $cashier->entitlement($family->fresh());
+        $this->assertSame('pro', $e['tier']);
+        $this->assertSame('partner', $e['source']);
+        $this->assertFalse($e['can_buy_pro']);
+        $this->account($user)->update(['status' => 'suspended']);
+        $this->assertNotSame('pro', $cashier->entitlement($family->fresh())['tier']);
+    }
+
     public function test_price_change_between_screen_and_payment_needs_a_new_approval(): void
     {
         $user = $this->partner();

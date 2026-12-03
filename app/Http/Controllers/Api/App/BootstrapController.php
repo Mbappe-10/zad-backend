@@ -414,6 +414,11 @@ $settings = AppSetting::query()
             return false;
         }
 
+        // A date without a time ends at the end of that day.
+        if ($endsAt !== null && $endsAt->isStartOfDay()) {
+            $endsAt = $endsAt->endOfDay();
+        }
+
         if ($endsAt !== null && $endsAt->isPast()) {
             return false;
         }
@@ -644,9 +649,12 @@ $settings = AppSetting::query()
                     default => 'عرض المنتج',
                 },
             ),
+            // An ad's own code (AD-…) is an internal id, not a coupon.
             'coupon_code' => $this->stringFromPayload(
                 $payload,
-                ['code', 'couponCode', 'coupon_code'],
+                $record->resource === 'coupons'
+                    ? ['code', 'couponCode', 'coupon_code']
+                    : ['couponCode', 'coupon_code'],
                 null,
             ),
             'action_type' => $this->stringFromPayload(

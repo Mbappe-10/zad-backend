@@ -97,6 +97,163 @@ class PartnerAdminController extends Controller
         return response()->json(['data' => $this->partners->summary($partner->fresh())]);
     }
 
+    // ───────────── full management of one partner ─────────────
+
+    /** The partner owner's login user (the Google account). */
+    private function partnerUser(PartnerAccount $partner): ?\App\Models\User
+    {
+        $profile = \App\Models\AppProfile::query()->where('productive_family_id', $partner->productive_family_id)
+            ->orderBy('id')->get()->first(fn ($p) => in_array('productive_family', (array) $p->roles, true));
+
+        return $profile ? \App\Models\User::query()->find($profile->user_id) : null;
+    }
+
+    private function log(Request $request, PartnerAccount $partner, string $action, array $before, array $after): void
+    {
+        PlatformAuditLog::query()->create([
+            'user_id' => $request->user()->id, 'resource' => 'partner_accounts', 'record_id' => $partner->id,
+            'action' => $action, 'before' => $before, 'after' => $after,
+            'ip_address' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 500),
+        ]);
+    }
+
+    public function showAccount(Request $request, PartnerAccount $partner): JsonResponse
+    {
+        $this->owner($request);
+        $family = $partner->family()->with('store')->first();
+        $user = $this->partnerUser($partner);
+        $purchases = FamilyStorePurchase::query()->where('productive_family_id', $partner->productive_family_id)
+            ->where('plan_code', PartnerAccountService::PLAN_CODE)->latest('id')->limit(20)->get();
+        $logs = PlatformAuditLog::query()->where('resource', 'partner_accounts')->where('record_id', $partner->id)
+            ->latest('id')->limit(100)->get();
+        $actors = \App\Models\User::query()->whereIn('id', $logs->pluck('user_id')->filter())->pluck('name', 'id');
+
+        return response()->json(['data' => $this->partners->summary($partner) + [
+            'phone' => $family?->phone,
+            'email' => $user?->email ?? $family?->email,
+            'login' => [
+                'provider' => $user?->auth_provider,
+                'google_linked' => $user?->auth_provider === 'google' && filled($user?->provider_user_id),
+                'last_login_at' => $user?->last_login_at?->toIso8601String(),
+                'active_sessions' => $user ? $user->tokens()->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))->count() : 0,
+            ],
+            'suspended_reason' => $partner->suspended_reason,
+            'zad_commission_override' => $partner->zad_commission_rate !== null ? (float) $partner->zad_commission_rate : null,
+            'first_paid_at' => $partner->first_paid_at?->toIso8601String(),
+            'created_at' => $partner->created_at?->toIso8601String(),
+            // Counts only: by the partner contract, Zad does not see the partner's families themselves.
+            'families_count' => \App\Models\PartnerFamily::query()->where('partner_account_id', $partner->id)->where('status', 'active')->count(),
+            'branches_count' => \App\Models\PartnerBranch::query()->where('partner_account_id', $partner->id)->where('is_active', true)->count(),
+            'purchases' => $purchases->map(fn ($p) => [
+                'id' => $p->id, 'status' => $p->status, 'amount_halalas' => $p->amount_halalas,
+                'coupon_code' => $p->coupon_code, 'duration_days' => $p->duration_days,
+                'paid_at' => $p->paid_at?->toIso8601String(), 'created_at' => $p->created_at?->toIso8601String(),
+            ]),
+            'history' => $logs->map(fn ($l) => [
+                'action' => $l->action, 'before' => $l->before, 'after' => $l->after,
+                'by' => $actors[$l->user_id] ?? null, 'at' => $l->created_at?->toIso8601String(),
+            ]),
+        ]]);
+    }
+
+    /** Edit the partner's data: establishment, store name, phone and the Google email it signs in with. */
+    public function updateProfile(Request $request, PartnerAccount $partner): JsonResponse
+    {
+        $this->owner($request);
+        $data = $request->validate([
+            'legal_name' => ['sometimes', 'string', 'min:2', 'max:160'],
+            'unified_number' => ['sometimes', 'nullable', 'regex:/^7[0-9]{9}$/'],
+            'signatory_name' => ['sometimes', 'string', 'min:2', 'max:80'],
+            'store_name' => ['sometimes', 'string', 'min:2', 'max:80'],
+            'phone' => ['sometimes', 'string', 'max:20'],
+            'email' => ['sometimes', 'email', 'max:120'],
+        ], [
+            'unified_number.regex' => 'الرقم الموحد 10 أرقام يبدأ بـ 7.',
+            'email.email' => 'الإيميل غير صحيح.',
+            'min' => 'القيمة قصيرة.', 'max' => 'القيمة طويلة.',
+        ]);
+        $family = $partner->family()->with('store')->firstOrFail();
+        $user = $this->partnerUser($partner);
+        $before = $partner->only(['legal_name', 'unified_number', 'signatory_name'])
+            + ['store_name' => $family->store?->name_ar, 'phone' => $family->phone, 'email' => $user?->email];
+
+        DB::transaction(function () use ($data, $partner, $family, $user): void {
+            $partner->update(collect($data)->only(['legal_name', 'unified_number', 'signatory_name'])
+                ->map(fn ($v) => is_string($v) ? trim($v) : $v)->all());
+            if (isset($data['store_name']) && $family->store) {
+                $family->store->update(['name_ar' => trim($data['store_name'])]);
+            }
+            if (isset($data['phone'])) {
+                $phone = \App\Services\App\CashierAccountService::normalizePhone($data['phone']);
+                abort_unless(preg_match('/^05[0-9]{8}$/', $phone) === 1, 422, 'اكتب رقم جوال سعودي صحيح 05XXXXXXXX.');
+                abort_if(\App\Models\ProductiveFamily::withTrashed()->where('phone', $phone)->whereKeyNot($family->id)->exists(),
+                    422, 'هذا الجوال مسجّل بحساب ثاني.');
+                $family->update(['phone' => $phone]);
+                $user?->forceFill(['phone' => $phone])->save();
+            }
+            if (isset($data['email'])) {
+                $email = strtolower(trim($data['email']));
+                abort_if(\App\Models\User::query()->whereRaw('LOWER(email) = ?', [$email])->when($user, fn ($q) => $q->whereKeyNot($user->id))->exists()
+                    || \App\Models\ProductiveFamily::withTrashed()->where('email', $email)->whereKeyNot($family->id)->exists(),
+                    422, 'هذا الإيميل مسجّل بحساب ثاني.');
+                if ($user && strtolower((string) $user->email) !== $email) {
+                    // The next Google sign-in with the new email links this account to that Google identity.
+                    $user->forceFill(['email' => $email, 'provider_user_id' => null, 'auth_provider' => 'google'])->save();
+                    $user->tokens()->delete();
+                }
+                $family->update(['email' => $email]);
+            }
+        });
+
+        $family->refresh()->load('store');
+        $this->log($request, $partner, 'profile_update', $before, $partner->fresh()->only(['legal_name', 'unified_number', 'signatory_name'])
+            + ['store_name' => $family->store?->name_ar, 'phone' => $family->phone, 'email' => $this->partnerUser($partner)?->email]);
+
+        return $this->showAccount($request, $partner->fresh());
+    }
+
+    /** Manual renewal/extension by the owner (no payment, no invoice), with a reason in the log. */
+    public function extendSubscription(Request $request, PartnerAccount $partner): JsonResponse
+    {
+        $this->owner($request);
+        $data = $request->validate([
+            'days' => ['required', 'integer', 'min:1', 'max:366'],
+            'reason' => ['required', 'string', 'min:3', 'max:300'],
+        ], ['reason.required' => 'اكتب سبب التمديد.', 'days.*' => 'عدد الأيام من 1 إلى 366.']);
+        $before = ['subscription_ends_at' => $partner->subscription_ends_at?->toIso8601String(), 'status' => $partner->status];
+        $from = $partner->subscription_ends_at?->isFuture() ? $partner->subscription_ends_at : now();
+        $status = $partner->status === 'suspended' ? 'suspended'
+            : ($this->partners->contractSigned($partner) ? 'active' : 'pending_contract');
+        $partner->update(['subscription_ends_at' => $from->copy()->addDays((int) $data['days']), 'status' => $status]);
+        $this->log($request, $partner, 'subscription_extend', $before, [
+            'subscription_ends_at' => $partner->subscription_ends_at?->toIso8601String(), 'status' => $partner->status,
+            'days' => (int) $data['days'], 'reason' => $data['reason'],
+        ]);
+
+        return $this->showAccount($request, $partner->fresh());
+    }
+
+    /** New cashier owner PIN (shop devices). Shown once to the owner of the platform. */
+    public function resetCashierPin(Request $request, PartnerAccount $partner): JsonResponse
+    {
+        $this->owner($request);
+        $store = \App\Models\Store::query()->where('productive_family_id', $partner->productive_family_id)->firstOrFail();
+        [, $pin] = app(\App\Services\App\CashierAccountService::class)->resetPin($store, null);
+        $this->log($request, $partner, 'cashier_pin_reset', [], ['by_admin' => true]);
+
+        return response()->json(['data' => ['pin' => $pin], 'message' => 'رمز الكاشير الجديد. أرسله للشريك، وما يظهر مرة ثانية.']);
+    }
+
+    /** Signs the partner out of every device (lost phone, account sharing). */
+    public function logoutAll(Request $request, PartnerAccount $partner): JsonResponse
+    {
+        $this->owner($request);
+        $count = $this->partnerUser($partner)?->tokens()->delete() ?? 0;
+        $this->log($request, $partner, 'logout_all', [], ['sessions' => $count]);
+
+        return response()->json(['message' => 'تم تسجيل خروج الشريك من كل الأجهزة.', 'data' => ['sessions' => $count]]);
+    }
+
     public function subscriptions(Request $request): JsonResponse
     {
         $this->owner($request);

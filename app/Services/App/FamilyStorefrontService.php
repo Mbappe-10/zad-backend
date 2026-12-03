@@ -155,32 +155,11 @@ class FamilyStorefrontService
         $plan ??= $this->planByCode('free');
 
         $result = $this->entitlementPayload($grant, $plan);
-        // An active partner runs its store with every store feature (gold) while its partner plan runs.
-        $partnerEnds = $family ? $this->partnerEndsAt($family->id) : null;
-        if ($partnerEnds !== null && self::rank($result['plan']) < self::rank('gold') && ($gold = $this->planByCode('gold'))) {
-            $result = [
-                'plan' => 'gold', 'capabilities' => $gold->capabilities ?? [], 'source' => 'partner',
-                'grant_id' => null, 'starts_at' => null, 'ends_at' => $partnerEnds->toISOString(),
-            ];
-        }
         if ($memo) {
             $attributes->set($memoKey, $result);
         }
 
         return $result;
-    }
-
-    private function partnerEndsAt(int $familyId): ?\Illuminate\Support\Carbon
-    {
-        static $ready = null;
-        if (! ($ready ??= Schema::hasTable('partner_accounts'))) {
-            return null;
-        }
-        $partner = \App\Models\PartnerAccount::query()->where('productive_family_id', $familyId)
-            ->first(['status', 'subscription_ends_at']);
-
-        return $partner && $partner->status !== 'suspended' && $partner->subscription_ends_at?->isFuture()
-            ? \Illuminate\Support\Carbon::parse($partner->subscription_ends_at) : null;
     }
 
     private function planByCode(string $code): ?FamilyStorePlan

@@ -116,11 +116,12 @@ class PartnerAgencyTest extends TestCase
             ->assertJsonPath('data.phone', '0559998877')->assertJsonPath('data.partner.phone', '0551230001');
     }
 
-    public function test_active_partner_runs_its_store_on_gold_and_cashier_never_trials(): void
+    public function test_partner_store_plan_is_its_own_choice_and_cashier_never_trials(): void
     {
         $familyId = AppProfile::query()->where('user_id', $this->partnerUser->id)->value('productive_family_id');
         $family = \App\Models\ProductiveFamily::query()->findOrFail($familyId);
-        $this->assertSame('gold', app(\App\Services\App\FamilyStorefrontService::class)->entitlement($family)['plan']);
+        // The store plan (free / silver / gold) is bought separately, with a partner discount code from Zad.
+        $this->assertSame('free', app(\App\Services\App\FamilyStorefrontService::class)->entitlement($family)['plan']);
         $cashier = app(\App\Services\App\CashierZadService::class);
         $this->assertNull($cashier->startTrialIfEligible($family));
         $this->assertSame('partner', $cashier->entitlement($family)['source']);

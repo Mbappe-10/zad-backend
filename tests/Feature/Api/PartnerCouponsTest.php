@@ -158,6 +158,9 @@ class PartnerCouponsTest extends TestCase
         $row = FamilyStorePurchase::query()->findOrFail($purchase['id']);
         $this->assertSame($coupon->id, $row->partner_coupon_id);
         $this->assertNull($row->coupon_id);
+        $this->assertSame('رقم الشريك', $row->receipt_snapshot['account_label']);
+        $this->assertSame('مؤسسة بيت عبير', $row->receipt_snapshot['family_name']);
+        $this->assertNotNull($row->receipt_snapshot['ends_at']);
     }
 
     public function test_partner_plan_includes_the_pro_cashier_while_it_runs(): void

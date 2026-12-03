@@ -116,9 +116,10 @@ class CashierZadService
     {
         $settings = $this->settings();
         $storePlan = $family ? ($this->storefront->catalogEntitlement($family)['plan'] ?? 'free') : 'free';
-        $pro = $family ? $this->activeProGrant($family->id) : null;
-        // The partner plan includes the cashier at Pro level while the partner subscription runs.
-        $partnerEnds = ! $pro && $family ? $this->partnerCashierEndsAt($family) : null;
+        // The partner plan includes the cashier at Pro level while the partner subscription runs,
+        // ahead of any trial or bought Pro time.
+        $partnerEnds = $family ? $this->partnerCashierEndsAt($family) : null;
+        $pro = $family && ! $partnerEnds ? $this->activeProGrant($family->id) : null;
         $tier = $pro || $partnerEnds ? 'pro' : (in_array($storePlan, $settings['basic_for'], true) ? 'basic' : 'none');
         $features = [];
         foreach ($settings['features'] as $key => $row) {
@@ -177,6 +178,10 @@ class CashierZadService
     {
         $settings = $this->settings();
         if (! $this->ready() || ! $settings['trial_enabled'] || $settings['trial_days'] < 1) {
+            return null;
+        }
+        // Partners never get the trial: the cashier comes with their partner plan.
+        if (\App\Models\PartnerAccount::query()->where('productive_family_id', $family->id)->exists()) {
             return null;
         }
 

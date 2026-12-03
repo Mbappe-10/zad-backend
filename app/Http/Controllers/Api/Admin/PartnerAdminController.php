@@ -579,4 +579,46 @@ class PartnerAdminController extends Controller
 
         return response()->json(['data' => $rows->map(fn ($a) => $a->toArray() + ['actor_name' => $names[$a->actor_id] ?? null])->values()]);
     }
+
+    // ───────────── governance: agency contracts issued by partners ─────────────
+
+    public function agencyOverview(Request $request): JsonResponse
+    {
+        $this->owner($request);
+        $agency = app(\App\Services\Partners\PartnerAgencyService::class);
+
+        return response()->json(['data' => PartnerAccount::query()->latest('id')->limit(200)->get()->map(function (PartnerAccount $p) use ($agency) {
+            $published = $agency->published($p);
+
+            return [
+                'partner_id' => $p->id, 'legal_name' => $p->legal_name,
+                'published_version' => $published?->version, 'published_at' => $published?->published_at?->toIso8601String(),
+                'active_families' => \App\Models\PartnerFamily::query()->where('partner_account_id', $p->id)->where('status', 'active')->count(),
+                'signed_current' => $published ? \App\Models\PartnerAgencySignature::query()->where('partner_agency_template_id', $published->id)->where('status', 'signed')->count() : 0,
+                'revoked' => \App\Models\PartnerAgencySignature::query()->where('partner_account_id', $p->id)->where('status', 'revoked')->count(),
+            ];
+        })]);
+    }
+
+    public function agencyForPartner(Request $request, PartnerAccount $partner): JsonResponse
+    {
+        $this->owner($request);
+        $agency = app(\App\Services\Partners\PartnerAgencyService::class);
+
+        return response()->json(['data' => [
+            'partner' => ['id' => $partner->id, 'legal_name' => $partner->legal_name],
+            'versions' => \App\Models\PartnerAgencyTemplate::query()->where('partner_account_id', $partner->id)
+                ->orderByDesc('version')->get()->map(fn ($t) => $agency->templatePayload($t)),
+            'signatures' => \App\Models\PartnerAgencySignature::query()->where('partner_account_id', $partner->id)
+                ->latest('id')->limit(500)->get()->map(fn ($s) => $agency->signaturePayload($s)),
+        ]]);
+    }
+
+    public function agencySignature(Request $request, int $signature): JsonResponse
+    {
+        $this->owner($request);
+        $row = \App\Models\PartnerAgencySignature::query()->findOrFail($signature);
+
+        return response()->json(['data' => app(\App\Services\Partners\PartnerAgencyService::class)->signaturePayload($row, true)]);
+    }
 }

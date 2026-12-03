@@ -21,14 +21,14 @@ use Illuminate\Validation\ValidationException;
  * «حساب شريك»: a shop that sells families' products on consignment under its own brand.
  *
  * The partner is an ordinary family account (so the cashier, staff and store code are reused)
- * plus one `partner_accounts` row. Its store stays hidden from the market (`partner_setup`)
- * until the market phase publishes it.
+ * plus one `partner_accounts` row. Its store is an ordinary market store: it starts `pending`, the admin
+ * approves it from the stores page like any family store, and its products appear in the Zad market.
  */
 class PartnerAccountService
 {
     public const PLAN_CODE = 'partner';
 
-    public const STORE_STATUS = 'partner_setup';
+    public const STORE_STATUS = 'pending';
 
     public function __construct(private readonly CashierStaffService $staff) {}
 

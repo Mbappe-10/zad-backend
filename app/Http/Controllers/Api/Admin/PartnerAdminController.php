@@ -61,6 +61,9 @@ class PartnerAdminController extends Controller
             'phone' => $p->family?->phone, 'email' => $p->family?->email, 'created_at' => $p->created_at?->toIso8601String(),
             'zad_commission_override' => $p->zad_commission_rate !== null ? (float) $p->zad_commission_rate : null,
             'suspended_reason' => $p->suspended_reason,
+            // Counts only: by the partner contract, Zad does not see the partner's families themselves.
+            'families_count' => \App\Models\PartnerFamily::query()->where('partner_account_id', $p->id)->where('status', 'active')->count(),
+            'branches_count' => \App\Models\PartnerBranch::query()->where('partner_account_id', $p->id)->where('is_active', true)->count(),
         ])->values()]);
     }
 

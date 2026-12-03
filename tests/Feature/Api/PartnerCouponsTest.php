@@ -27,6 +27,7 @@ use Tests\TestCase;
 class PartnerCouponsTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\SignsInPartnerWithGoogle;
 
     private User $owner;
 
@@ -50,9 +51,9 @@ class PartnerCouponsTest extends TestCase
     /** Registers a partner through the public API, signs the contract, and returns its user. */
     private function partner(string $phone = '0551230001', string $email = 'p1@example.com', bool $sign = true): User
     {
-        $this->postJson('/api/v1/app/partner/register', [
+        $this->registerPartnerViaGoogle($email, [
             'legal_name' => 'مؤسسة بيت عبير', 'unified_number' => '7012345673', 'store_name' => 'بيت عبير',
-            'owner_name' => 'عبير', 'phone' => $phone, 'email' => $email, 'pin' => '4821', 'pin_confirmation' => '4821',
+            'owner_name' => 'عبير', 'phone' => $phone, 'pin' => '4821', 'pin_confirmation' => '4821',
         ])->assertCreated()->assertJsonPath('partner.status', 'pending_contract');
         $user = User::query()->where('email', $email)->firstOrFail();
         if ($sign) {

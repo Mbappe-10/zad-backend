@@ -140,6 +140,8 @@ class CashierAccountService
             ->first(fn (AppProfile $p) => in_array('productive_family', (array) $p->roles, true));
         $user = $profile ? User::query()->find($profile->user_id) : null;
         abort_unless($user !== null, 403, 'الحساب ما له مستخدم مربوط. تواصل مع الدعم.');
+        abort_if(\App\Models\PartnerAccount::query()->where('productive_family_id', $family->id)->exists(), 403,
+            'حساب الشريك يدخل بحساب جوجل من «حسابي ← حساب شريك».');
         Cache::forget($key);
         if ($profile->active_mode !== 'productive_family') {
             $profile->forceFill(['active_mode' => 'productive_family'])->save();

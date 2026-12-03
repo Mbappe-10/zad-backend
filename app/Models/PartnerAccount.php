@@ -11,6 +11,7 @@ class PartnerAccount extends Model
     protected $fillable = [
         'productive_family_id', 'legal_name', 'unified_number', 'signatory_name', 'status',
         'zad_commission_rate', 'partner_commission_rate', 'subscription_ends_at', 'first_paid_at', 'suspended_reason',
+        'brand_name', 'brand_tagline', 'brand_color', 'brand_logo',
     ];
 
     protected function casts(): array

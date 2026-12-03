@@ -1736,10 +1736,10 @@ Route::post('v1/app/cashier-account/register', [\App\Http\Controllers\Api\App\Ca
 Route::get('v1/app/cashier-account/offer', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'offer'])->middleware('throttle:60,1');
 Route::post('v1/app/cashier-account/login', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'login'])->middleware('throttle:10,1');
 Route::get('v1/app/partner/offer', [\App\Http\Controllers\Api\App\PartnerAppController::class, 'offer'])->middleware('throttle:60,1');
-Route::post('v1/app/partner/register', [\App\Http\Controllers\Api\App\PartnerAppController::class, 'register'])->middleware('throttle:5,1');
-Route::post('v1/app/partner/login', [\App\Http\Controllers\Api\App\PartnerAppController::class, 'login'])->middleware('throttle:10,1');
+// Partners sign in with Google (/v1/app/auth/google, join_type=partner), then complete their data here.
 Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->group(function (): void {
     $c = \App\Http\Controllers\Api\App\PartnerAppController::class;
+    Route::post('/register', [$c, 'register'])->middleware('throttle:10,1');
     Route::get('/me', [$c, 'me']);
     Route::patch('/commission', [$c, 'updateCommission'])->middleware('throttle:10,1');
     Route::post('/subscription/quote', [$c, 'quote'])->middleware('throttle:20,1');
@@ -1749,6 +1749,38 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->g
     Route::post('/store-coupons/{coupon}/{action}', [$c, 'couponAction'])->whereNumber('coupon')
         ->where('action', 'submit|stop|accept-changes|decline-changes')->middleware('throttle:30,1');
     Route::get('/store-coupons/{coupon}/history', [$c, 'couponHistory'])->whereNumber('coupon');
+});
+
+// Partner dashboard: its families, invite link, branches and brand («هويتي»). Owner only, scoped to the partner.
+Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->group(function (): void {
+    $c = \App\Http\Controllers\Api\App\PartnerFamiliesController::class;
+    Route::get('/overview', [$c, 'overview']);
+    Route::get('/families', [$c, 'index']);
+    Route::patch('/families/{family}', [$c, 'update'])->whereNumber('family')->middleware('throttle:60,1');
+    Route::post('/families/{family}/reset-pin', [$c, 'resetPin'])->whereNumber('family')->middleware('throttle:20,1');
+    Route::post('/families/{family}/{action}', [$c, 'action'])->whereNumber('family')
+        ->where('action', 'approve|reject|suspend|reactivate')->middleware('throttle:60,1');
+    Route::get('/families/{family}/history', [$c, 'history'])->whereNumber('family');
+    Route::get('/invite', [$c, 'invite']);
+    Route::post('/invite/rotate', [$c, 'rotateInvite'])->middleware('throttle:10,1');
+    Route::get('/branches', [$c, 'branches']);
+    Route::post('/branches', [$c, 'storeBranch'])->middleware('throttle:30,1');
+    Route::patch('/branches/{branch}', [$c, 'updateBranch'])->whereNumber('branch')->middleware('throttle:60,1');
+    Route::post('/brand', [$c, 'updateBrand'])->middleware('throttle:20,1');
+});
+
+// Family portal (a partner's own families). Its own session token, never a Sanctum token.
+Route::prefix('v1/app/partner-family')->group(function (): void {
+    $c = \App\Http\Controllers\Api\App\PartnerFamilyPortalController::class;
+    Route::get('/invite/{token}', [$c, 'invite'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1');
+    Route::post('/register', [$c, 'register'])->middleware('throttle:10,1');
+    // No wait for people on a wrong PIN; only a silent ceiling against bots.
+    Route::post('/login', [$c, 'login'])->middleware('throttle:300,1');
+    Route::middleware([\App\Http\Middleware\PartnerFamilySessionAuth::class, 'throttle:120,1'])->group(function () use ($c): void {
+        Route::get('/me', [$c, 'me']);
+        Route::post('/pin', [$c, 'changePin']);
+        Route::post('/logout', [$c, 'logout']);
+    });
 });
 
 /* «ربط جهاز»: a device scans the owner's one-time code from حسابي (no login). */

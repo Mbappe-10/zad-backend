@@ -107,7 +107,13 @@ class PartnerAppController extends Controller
     {
         $partner = $this->partner($request);
         $data = $request->validate(['partner_commission_rate' => ['required', 'numeric', 'min:0', 'max:60']]);
+        $before = $partner->only(['partner_commission_rate']);
         $partner->update(['partner_commission_rate' => round((float) $data['partner_commission_rate'], 2)]);
+        \App\Models\PlatformAuditLog::query()->create([
+            'user_id' => $request->user()->id, 'resource' => 'partner_accounts', 'record_id' => $partner->id,
+            'action' => 'partner_commission', 'before' => $before, 'after' => $partner->only(['partner_commission_rate']),
+            'ip_address' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 500),
+        ]);
 
         return response()->json(['data' => $this->partners->summary($partner->fresh())]);
     }
@@ -263,7 +269,7 @@ class PartnerAppController extends Controller
                 'active_mode' => $profile->active_mode, 'productive_family_id' => $profile->productive_family_id,
                 'driver_id' => $profile->driver_id,
             ],
-            'next_step' => 'partner',
+            'next_step' => 'dashboard',
         ], $status);
     }
 }

@@ -77,7 +77,7 @@ class PartnerFamiliesTest extends TestCase
         $family = \App\Models\ProductiveFamily::query()->create([
             'code' => 'FAM-1', 'owner_name' => 'أم علي', 'phone' => '0550000001', 'email' => 'fam@example.com', 'status' => 'active',
         ]);
-        $user = User::factory()->create(['email' => 'fam@example.com']);
+        $user = User::factory()->create(['email' => 'fam@example.com', 'status' => 'active']);
         AppProfile::query()->create(['user_id' => $user->id, 'productive_family_id' => $family->id,
             'roles' => ['productive_family'], 'active_mode' => 'productive_family']);
         $this->googlePartnerLogin('fam@example.com')->assertStatus(409);

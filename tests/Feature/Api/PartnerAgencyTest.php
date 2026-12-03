@@ -127,4 +127,10 @@ class PartnerAgencyTest extends TestCase
         $this->assertSame('partner', $cashier->entitlement($family)['source']);
         $this->assertFalse($cashier->entitlement($family)['trial']);
     }
+
+    public function test_partner_store_is_a_normal_market_store_waiting_for_admin_review(): void
+    {
+        $familyId = AppProfile::query()->where('user_id', $this->partnerUser->id)->value('productive_family_id');
+        $this->assertSame('pending', \App\Models\Store::query()->where('productive_family_id', $familyId)->value('status'));
+    }
 }

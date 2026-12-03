@@ -1784,6 +1784,21 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->g
     Route::post('/agency/signatures/{signature}/revoke', [$c, 'revokeAgency'])->whereNumber('signature')->middleware('throttle:20,1');
 });
 
+// Partner: its families' products, supply receiving, and agency sales (one invoice per family).
+Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->group(function (): void {
+    $c = \App\Http\Controllers\Api\App\PartnerTradeController::class;
+    Route::get('/family-products', [$c, 'products']);
+    Route::post('/family-products', [$c, 'storeProduct'])->middleware('throttle:60,1');
+    Route::post('/family-products/{product}', [$c, 'updateProduct'])->whereNumber('product')->middleware('throttle:60,1');
+    Route::get('/supply', [$c, 'supply']);
+    Route::post('/supply/{supply}/receive', [$c, 'receive'])->whereNumber('supply')->middleware('throttle:60,1');
+    Route::post('/supply/{supply}/reject', [$c, 'rejectSupply'])->whereNumber('supply')->middleware('throttle:60,1');
+    Route::get('/sellable', [$c, 'sellable']);
+    Route::post('/sales', [$c, 'sell'])->middleware('throttle:120,1');
+    Route::get('/sales', [$c, 'sales']);
+    Route::get('/sales/{sale}', [$c, 'sale'])->whereNumber('sale');
+});
+
 // Family portal (a partner's own families). Its own session token, never a Sanctum token.
 Route::prefix('v1/app/partner-family')->group(function (): void {
     $c = \App\Http\Controllers\Api\App\PartnerFamilyPortalController::class;
@@ -1796,6 +1811,13 @@ Route::prefix('v1/app/partner-family')->group(function (): void {
         Route::patch('/me', [$c, 'updateMe'])->middleware('throttle:30,1');
         Route::get('/contract', [$c, 'contract']);
         Route::post('/contract/sign', [$c, 'signContract'])->middleware('throttle:10,1');
+        $t = \App\Http\Controllers\Api\App\PartnerFamilyTradeController::class;
+        Route::get('/products', [$t, 'products']);
+        Route::post('/products', [$t, 'storeProduct'])->middleware('throttle:60,1');
+        Route::post('/products/{product}', [$t, 'updateProduct'])->whereNumber('product')->middleware('throttle:60,1');
+        Route::get('/supply', [$t, 'supply']);
+        Route::post('/supply', [$t, 'storeSupply'])->middleware('throttle:30,1');
+        Route::get('/sales', [$t, 'sales']);
         Route::post('/pin', [$c, 'changePin']);
         Route::post('/logout', [$c, 'logout']);
     });

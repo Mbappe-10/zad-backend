@@ -67,7 +67,9 @@ class PartnerFamilyPortalController extends Controller
             'city' => ['sometimes', 'nullable', 'string', 'max:60'],
             'fl_number' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-]+$/'],
             'branch_id' => ['sometimes', 'nullable', 'integer'],
-        ], ['min' => 'القيمة قصيرة.', 'max' => 'القيمة طويلة.', 'fl_number.regex' => 'رقم وثيقة العمل الحر غير صحيح.']);
+            'vat_number' => ['sometimes', 'nullable', 'regex:/^3[0-9]{13}3$/'],
+        ], ['min' => 'القيمة قصيرة.', 'max' => 'القيمة طويلة.', 'fl_number.regex' => 'رقم وثيقة العمل الحر غير صحيح.',
+            'vat_number.regex' => 'الرقم الضريبي 15 رقم يبدأ وينتهي بـ 3.']);
         if (array_key_exists('branch_id', $data)) {
             $data['partner_branch_id'] = $data['branch_id'];
             unset($data['branch_id']);

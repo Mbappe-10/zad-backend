@@ -175,7 +175,8 @@ class PartnerFamiliesController extends Controller
             'city' => ['sometimes', 'nullable', 'string', 'max:60'],
             'fl_number' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-]+$/'],
             'partner_branch_id' => ['sometimes', 'nullable', 'integer'],
-        ], $this->messages());
+            'vat_number' => ['sometimes', 'nullable', 'regex:/^3[0-9]{13}3$/'],
+        ], $this->messages() + ['vat_number.regex' => 'الرقم الضريبي 15 رقم يبدأ وينتهي بـ 3.']);
 
         return response()->json(['data' => $this->families->payload(
             $this->families->update($partner, $row, $data, $request->user()->id, $request->ip())

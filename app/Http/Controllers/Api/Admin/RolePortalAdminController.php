@@ -48,6 +48,7 @@ class RolePortalAdminController extends Controller
             'requires_reacceptance' => ['nullable', 'boolean'],
             'logo_base64' => ['nullable', 'string', 'max:3000000'],
             'seal_base64' => ['nullable', 'string', 'max:3000000'],
+            ...self::partyRules(),
         ]);
 
         $logoPath = $this->storeBrandImage($data['logo_base64'] ?? null, 'logo');
@@ -67,6 +68,12 @@ class RolePortalAdminController extends Controller
                 ->update(['status' => 'archived']);
         }
 
+        // A new version keeps the previous version's logo, seal and platform data unless replaced.
+        $previous = RolePortalRecord::query()->where('role', $data['role'])->where('module', $module)
+            ->orderByDesc('version')->orderByDesc('id')->first()
+            ?? RolePortalRecord::query()->where('module', $module)->orderByDesc('id')->first();
+        $previousPayload = is_array($previous?->payload) ? $previous->payload : [];
+
         $record = RolePortalRecord::query()->create([
             'reference' => ($module === 'contract' ? 'CONTRACT-' : 'WITHDRAWAL-DECLARATION-').Str::upper($data['role']).'-'.$version.'-'.Str::upper(Str::random(5)),
             'role' => $data['role'],
@@ -78,9 +85,10 @@ class RolePortalAdminController extends Controller
             'content' => $data['content'],
             'payload' => [
                 'requires_reacceptance' => $data['requires_reacceptance'] ?? true,
-                'logo_url' => $logoPath ? url(Storage::url($logoPath)) : null,
-                'seal_url' => $sealPath ? url(Storage::url($sealPath)) : null,
+                'logo_url' => $logoPath ? url(Storage::url($logoPath)) : ($previousPayload['logo_url'] ?? null),
+                'seal_url' => $sealPath ? url(Storage::url($sealPath)) : ($previousPayload['seal_url'] ?? null),
                 'seal_label' => 'ZADSYNC PLATFORM',
+                'platform_party' => $this->party($data['platform_party'] ?? null, $previousPayload['platform_party'] ?? []),
             ],
             'effective_at' => $data['effective_at'] ?? now(),
         ]);
@@ -89,6 +97,34 @@ class RolePortalAdminController extends Controller
             'message' => $module === 'contract' ? 'تم حفظ إصدار العقد.' : 'تم حفظ إصدار إقرار السحب.',
             'data' => $record,
         ], 201);
+    }
+
+    /** ZAD Sync's legal data shown as «الطرف الأول» on the contract and frozen into each signature. */
+    private static function partyRules(): array
+    {
+        return [
+            'platform_party' => ['sometimes', 'nullable', 'array'],
+            'platform_party.legal_name' => ['nullable', 'string', 'max:160'],
+            'platform_party.unified_number' => ['nullable', 'string', 'max:40'],
+            'platform_party.vat_number' => ['nullable', 'string', 'max:40'],
+            'platform_party.address' => ['nullable', 'string', 'max:300'],
+            'platform_party.representative_name' => ['nullable', 'string', 'max:120'],
+            'platform_party.representative_title' => ['nullable', 'string', 'max:120'],
+            'platform_party.email' => ['nullable', 'email', 'max:120'],
+            'platform_party.phone' => ['nullable', 'string', 'max:30'],
+        ];
+    }
+
+    private function party(?array $input, array $fallback): array
+    {
+        $keys = ['legal_name', 'unified_number', 'vat_number', 'address', 'representative_name', 'representative_title', 'email', 'phone'];
+        $out = [];
+        foreach ($keys as $key) {
+            $value = $input !== null && array_key_exists($key, $input) ? $input[$key] : ($fallback[$key] ?? null);
+            $out[$key] = is_string($value) ? trim($value) : null;
+        }
+
+        return $out;
     }
 
     private function storeBrandImage(?string $value, string $name): ?string
@@ -127,6 +163,7 @@ class RolePortalAdminController extends Controller
             'admin_note' => ['nullable', 'string', 'max:2000'],
             'logo_base64' => ['nullable', 'string', 'max:3000000'],
             'seal_base64' => ['nullable', 'string', 'max:3000000'],
+            ...self::partyRules(),
         ]);
 
         $nextStatus = $data['status'] ?? $record->status;
@@ -141,6 +178,9 @@ class RolePortalAdminController extends Controller
         }
 
         $payload = $record->payload ?? [];
+        if (array_key_exists('platform_party', $data)) {
+            $payload['platform_party'] = $this->party($data['platform_party'], $payload['platform_party'] ?? []);
+        }
         if (array_key_exists('admin_note', $data)) {
             $payload['admin_note'] = $data['admin_note'];
         }

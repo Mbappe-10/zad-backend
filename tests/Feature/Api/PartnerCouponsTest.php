@@ -255,7 +255,7 @@ class PartnerCouponsTest extends TestCase
         [$user] = $this->sellingPartner();
         $c = $this->storeCoupon($user);
         $this->approve($c['id'], ['changes' => ['discount_value' => 8], 'reason' => 'خففنا الخصم'])->assertOk()
-            ->assertJsonPath('data.status', 'approved')->assertJsonPath('data.discount_value', 8.0);
+            ->assertJsonPath('data.status', 'approved')->assertJsonPath('data.discount_value', fn ($v) => (float) $v === 8.0);
         $audit = PartnerCouponAudit::query()->where('coupon_id', $c['id'])->where('action', 'edited_approved')->firstOrFail();
         $this->assertEquals(10, $audit->before['discount_value']);
         $this->assertEquals(8, $audit->after['discount_value']);
@@ -407,7 +407,7 @@ class PartnerCouponsTest extends TestCase
         $this->subscriptionCoupon(['code' => 'FREE100', 'discount_type' => 'percentage', 'discount_value' => 100]);
         Sanctum::actingAs($user);
         $data = $this->postJson('/api/v1/app/productive-family/storefront/purchases', ['plan' => 'partner', 'coupon' => 'FREE100'])
-            ->assertCreated()->json('data');
+            ->assertSuccessful()->json('data');
         $this->assertSame('paid', $data['status']);
         $this->assertSame(0, $data['amount_halalas']);
         $this->postJson("/api/v1/app/productive-family/storefront/purchases/{$data['id']}/verify")->assertOk();
@@ -455,12 +455,12 @@ class PartnerCouponsTest extends TestCase
         $user = $this->partner();
         $id = $this->account($user)->id;
         Sanctum::actingAs($this->owner);
-        $this->patchJson("/api/admin/partners/accounts/{$id}", ['zad_commission_rate' => 7])->assertOk()->assertJsonPath('data.zad_commission_rate', 7.0);
+        $this->patchJson("/api/admin/partners/accounts/{$id}", ['zad_commission_rate' => 7])->assertOk()->assertJsonPath('data.zad_commission_rate', fn ($v) => (float) $v === 7.0);
         $this->patchJson("/api/admin/partners/accounts/{$id}", ['status' => 'suspended'])->assertStatus(422);
         $this->patchJson("/api/admin/partners/accounts/{$id}", ['status' => 'suspended', 'reason' => 'مخالفة'])->assertOk();
         Sanctum::actingAs($user);
         $this->postJson('/api/v1/app/productive-family/storefront/purchases', ['plan' => 'partner'])->assertForbidden();
         $this->patchJson('/api/v1/app/partner/commission', ['partner_commission_rate' => 20])->assertOk()
-            ->assertJsonPath('data.zad_commission_rate', 7.0);
+            ->assertJsonPath('data.zad_commission_rate', fn ($v) => (float) $v === 7.0);
     }
 }

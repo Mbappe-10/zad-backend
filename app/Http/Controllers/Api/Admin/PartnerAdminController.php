@@ -376,9 +376,10 @@ class PartnerAdminController extends Controller
         $live = PartnerStoreCoupon::query()->where('status', 'approved')
             ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
             ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))->count();
-        $usage = PartnerStoreCouponUsage::query()->where('status', 'redeemed');
-        $sales = (int) (clone $usage)->sum(DB::raw('subtotal_halalas - discount_halalas'));
-        $discounts = (int) (clone $usage)->sum('discount_halalas');
+        // Qualified: the same query is joined with partner_store_coupons, which also has a status.
+        $usage = PartnerStoreCouponUsage::query()->where('partner_store_coupon_usages.status', 'redeemed');
+        $sales = (int) (clone $usage)->sum(DB::raw('partner_store_coupon_usages.subtotal_halalas - partner_store_coupon_usages.discount_halalas'));
+        $discounts = (int) (clone $usage)->sum('partner_store_coupon_usages.discount_halalas');
         // ZAD Sync's commission is priced before the coupon, so it is computed on the full subtotal.
         $zad = 0;
         $rows = (clone $usage)->join('partner_store_coupons as c', 'c.id', '=', 'partner_store_coupon_usages.coupon_id')

@@ -114,14 +114,18 @@ class CashierAccountService
     }
 
     /** @return array{0: User, 1: AppProfile, 2: Store} */
-    public function login(string $rawPhone, string $pin): array
+    /** $lockout false (partner login): wrong PINs are simply refused, never a wait or a countdown. */
+    public function login(string $rawPhone, string $pin, bool $lockout = true): array
     {
         $phone = self::normalizePhone($rawPhone);
         $key = 'cashier-pin-login:'.sha1($phone);
-        if ((int) Cache::get($key, 0) >= self::MAX_FAILS) {
+        if ($lockout && (int) Cache::get($key, 0) >= self::MAX_FAILS) {
             abort(429, 'حاولت كثير. جرّب بعد '.self::LOCK_MINUTES.' دقيقة، ولو نسيت الرمز تواصل مع الدعم.');
         }
-        $fail = function () use ($key): never {
+        $fail = function () use ($key, $lockout): never {
+            if (! $lockout) {
+                throw ValidationException::withMessages(['pin' => ['الجوال أو الرمز غلط.']]);
+            }
             $count = (int) Cache::get($key, 0) + 1;
             Cache::put($key, $count, now()->addMinutes(self::LOCK_MINUTES));
             $left = self::MAX_FAILS - $count;

@@ -104,6 +104,12 @@ return Application::configure(basePath: dirname(__DIR__))
         |
         */
 
+        $exceptions->render(function (\Illuminate\Http\Exceptions\ThrottleRequestsException $e, Request $request) {
+            return $request->is('api/*')
+                ? response()->json(['message' => 'طلبات كثيرة بنفس اللحظة. جرّب بعد شوي.'], 429, $e->getHeaders())
+                : null;
+        });
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request): bool => $request->is('api/*'),
         );

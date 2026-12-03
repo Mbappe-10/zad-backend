@@ -79,7 +79,7 @@ class PartnerAppController extends Controller
     {
         $data = $request->validate(['phone' => ['required', 'string', 'max:20'], 'pin' => ['required', 'digits:4']],
             ['pin.digits' => 'الرمز 4 أرقام.']);
-        [$user, $profile, $store] = $this->cashierAccounts->login($data['phone'], $data['pin']);
+        [$user, $profile, $store] = $this->cashierAccounts->login($data['phone'], $data['pin'], lockout: false);
         $partner = PartnerAccount::query()->where('productive_family_id', $profile->productive_family_id)->first();
         abort_unless($partner !== null, 404, 'هذا الرقم مو حساب شريك.');
 

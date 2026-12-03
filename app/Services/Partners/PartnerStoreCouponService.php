@@ -88,14 +88,13 @@ class PartnerStoreCouponService
         $maxUses = array_key_exists('max_uses', $data) ? ($data['max_uses'] === null ? null : (int) $data['max_uses']) : $existing?->max_uses;
         $perCustomer = (int) ($data['per_customer_limit'] ?? $existing?->per_customer_limit ?? 1);
 
+        // A partner may create coupons before it has families or a commission set: the cap is then
+        // enforced on every cart, where the actual products and their families' terms are known.
         $margin = $this->marginRate($partner);
-        if ($margin === null) {
-            $fail('discount_value', 'حدد عمولتك على منتجات الأسر أولاً، عشان نحسب أقصى خصم مسموح.');
-        }
-        if ($type === 'percentage' && $value > $margin) {
+        if ($margin !== null && $type === 'percentage' && $value > $margin) {
             $fail('discount_value', 'الخصم أكبر من هامشك. أقصى خصم مسموح '.rtrim(rtrim(number_format($margin, 2), '0'), '.').'%.');
         }
-        if ($type === 'fixed') {
+        if ($margin !== null && $type === 'fixed') {
             $capOnMin = (int) floor($minOrder * $margin / 100);
             if ((int) round($value * 100) > $capOnMin) {
                 $fail('discount_value', 'خصم بمبلغ ثابت يحتاج حد أدنى للطلب يغطيه من هامشك. ارفع الحد الأدنى أو قلل الخصم.');
@@ -413,7 +412,8 @@ class PartnerStoreCouponService
         // Never more than the partner's own margin on the covered items.
         $discount = min($discount, $cap, $eligible);
         if ($discount <= 0) {
-            $fail('الكوبون لا يعطي خصماً على هذه السلة.');
+            // Also the case while the partner's commission on these families is not set yet.
+            $fail('الكوبون غير متاح على هذه السلة حالياً.');
         }
         $zadRate = (float) $this->partners->zadCommissionRate($partner);
         $partnerRate = (float) $partner->partner_commission_rate;

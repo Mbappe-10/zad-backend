@@ -197,6 +197,14 @@ class PartnerAppController extends Controller
     private function couponInput(Request $request, bool $creating): array
     {
         $req = $creating ? 'required' : 'sometimes';
+        // Arabic-Indic digits typed on an Arabic keyboard («٢٠») are read as normal digits.
+        $digits = fn ($v) => is_string($v) ? strtr($v, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', '،' => ',']) : $v;
+        foreach (['discount_value', 'min_order_halalas', 'max_uses', 'per_customer_limit'] as $key) {
+            if ($request->has($key)) {
+                $request->merge([$key => $digits($request->input($key))]);
+            }
+        }
 
         return $request->validate([
             'code' => [$req, 'string', 'max:30'],
@@ -213,6 +221,19 @@ class PartnerAppController extends Controller
             'max_uses' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000000'],
             'per_customer_limit' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'submit' => ['sometimes', 'boolean'],
+        ], [
+            'code.required' => 'اكتب كود الكوبون.',
+            'name.required' => 'اكتب اسم العرض.',
+            'discount_value.required' => 'اكتب قيمة الخصم.',
+            'discount_value.numeric' => 'قيمة الخصم لازم تكون رقم.',
+            'discount_value.min' => 'قيمة الخصم لازم تكون أكبر من صفر.',
+            'min_order_halalas.integer' => 'الحد الأدنى للطلب لازم يكون رقم.',
+            'max_uses.integer' => 'عدد الاستخدامات لازم يكون رقم.',
+            'max_uses.min' => 'عدد الاستخدامات واحد على الأقل.',
+            'per_customer_limit.integer' => 'الاستخدام لكل عميل لازم يكون رقم.',
+            'per_customer_limit.min' => 'الاستخدام لكل عميل واحد على الأقل.',
+            'starts_at.date' => 'تاريخ البداية غير صحيح.',
+            'ends_at.date' => 'تاريخ النهاية غير صحيح.',
         ]);
     }
 

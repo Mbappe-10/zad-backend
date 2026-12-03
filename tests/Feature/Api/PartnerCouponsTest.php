@@ -344,6 +344,17 @@ class PartnerCouponsTest extends TestCase
         $this->approve($id)->assertStatus(422);
     }
 
+    public function test_partner_without_families_or_commission_can_send_a_coupon_for_review(): void
+    {
+        $user = $this->partner();
+        Sanctum::actingAs($user);
+        $this->postJson('/api/v1/app/partner/store-coupons', ['code' => 'ZAD', 'name' => 'zad22', 'discount_type' => 'percentage',
+            'discount_value' => '٢٠', 'min_order_halalas' => '4000', 'max_uses' => '٢', 'per_customer_limit' => '1'])
+            ->assertCreated()->assertJsonPath('data.status', 'pending_review')->assertJsonPath('data.max_uses', 2);
+        $this->postJson('/api/v1/app/partner/store-coupons', ['code' => 'ZERO', 'name' => 'x', 'discount_type' => 'percentage', 'discount_value' => 0])
+            ->assertStatus(422)->assertJsonPath('errors.discount_value.0', 'قيمة الخصم لازم تكون أكبر من صفر.');
+    }
+
     public function test_13_14_coupon_comes_out_of_the_partner_margin_only(): void
     {
         [$user] = $this->sellingPartner();

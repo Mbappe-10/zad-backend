@@ -6,6 +6,8 @@ use App\Models\FamilyStorePlan;
 use App\Models\FamilyStorePurchase;
 use App\Models\PlatformControl;
 use App\Models\ProductiveFamily;
+use App\Services\Partners\PartnerAccountService;
+use App\Services\Partners\PartnerSubscriptionCouponService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -21,7 +23,18 @@ class FamilyStorePurchaseService
         private readonly FamilySubscriptionReceiptService $receipts,
         private readonly FamilyStorefrontService $storefront,
         private readonly FamilySubscriptionCouponService $coupons,
+        private readonly PartnerSubscriptionCouponService $partnerCoupons,
+        private readonly PartnerAccountService $partners,
     ) {}
+
+    /** Plans a family-type account may buy here. The partner plan uses its own coupon table. */
+    private const PLANS = ['silver', 'gold', CashierZadService::PLAN_CODE, PartnerAccountService::PLAN_CODE];
+
+    /** Each plan family keeps its coupons apart: partner codes never price family plans, and back. */
+    private function couponsFor(string $planCode): FamilySubscriptionCouponService|PartnerSubscriptionCouponService
+    {
+        return $planCode === PartnerAccountService::PLAN_CODE ? $this->partnerCoupons : $this->coupons;
+    }
 
     /** Owner switches only. A 100% coupon may activate a plan even when Moyasar is unavailable. */
     public function purchasingEnabled(): bool
@@ -49,20 +62,33 @@ class FamilyStorePurchaseService
     public function quote(ProductiveFamily $family, string $code, ?string $couponCode): array
     {
         $plan = FamilyStorePlan::query()->where('code', $code)->where('is_visible', true)->firstOrFail();
-        abort_unless(in_array($code, ['silver', 'gold', CashierZadService::PLAN_CODE], true), 422);
+        abort_unless(in_array($code, self::PLANS, true), 422);
+        $this->assertPlanFitsAccount($family, $code);
         $amount = $this->halalas((string) $plan->price);
         abort_unless($amount >= FamilySubscriptionCouponService::MIN_CHARGE_HALALAS, 422, 'سعر الباقة غير مكتمل.');
 
-        return $this->coupons->quote($couponCode, $plan, $family, $amount);
+        return $this->couponsFor($code)->quote($couponCode, $plan, $family, $amount);
     }
 
-    public function start(ProductiveFamily $family, int $userId, string $code, ?string $couponCode = null): FamilyStorePurchase
+    /** The partner plan is only for partner accounts, after the partner signed its contract. */
+    private function assertPlanFitsAccount(ProductiveFamily $family, string $code): void
+    {
+        if ($code !== PartnerAccountService::PLAN_CODE) {
+            return;
+        }
+        $partner = $this->partners->forFamily($family);
+        abort_unless($partner !== null, 403, 'باقة الشريك خاصة بحسابات الشركاء.');
+        $this->partners->assertCanSubscribe($partner);
+    }
+
+    public function start(ProductiveFamily $family, int $userId, string $code, ?string $couponCode = null, ?int $expectedFinalHalalas = null): FamilyStorePurchase
     {
         abort_unless($this->purchasingEnabled(), 503, 'شراء الباقات غير متاح حالياً.');
         abort_if($code === CashierZadService::PLAN_CODE && ! FamilyStorePlan::query()->where('code', $code)->where('is_visible', true)->exists(),
             403, 'الاشتراك في كاشير زاد برو غير متاح حالياً.');
         $plan = FamilyStorePlan::query()->where('code', $code)->where('is_visible', true)->firstOrFail();
-        abort_unless(in_array($code, ['silver', 'gold', CashierZadService::PLAN_CODE], true), 422);
+        abort_unless(in_array($code, self::PLANS, true), 422);
+        $this->assertPlanFitsAccount($family, $code);
         if ($code === CashierZadService::PLAN_CODE) {
             abort_unless(app(CashierZadService::class)->entitlement($family)['can_buy_pro'], 403, 'كاشير زاد برو غير متاح لباقتك حالياً.');
         }
@@ -71,7 +97,11 @@ class FamilyStorePurchaseService
             && $plan->duration_days >= 1 && $plan->duration_days <= 3650, 422);
         $couponCode = FamilySubscriptionCouponService::normalize($couponCode);
         // Validates the coupon first, so a wrong code never opens a payment attempt.
-        $preview = $this->coupons->quote($couponCode, $plan, $family, $original);
+        $coupons = $this->couponsFor($code);
+        $preview = $coupons->quote($couponCode, $plan, $family, $original);
+        // The price the buyer agreed to on screen. If it changed meanwhile, ask again instead of charging.
+        abort_if($expectedFinalHalalas !== null && $expectedFinalHalalas !== $preview['final_halalas'], 409,
+            'تغيّر السعر. راجع المبلغ الجديد ووافق عليه من جديد.');
         $free = $preview['final_halalas'] === 0;
         if (! $free) {
             abort_unless($this->available(), 503, 'شراء الباقات غير متاح حالياً.');
@@ -79,25 +109,29 @@ class FamilyStorePurchaseService
         }
         $mode = $free ? 'coupon' : $this->modes->currentMode();
 
-        $purchase = DB::transaction(function () use ($family, $userId, $plan, $original, $mode, $couponCode): FamilyStorePurchase {
+        $purchase = DB::transaction(function () use ($family, $userId, $plan, $original, $mode, $couponCode, $coupons, $expectedFinalHalalas): FamilyStorePurchase {
             ProductiveFamily::query()->whereKey($family->id)->lockForUpdate()->firstOrFail();
-            $quote = $this->coupons->quote($couponCode, $plan, $family, $original, true);
-            // Store plans and Cashier Pro are separate purchases; one never cancels the other.
-            $cashier = $plan->code === CashierZadService::PLAN_CODE;
+            $quote = $coupons->quote($couponCode, $plan, $family, $original, true);
+            abort_if($expectedFinalHalalas !== null && $expectedFinalHalalas !== $quote['final_halalas'], 409,
+                'تغيّر السعر. راجع المبلغ الجديد ووافق عليه من جديد.');
+            $partnerPlan = $plan->code === PartnerAccountService::PLAN_CODE;
+            $quotedCode = (string) ($quote['coupon']?->code ?? '');
+            // Store plans, Cashier Pro and the partner plan are separate purchases; one never cancels another.
+            $separate = [CashierZadService::PLAN_CODE, PartnerAccountService::PLAN_CODE];
             $previous = FamilyStorePurchase::query()->where('productive_family_id', $family->id)
-                ->when($cashier, fn ($q) => $q->where('plan_code', CashierZadService::PLAN_CODE),
-                    fn ($q) => $q->where('plan_code', '!=', CashierZadService::PLAN_CODE))
+                ->when(in_array($plan->code, $separate, true), fn ($q) => $q->where('plan_code', $plan->code),
+                    fn ($q) => $q->whereNotIn('plan_code', $separate))
                 ->whereIn('status', ['pending', 'unknown'])->latest('id')->lockForUpdate()->first();
             if ($previous && $previous->expires_at->isFuture() && $previous->status === 'pending'
                 && $previous->plan_code === $plan->code && $previous->amount_halalas === $quote['final_halalas']
-                && $previous->mode === $mode && (string) $previous->coupon_code === $couponCode) {
+                && $previous->mode === $mode && (string) $previous->coupon_code === $quotedCode) {
                 return $previous;
             }
             if ($previous) {
                 // A newer choice replaces the open attempt. If that attempt was in fact paid,
                 // reconciliation still activates it, so the family never loses money.
                 $previous->update(['status' => 'expired']);
-                $this->coupons->release($previous);
+                $this->couponsFor($previous->plan_code)->release($previous);
             }
             $purchase = FamilyStorePurchase::query()->create([
                 'productive_family_id' => $family->id,
@@ -106,7 +140,8 @@ class FamilyStorePurchaseService
                 'amount_halalas' => $quote['final_halalas'],
                 'original_amount_halalas' => $quote['original_halalas'],
                 'discount_halalas' => $quote['discount_halalas'],
-                'coupon_id' => $quote['coupon']?->id,
+                'coupon_id' => $partnerPlan ? null : $quote['coupon']?->id,
+                'partner_coupon_id' => $partnerPlan ? $quote['coupon']?->id : null,
                 'coupon_code' => $quote['coupon']?->code,
                 'duration_days' => $plan->duration_days,
                 'currency' => 'SAR',
@@ -118,7 +153,7 @@ class FamilyStorePurchaseService
                 'expires_at' => now()->addHour(),
             ]);
             if ($quote['coupon']) {
-                $this->coupons->reserve($quote['coupon'], $purchase, $quote['discount_halalas']);
+                $coupons->reserve($quote['coupon'], $purchase, $quote['discount_halalas']);
             }
 
             return $purchase;
@@ -138,7 +173,7 @@ class FamilyStorePurchaseService
             }
             $grantId = $this->activate($locked, 'Coupon '.$locked->coupon_code);
             $locked->update(['status' => 'paid', 'paid_at' => now(), 'grant_id' => $grantId]);
-            $this->coupons->redeem($locked);
+            $this->couponsFor($locked->plan_code)->redeem($locked);
             $this->receipts->issue($locked->fresh(), 'COUPON-'.$locked->coupon_code);
         }, 3);
         $this->receipts->pdf($purchase->fresh());
@@ -261,7 +296,7 @@ class FamilyStorePurchaseService
             $purchase->update(['last_checked_at' => now()]);
             if ($purchase->expires_at->isPast()) {
                 // An unpaid, expired attempt must not keep a limited coupon use locked.
-                $this->coupons->release($purchase);
+                $this->couponsFor($purchase->plan_code)->release($purchase);
             }
             return $purchase->fresh();
         }
@@ -284,7 +319,7 @@ class FamilyStorePurchaseService
         if (($payment['status'] ?? '') !== 'paid') {
             if (in_array($payment['status'] ?? '', ['failed', 'canceled', 'voided'], true)) {
                 $purchase->update(['status' => 'failed']);
-                $this->coupons->release($purchase);
+                $this->couponsFor($purchase->plan_code)->release($purchase);
             } else {
                 $purchase->update(['last_checked_at' => now()]);
             }
@@ -302,7 +337,7 @@ class FamilyStorePurchaseService
                 'status' => 'paid', 'paid_at' => now(),
                 'provider_payment_id' => $payment['id'], 'grant_id' => $grantId,
             ]);
-            $this->coupons->redeem($locked);
+            $this->couponsFor($locked->plan_code)->redeem($locked);
             $this->receipts->issue($locked->fresh(), $payment['id']);
         }, 3);
         // PDF is archived before reporting success. A later retry can recover a failed render.
@@ -316,6 +351,11 @@ class FamilyStorePurchaseService
         if ($purchase->plan_code === CashierZadService::PLAN_CODE) {
             app(CashierZadService::class)->addTime($purchase->productive_family_id, $purchase->duration_days * 86400,
                 'purchase', $reason, $purchase->id, $purchase->created_by);
+
+            return null;
+        }
+        if ($purchase->plan_code === PartnerAccountService::PLAN_CODE) {
+            $this->partners->activateSubscription($purchase);
 
             return null;
         }

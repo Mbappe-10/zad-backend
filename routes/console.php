@@ -189,3 +189,10 @@ Schedule::command('zad:cashier-attendance-close')->hourly()->withoutOverlapping(
 
 // Campaign analytics: TikTok spend / impressions every hour (no-op until the token is set).
 Schedule::command('zad:sync-tiktok-ads --days=3')->hourly()->withoutOverlapping();
+
+Artisan::command('partners:coupon-expiry', function (): void {
+    $sent = app(\App\Services\Partners\PartnerStoreCouponService::class)->notifyExpiry();
+    $this->info("partner store coupon expiry notices checked: {$sent}");
+})->purpose('Notify partners about store coupons that expire soon or expired');
+
+Schedule::command('partners:coupon-expiry')->hourly()->withoutOverlapping();

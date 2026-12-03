@@ -24,10 +24,12 @@ class FamilyStorePurchaseController extends Controller
     {
         $family = $this->family($request);
         $data = $request->validate([
-            'plan' => ['required', 'in:silver,gold,cashier_pro'],
+            'plan' => ['required', 'in:silver,gold,cashier_pro,partner'],
             'coupon' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'expected_final_halalas' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000000'],
         ]);
-        $purchase = $this->purchases->start($family, $request->user()->id, $data['plan'], $data['coupon'] ?? null);
+        $purchase = $this->purchases->start($family, $request->user()->id, $data['plan'], $data['coupon'] ?? null,
+            isset($data['expected_final_halalas']) ? (int) $data['expected_final_halalas'] : null);
 
         return response()->json(['data' => $this->summary($purchase)], $purchase->wasRecentlyCreated ? 201 : 200);
     }
@@ -35,9 +37,10 @@ class FamilyStorePurchaseController extends Controller
     public function latest(Request $request): JsonResponse
     {
         $family = $this->family($request);
-        $cashier = $request->query('kind') === 'cashier';
+        $kind = (string) $request->query('kind', '');
+        $own = ['cashier' => 'cashier_pro', 'partner' => 'partner'][$kind] ?? null;
         $purchase = FamilyStorePurchase::query()->where('productive_family_id', $family->id)
-            ->when($cashier, fn ($q) => $q->where('plan_code', 'cashier_pro'), fn ($q) => $q->where('plan_code', '!=', 'cashier_pro'))
+            ->when($own !== null, fn ($q) => $q->where('plan_code', $own), fn ($q) => $q->whereNotIn('plan_code', ['cashier_pro', 'partner']))
             ->latest('id')->first();
 
         return response()->json([

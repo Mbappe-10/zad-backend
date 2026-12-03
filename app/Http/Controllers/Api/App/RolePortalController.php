@@ -53,6 +53,8 @@ class RolePortalController extends Controller
     ): JsonResponse {
         $context = $this->context($request, $role);
         $this->assertModule($module);
+        // A partner account only has a contract here; everything else lives in the partner pages.
+        abort_if($role === 'partner' && $module !== 'contract', 404);
 
         return match ($module) {
             'sales' => response()->json([
@@ -80,6 +82,7 @@ class RolePortalController extends Controller
     ): JsonResponse {
         $context = $this->context($request, $role);
         $this->assertModule($module);
+        abort_if($role === 'partner' && $module !== 'contract', 404);
 
         if ($module === 'wallet') {
             return $this->requestPayout($request, $context);
@@ -436,6 +439,10 @@ class RolePortalController extends Controller
             ],
         );
 
+        if ($context['role'] === 'partner') {
+            app(\App\Services\Partners\PartnerAccountService::class)->syncStatusAfterContract($context['entity']);
+        }
+
         return response()->json([
             'message' => 'تم توثيق موافقتك على العقد.',
             'data' => $this->recordPayload($acceptance),
@@ -698,11 +705,25 @@ class RolePortalController extends Controller
 
     private function context(Request $request, string $role): array
     {
-        abort_unless(in_array($role, ['family', 'driver'], true), 404);
+        abort_unless(in_array($role, ['family', 'driver', 'partner'], true), 404);
 
         $profile = AppProfile::query()
             ->where('user_id', $request->user()->id)
             ->firstOrFail();
+
+        if ($role === 'partner') {
+            abort_unless($profile->productive_family_id !== null, 403);
+            $partner = \App\Models\PartnerAccount::query()
+                ->where('productive_family_id', (int) $profile->productive_family_id)->firstOrFail();
+
+            return [
+                'role' => $role,
+                'owner_type' => \App\Models\PartnerAccount::class,
+                'owner_id' => $partner->id,
+                'entity' => $partner,
+                'store_id' => null,
+            ];
+        }
 
         if ($role === 'family') {
             abort_unless($profile->productive_family_id !== null, 403);

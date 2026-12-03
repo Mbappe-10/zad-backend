@@ -193,9 +193,15 @@ class PartnerAdminController extends Controller
             }
             if (isset($data['email'])) {
                 $email = strtolower(trim($data['email']));
-                abort_if(\App\Models\User::query()->whereRaw('LOWER(email) = ?', [$email])->when($user, fn ($q) => $q->whereKeyNot($user->id))->exists()
+                $holder = \App\Models\User::query()->whereRaw('LOWER(email) = ?', [$email])
+                    ->when($user, fn ($q) => $q->whereKeyNot($user->id))->first();
+                // A Google sign-in that never finished (no family, driver or partner) does not own the email.
+                if ($holder && app(\App\Services\App\SocialAccountLinker::class)->retireEmptyGoogleUser($holder)) {
+                    $holder = null;
+                }
+                abort_if($holder !== null
                     || \App\Models\ProductiveFamily::withTrashed()->where('email', $email)->whereKeyNot($family->id)->exists(),
-                    422, 'هذا الإيميل مسجّل بحساب ثاني.');
+                    422, 'هذا الإيميل مسجّل بحساب ثاني فعلي (أسرة أو مندوب أو شريك أو إدارة).');
                 if ($user && strtolower((string) $user->email) !== $email) {
                     // The next Google sign-in with the new email links this account to that Google identity.
                     $user->forceFill(['email' => $email, 'provider_user_id' => null, 'auth_provider' => 'google'])->save();

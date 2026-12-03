@@ -339,8 +339,14 @@ class SocialAuthController extends Controller
         [$user, $partner] = DB::transaction(function () use ($providerUserId, $email, $name, $partners): array {
             $byProvider = \App\Models\User::query()->where('auth_provider', 'google')
                 ->where('provider_user_id', $providerUserId)->lockForUpdate()->first();
-            $byEmail = \App\Models\User::query()->whereRaw('LOWER(email) = ?', [$email])->lockForUpdate()->first();
-            abort_if($byProvider && $byEmail && $byProvider->isNot($byEmail), 409, 'حساب جوجل هذا مرتبط بحساب ثاني. تواصل مع الدعم.');
+            $byEmail = \App\Models\User::query()->whereRaw('LOWER(email) = ?', [$email])->lockForUpdate()->first()
+                ?? $this->partnerAwaitingGmail($email);
+            if ($byProvider && $byEmail && $byProvider->isNot($byEmail)) {
+                // The admin moved the partner to this email after an unfinished sign-in made an empty user.
+                abort_unless($partners->forUser($byEmail) !== null && $this->accounts->retireEmptyGoogleUser($byProvider),
+                    409, 'حساب جوجل هذا مرتبط بحساب ثاني. تواصل مع الدعم.');
+                $byProvider = null;
+            }
             $user = $byEmail ?? $byProvider;
 
             if ($user === null) {
@@ -403,6 +409,32 @@ class SocialAuthController extends Controller
             ],
             'next_step' => $partner ? 'partner_dashboard' : 'complete_partner_profile',
         ]);
+    }
+
+    /**
+     * Gmail ignores dots and "+tags": an email the admin typed as a.li@gmail.com is the same Google account
+     * as ali@gmail.com. Only partners waiting to be linked (no Google identity yet) are matched this way.
+     */
+    private function partnerAwaitingGmail(string $email): ?\App\Models\User
+    {
+        $canonical = static function (string $e): ?string {
+            [$local, $domain] = array_pad(explode('@', strtolower(trim($e)), 2), 2, '');
+            if (! in_array($domain, ['gmail.com', 'googlemail.com'], true)) {
+                return null;
+            }
+
+            return str_replace('.', '', explode('+', $local)[0]).'@gmail.com';
+        };
+        $target = $canonical($email);
+        if ($target === null) {
+            return null;
+        }
+        $partners = app(\App\Services\Partners\PartnerAccountService::class);
+
+        return \App\Models\User::query()->where('auth_provider', 'google')->whereNull('provider_user_id')
+            ->where(fn ($q) => $q->where('email', 'like', '%@gmail.com')->orWhere('email', 'like', '%@googlemail.com'))
+            ->lockForUpdate()->get()
+            ->first(fn ($u) => $canonical((string) $u->email) === $target && $partners->forUser($u) !== null);
     }
 
     private function nextStep(

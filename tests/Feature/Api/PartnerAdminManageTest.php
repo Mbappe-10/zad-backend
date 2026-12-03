@@ -88,4 +88,42 @@ class PartnerAdminManageTest extends TestCase
         $this->patchJson("/api/admin/partners/accounts/{$this->partner->id}/profile", ['legal_name' => 'xx xx'])->assertForbidden();
         $this->postJson("/api/admin/partners/accounts/{$this->partner->id}/extend", ['days' => 30, 'reason' => 'xxx'])->assertForbidden();
     }
+
+    public function test_email_held_by_an_unfinished_google_sign_in_moves_to_the_partner(): void
+    {
+        // The partner tried Google with its new email before the admin changed it: an empty user was made.
+        $this->googlePartnerLogin('new@gmail.com')->assertJsonPath('next_step', 'complete_partner_profile');
+        Sanctum::actingAs($this->owner);
+        $this->patchJson("/api/admin/partners/accounts/{$this->partner->id}/profile", ['email' => 'new@gmail.com'])
+            ->assertOk()->assertJsonPath('data.email', 'new@gmail.com');
+        $this->googlePartnerLogin('new@gmail.com')->assertOk()->assertJsonPath('next_step', 'partner_dashboard')
+            ->assertJsonPath('partner.store_name', 'بيت عبير');
+    }
+
+    public function test_empty_google_user_made_after_the_email_change_does_not_block_the_partner(): void
+    {
+        Sanctum::actingAs($this->owner);
+        $this->patchJson("/api/admin/partners/accounts/{$this->partner->id}/profile", ['email' => 'later@gmail.com'])->assertOk();
+        // A stray Google user with the same identity but no account at all.
+        $stray = User::factory()->create(['email' => 'stray@example.com', 'phone' => null, 'password' => null]);
+        $stray->forceFill(['auth_provider' => 'google', 'provider_user_id' => 'g-'.sha1('later@gmail.com')])->save();
+        $this->googlePartnerLogin('later@gmail.com')->assertOk()->assertJsonPath('next_step', 'partner_dashboard');
+    }
+
+    public function test_gmail_dots_typed_by_admin_still_match_the_google_account(): void
+    {
+        Sanctum::actingAs($this->owner);
+        $this->patchJson("/api/admin/partners/accounts/{$this->partner->id}/profile", ['email' => 'ali.hbab9989@gmail.com'])->assertOk();
+        $this->googlePartnerLogin('alihbab9989@gmail.com')->assertOk()->assertJsonPath('next_step', 'partner_dashboard');
+    }
+
+    public function test_a_real_account_keeps_its_email(): void
+    {
+        $this->registerPartnerViaGoogle('other@example.com', [
+            'legal_name' => 'مؤسسة ثانية', 'store_name' => 'متجر ثاني', 'owner_name' => 'سارة',
+            'phone' => '0551230005', 'pin' => '1111', 'pin_confirmation' => '1111',
+        ])->assertCreated();
+        Sanctum::actingAs($this->owner);
+        $this->patchJson("/api/admin/partners/accounts/{$this->partner->id}/profile", ['email' => 'other@example.com'])->assertStatus(422);
+    }
 }

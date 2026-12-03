@@ -586,6 +586,21 @@ class SocialAccountLinker
         }
     }
 
+    /**
+     * Retires a Google user that holds no account at all (a sign-in that never finished its data),
+     * so its email or Google identity can move to the real account. False when it holds anything.
+     */
+    public function retireEmptyGoogleUser(User $user): bool
+    {
+        try {
+            $this->retireOrphanSocialUser($user);
+
+            return true;
+        } catch (ValidationException) {
+            return false;
+        }
+    }
+
     private function retireOrphanSocialUser(User $user): void
     {
         $profile = AppProfile::query()

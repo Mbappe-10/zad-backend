@@ -133,4 +133,22 @@ class PartnerAgencyTest extends TestCase
         $familyId = AppProfile::query()->where('user_id', $this->partnerUser->id)->value('productive_family_id');
         $this->assertSame('pending', \App\Models\Store::query()->where('productive_family_id', $familyId)->value('status'));
     }
+
+    public function test_partner_uploads_its_logo_and_stamp_and_the_signed_copy_keeps_them(): void
+    {
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        $this->post('/api/v1/app/partner/agency', [
+            'title' => 'عقد وكالة', 'body' => str_repeat('بند من بنود الوكالة. ', 10),
+            'partner_party' => ['legal_name' => 'مؤسسة بيت عبير'],
+            'logo' => \Illuminate\Http\UploadedFile::fake()->createWithContent('logo.png', $png),
+            'stamp' => \Illuminate\Http\UploadedFile::fake()->createWithContent('stamp.png', $png),
+        ], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('data.logo', fn ($v) => str_starts_with((string) $v, 'data:image/png;base64,'))
+            ->assertJsonPath('data.stamp', fn ($v) => str_starts_with((string) $v, 'data:image/png;base64,'));
+        $this->postJson('/api/v1/app/partner/agency/publish')->assertOk();
+        $this->family()->assertJsonPath('data.current.logo', fn ($v) => str_starts_with((string) $v, 'data:image/png;base64,'));
+        $this->withToken($this->familyToken)->postJson('/api/v1/app/partner-family/contract/sign', ['signature' => self::SIG, 'accepted' => true])
+            ->assertOk()->assertJsonPath('data.logo', fn ($v) => str_starts_with((string) $v, 'data:image/png;base64,'))
+            ->assertJsonPath('data.stamp', fn ($v) => str_starts_with((string) $v, 'data:image/png;base64,'));
+    }
 }

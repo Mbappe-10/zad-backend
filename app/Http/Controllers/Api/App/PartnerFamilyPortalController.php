@@ -35,7 +35,7 @@ class PartnerFamilyPortalController extends Controller
             'current' => $template ? [
                 'version' => $template->version, 'title' => $template->title,
                 'body' => $this->agency->render($template, $family), 'partner_party' => $template->partner_party,
-                'stamp' => $template->stamp,
+                'stamp' => $template->stamp, 'logo' => $template->logo,
             ] : null,
             'signed' => $current ? $this->agency->signaturePayload($current, true) : null,
             'needs_signature' => $template !== null && $current === null && $family->status === 'active',

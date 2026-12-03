@@ -13,6 +13,7 @@ use Tests\TestCase;
 class ContractPartiesTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\SignsInPartnerWithGoogle;
 
     public function test_platform_party_is_editable_carried_to_new_versions_and_frozen_on_signing(): void
     {
@@ -27,9 +28,9 @@ class ContractPartiesTest extends TestCase
                 'representative_name' => 'محمد', 'representative_title' => 'المالك'],
         ])->assertOk()->assertJsonPath('data.payload.platform_party.representative_title', 'المالك');
 
-        $this->postJson('/api/v1/app/partner/register', [
+        $this->registerPartnerViaGoogle('cp@example.com', [
             'legal_name' => 'مؤسسة بيت عبير', 'store_name' => 'بيت عبير', 'owner_name' => 'عبير',
-            'phone' => '0551239999', 'email' => 'cp@example.com', 'pin' => '4821', 'pin_confirmation' => '4821',
+            'phone' => '0551239999', 'pin' => '4821', 'pin_confirmation' => '4821',
         ])->assertCreated();
         Sanctum::actingAs(User::query()->where('email', 'cp@example.com')->firstOrFail());
         $contract = $this->getJson('/api/v1/app/partner/portal/contract')->assertOk()

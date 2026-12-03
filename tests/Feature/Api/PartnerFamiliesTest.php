@@ -17,12 +17,13 @@ use Tests\TestCase;
 class PartnerFamiliesTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\SignsInPartnerWithGoogle;
 
     private function partner(string $phone = '0551230001', string $email = 'p1@example.com', bool $active = true): User
     {
-        $this->postJson('/api/v1/app/partner/register', [
+        $this->registerPartnerViaGoogle($email, [
             'legal_name' => 'مؤسسة بيت عبير', 'unified_number' => '7012345673', 'store_name' => 'بيت عبير',
-            'owner_name' => 'عبير', 'phone' => $phone, 'email' => $email, 'pin' => '4821', 'pin_confirmation' => '4821',
+            'owner_name' => 'عبير', 'phone' => $phone, 'pin' => '4821', 'pin_confirmation' => '4821',
         ])->assertCreated();
         $user = User::query()->where('email', $email)->firstOrFail();
         if ($active) {
@@ -56,15 +57,46 @@ class PartnerFamiliesTest extends TestCase
         ]);
     }
 
-    public function test_partner_login_never_locks_out_after_many_wrong_pins(): void
+    public function test_partner_signs_in_with_google_new_then_returning(): void
+    {
+        $this->googlePartnerLogin('new@example.com')->assertOk()
+            ->assertJsonPath('next_step', 'complete_partner_profile')->assertJsonPath('partner', null);
+        $this->partner('0551230009', 'new@example.com');
+        $this->googlePartnerLogin('new@example.com')->assertOk()
+            ->assertJsonPath('next_step', 'partner_dashboard')->assertJsonPath('partner.store_name', 'بيت عبير');
+        // One account only: a second registration is refused.
+        Sanctum::actingAs(User::query()->where('email', 'new@example.com')->firstOrFail());
+        $this->postJson('/api/v1/app/partner/register', [
+            'legal_name' => 'x x', 'store_name' => 'y y', 'owner_name' => 'z z', 'phone' => '0551230010',
+            'pin' => '1111', 'pin_confirmation' => '1111',
+        ])->assertStatus(409);
+    }
+
+    public function test_market_family_email_cannot_become_a_partner(): void
+    {
+        $family = \App\Models\ProductiveFamily::query()->create([
+            'code' => 'FAM-1', 'owner_name' => 'أم علي', 'phone' => '0550000001', 'email' => 'fam@example.com', 'status' => 'active',
+        ]);
+        $user = User::factory()->create(['email' => 'fam@example.com']);
+        AppProfile::query()->create(['user_id' => $user->id, 'productive_family_id' => $family->id,
+            'roles' => ['productive_family'], 'active_mode' => 'productive_family']);
+        $this->googlePartnerLogin('fam@example.com')->assertStatus(409);
+        $this->assertSame(0, PartnerAccount::query()->count());
+    }
+
+    public function test_partner_cannot_sign_in_with_cashier_phone_and_pin(): void
     {
         $this->partner();
-        foreach (range(1, 12) as $_) {
-            $this->postJson('/api/v1/app/partner/login', ['phone' => '0551230001', 'pin' => '0000'])
-                ->assertStatus(422)->assertJsonPath('errors.pin.0', 'الجوال أو الرمز غلط.');
-        }
-        $this->postJson('/api/v1/app/partner/login', ['phone' => '0551230001', 'pin' => '4821'])
-            ->assertOk()->assertJsonPath('next_step', 'dashboard');
+        $this->postJson('/api/v1/app/cashier-account/login', ['phone' => '0551230001', 'pin' => '4821'])->assertForbidden();
+        $this->assertContains($this->postJson('/api/v1/app/partner/login', ['phone' => '0551230001', 'pin' => '4821'])->status(), [401, 404, 405]);
+    }
+
+    public function test_register_needs_google_sign_in(): void
+    {
+        $this->postJson('/api/v1/app/partner/register', [
+            'legal_name' => 'x x', 'store_name' => 'y y', 'owner_name' => 'z z', 'phone' => '0551230010',
+            'pin' => '1111', 'pin_confirmation' => '1111',
+        ])->assertUnauthorized();
     }
 
     public function test_invite_needs_an_active_paid_partner(): void

@@ -1736,11 +1736,10 @@ Route::post('v1/app/cashier-account/register', [\App\Http\Controllers\Api\App\Ca
 Route::get('v1/app/cashier-account/offer', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'offer'])->middleware('throttle:60,1');
 Route::post('v1/app/cashier-account/login', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'login'])->middleware('throttle:10,1');
 Route::get('v1/app/partner/offer', [\App\Http\Controllers\Api\App\PartnerAppController::class, 'offer'])->middleware('throttle:60,1');
-Route::post('v1/app/partner/register', [\App\Http\Controllers\Api\App\PartnerAppController::class, 'register'])->middleware('throttle:5,1');
-// No wait for people: only a silent ceiling far above what anyone can press by hand, against bots.
-Route::post('v1/app/partner/login', [\App\Http\Controllers\Api\App\PartnerAppController::class, 'login'])->middleware('throttle:300,1');
+// Partners sign in with Google (/v1/app/auth/google, join_type=partner), then complete their data here.
 Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->group(function (): void {
     $c = \App\Http\Controllers\Api\App\PartnerAppController::class;
+    Route::post('/register', [$c, 'register'])->middleware('throttle:10,1');
     Route::get('/me', [$c, 'me']);
     Route::patch('/commission', [$c, 'updateCommission'])->middleware('throttle:10,1');
     Route::post('/subscription/quote', [$c, 'quote'])->middleware('throttle:20,1');

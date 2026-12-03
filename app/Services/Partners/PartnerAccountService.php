@@ -60,25 +60,31 @@ class PartnerAccountService
         return is_numeric($default) ? (float) $default : null;
     }
 
-    /** @return array{0: User, 1: AppProfile, 2: Store, 3: PartnerAccount} */
-    public function register(array $data): array
+    /**
+     * Completes a partner after Google sign-in: the Google user becomes the partner owner.
+     * The 4-digit PIN is the cashier owner PIN only (shop devices), never the account login.
+     *
+     * @return array{0: User, 1: AppProfile, 2: Store, 3: PartnerAccount}
+     */
+    public function register(array $data, User $user): array
     {
         $phone = CashierAccountService::normalizePhone($data['phone']);
-        $email = Str::lower(trim($data['email']));
+        $email = Str::lower(trim((string) $user->email));
+        abort_if($this->forUser($user) !== null, 409, 'عندك حساب شريك. افتح لوحة الشريك.');
+        $profile = AppProfile::query()->where('user_id', $user->id)->first();
+        abort_if($profile?->productive_family_id !== null || $profile?->driver_id !== null, 409,
+            'هذا الإيميل مسجّل بحساب ثاني في زاد سينك. سجّل الشريك بإيميل جوجل ثاني.');
         if (ProductiveFamily::withTrashed()->where('phone', $phone)->exists()) {
-            throw ValidationException::withMessages(['phone' => ['هذا الرقم مسجّل عندنا. ادخل بالجوال والرمز، أو تواصل مع الدعم.']]);
+            throw ValidationException::withMessages(['phone' => ['هذا الجوال مسجّل بحساب ثاني. استخدم جوال المنشأة.']]);
         }
-        if (User::withTrashed()->where('email', $email)->exists() || ProductiveFamily::withTrashed()->where('email', $email)->exists()) {
-            throw ValidationException::withMessages(['email' => ['هذا الإيميل مسجّل بحساب ثاني.']]);
+        if (ProductiveFamily::withTrashed()->where('email', $email)->exists()) {
+            throw ValidationException::withMessages(['email' => ['هذا الإيميل مسجّل بحساب أسرة. سجّل الشريك بإيميل ثاني.']]);
         }
 
-        return DB::transaction(function () use ($data, $phone, $email): array {
+        return DB::transaction(function () use ($data, $phone, $email, $user, $profile): array {
             $owner = trim($data['owner_name']);
             $storeName = trim($data['store_name']);
-            $user = User::query()->create([
-                'name' => $owner, 'email' => $email, 'phone' => $phone,
-                'password' => Hash::make(Str::random(40)), 'auth_provider' => 'cashier_pin',
-            ]);
+            $user->forceFill(['phone' => $user->phone ?: $phone])->save();
             $family = ProductiveFamily::query()->create([
                 'code' => 'PRT-'.Str::upper(Str::random(8)),
                 'owner_name' => $owner, 'phone' => $phone, 'email' => $email,
@@ -92,10 +98,12 @@ class PartnerAccountService
                 'status' => self::STORE_STATUS,
                 'is_open' => false, 'rating' => 0, 'rating_count' => 0, 'working_hours' => [],
             ]);
-            $profile = AppProfile::query()->create([
+            $profile ??= new AppProfile(['user_id' => $user->id]);
+            $profile->forceFill([
                 'user_id' => $user->id, 'productive_family_id' => $family->id,
-                'roles' => ['productive_family'], 'active_mode' => 'productive_family',
-            ]);
+                'roles' => array_values(array_unique([...((array) $profile->roles), 'productive_family'])),
+                'active_mode' => 'productive_family',
+            ])->save();
             $store->setRelation('productiveFamily', $family);
             $this->staff->ownerRow($store)->forceFill(['name' => $owner, 'pin_hash' => Hash::make($data['pin'])])->save();
             $partner = PartnerAccount::query()->create([

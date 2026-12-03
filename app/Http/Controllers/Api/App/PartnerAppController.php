@@ -51,6 +51,7 @@ class PartnerAppController extends Controller
         ]]);
     }
 
+    /** After Google sign-in: the establishment's data. The email is the Google one. */
     public function register(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -59,31 +60,26 @@ class PartnerAppController extends Controller
             'store_name' => ['required', 'string', 'min:2', 'max:80'],
             'owner_name' => ['required', 'string', 'min:2', 'max:80'],
             'phone' => ['required', 'string', 'max:20'],
-            'email' => ['required', 'email', 'max:120'],
             'pin' => ['required', 'digits:4', 'confirmed'],
         ], [
+            'required' => 'هذا الحقل مطلوب.',
+            'min' => 'القيمة قصيرة.',
+            'max' => 'القيمة طويلة.',
             'unified_number.regex' => 'الرقم الموحد 10 أرقام يبدأ بـ 7.',
-            'pin.digits' => 'الرمز 4 أرقام.',
+            'pin.digits' => 'رمز الكاشير 4 أرقام.',
             'pin.confirmed' => 'الرمزين مو متطابقين.',
         ]);
         $phone = CashierAccountService::normalizePhone($data['phone']);
         abort_unless(preg_match('/^05[0-9]{8}$/', $phone) === 1, 422, 'اكتب رقم جوال سعودي صحيح 05XXXXXXXX.');
         abort_unless($this->partners->plan()?->is_visible, 403, 'حساب الشريك غير متاح حالياً.');
 
-        [$user, $profile, $store, $partner] = $this->partners->register($data);
+        [, , , $partner] = $this->partners->register($data, $request->user());
 
-        return $this->session($user, $profile, $store, $partner, 'تم تسجيل حساب الشريك. الخطوة الجاية: توقيع العقد.', 201);
-    }
-
-    public function login(Request $request): JsonResponse
-    {
-        $data = $request->validate(['phone' => ['required', 'string', 'max:20'], 'pin' => ['required', 'digits:4']],
-            ['pin.digits' => 'الرمز 4 أرقام.']);
-        [$user, $profile, $store] = $this->cashierAccounts->login($data['phone'], $data['pin'], lockout: false);
-        $partner = PartnerAccount::query()->where('productive_family_id', $profile->productive_family_id)->first();
-        abort_unless($partner !== null, 404, 'هذا الرقم مو حساب شريك.');
-
-        return $this->session($user, $profile, $store, $partner, 'أهلاً فيك، تم الدخول.');
+        return response()->json([
+            'message' => 'تم تسجيل حساب الشريك. الخطوة الجاية: توقيع العقد.',
+            'partner' => $this->partners->summary($partner),
+            'next_step' => 'partner_dashboard',
+        ], 201);
     }
 
     public function me(Request $request): JsonResponse
@@ -272,25 +268,5 @@ class PartnerAppController extends Controller
     {
         return PartnerStoreCoupon::query()->whereKey($id)
             ->where('partner_account_id', $this->partner($request)->id)->firstOrFail();
-    }
-
-    private function session(User $user, AppProfile $profile, Store $store, PartnerAccount $partner, string $message, int $status = 200): JsonResponse
-    {
-        $token = $user->createToken(EnsureDashboardToken::appTokenName('zad-partner-pin'), ['*'],
-            EnsureDashboardToken::appSessionExpiry())->plainTextToken;
-
-        return response()->json([
-            'message' => $message,
-            'token' => $token,
-            'partner' => $this->partners->summary($partner),
-            'store' => ['id' => $store->id, 'name' => $store->name_ar],
-            'user' => [
-                'id' => $user->id, 'name' => $user->displayName('ar'), 'email' => $user->email,
-                'auth_provider' => $user->auth_provider, 'roles' => $profile->roles ?? [],
-                'active_mode' => $profile->active_mode, 'productive_family_id' => $profile->productive_family_id,
-                'driver_id' => $profile->driver_id,
-            ],
-            'next_step' => 'dashboard',
-        ], $status);
     }
 }

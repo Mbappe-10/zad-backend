@@ -34,7 +34,7 @@ class SocialAuthController extends Controller
             'id_token' => ['required', 'string'],
             'join_type' => [
                 'required',
-                'in:productive_family,driver',
+                'in:productive_family,driver,partner',
             ],
             'device_name' => [
                 'nullable',
@@ -55,6 +55,10 @@ class SocialAuthController extends Controller
 
         if ($name === '') {
             $name = 'مستخدم زاد سينك';
+        }
+
+        if ($data['join_type'] === 'partner') {
+            return $this->partnerGoogle($providerUserId, strtolower(trim($email)), $name, $data);
         }
 
         [$user, $profile, $isNewUser, $accountLinked] =
@@ -170,7 +174,7 @@ class SocialAuthController extends Controller
                     'required',
                     'string',
                     'max:180',
-                    'regex:/^(productive_family|driver)\.[A-Za-z0-9_-]{32,128}$/',
+                    'regex:/^(productive_family|driver|partner)\.[A-Za-z0-9_-]{32,128}$/',
                 ],
             ]);
 
@@ -247,6 +251,10 @@ class SocialAuthController extends Controller
                 .rawurlencode($data['state']),
             );
         } catch (\Throwable $error) {
+            // A partner whose Google email already belongs to another Zad account gets a clear reason.
+            if ($error instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface && $error->getStatusCode() === 409) {
+                return redirect()->away(self::PWA_URL.'/?google_auth_error=account_conflict');
+            }
             report($error);
 
             return redirect()->away(
@@ -273,7 +281,7 @@ class SocialAuthController extends Controller
                 'required',
                 'string',
                 'max:180',
-                'regex:/^(productive_family|driver)\.[A-Za-z0-9_-]{32,128}$/',
+                'regex:/^(productive_family|driver|partner)\.[A-Za-z0-9_-]{32,128}$/',
             ],
             'launch_session_token' => ['nullable', 'string', 'max:128'],
             'guest_session_id' => ['nullable', 'uuid', 'exists:app_guest_sessions,id'],
@@ -319,6 +327,84 @@ class SocialAuthController extends Controller
             $cached['payload'],
         );
     }
+    /**
+     * «حساب شريك» with Google, new or returning. The partner is its own account: a Google email that
+     * already belongs to a market family, a driver or a dashboard user cannot become a partner.
+     * Partners from before Google (phone + PIN) are moved to Google when they sign in with the same email.
+     */
+    private function partnerGoogle(string $providerUserId, string $email, string $name, array $data): JsonResponse
+    {
+        $partners = app(\App\Services\Partners\PartnerAccountService::class);
+
+        [$user, $partner] = DB::transaction(function () use ($providerUserId, $email, $name, $partners): array {
+            $byProvider = \App\Models\User::query()->where('auth_provider', 'google')
+                ->where('provider_user_id', $providerUserId)->lockForUpdate()->first();
+            $byEmail = \App\Models\User::query()->whereRaw('LOWER(email) = ?', [$email])->lockForUpdate()->first();
+            abort_if($byProvider && $byEmail && $byProvider->isNot($byEmail), 409, 'حساب جوجل هذا مرتبط بحساب ثاني. تواصل مع الدعم.');
+            $user = $byEmail ?? $byProvider;
+
+            if ($user === null) {
+                abort_unless($partners->plan()?->is_visible, 403, 'حساب الشريك غير متاح حالياً.');
+                $user = new \App\Models\User();
+                $user->forceFill([
+                    'name' => $name, 'name_ar' => $name, 'email' => $email, 'email_verified_at' => now(),
+                    'auth_provider' => 'google', 'provider_user_id' => $providerUserId, 'status' => 'active',
+                    'is_approved' => true, 'locale' => 'ar', 'timezone' => 'Asia/Riyadh', 'last_login_at' => now(),
+                ])->save();
+
+                return [$user, null];
+            }
+
+            abort_if($user->status !== 'active', 403, 'الحساب غير نشط.');
+            $partner = $partners->forUser($user);
+            if ($partner === null) {
+                $profile = AppProfile::query()->where('user_id', $user->id)->first();
+                $taken = $profile?->productive_family_id !== null || $profile?->driver_id !== null
+                    || (bool) $user->is_platform_owner
+                    || (method_exists($user, 'getRoleNames') && $user->getRoleNames()->isNotEmpty());
+                abort_if($taken, 409, 'هذا الإيميل مسجّل بحساب ثاني في زاد سينك (أسرة أو مندوب أو إدارة). سجّل الشريك بإيميل جوجل ثاني.');
+            }
+            $provider = (string) $user->auth_provider;
+            abort_if($provider === 'google' && filled($user->provider_user_id) && $user->provider_user_id !== $providerUserId,
+                409, 'الحساب مرتبط بهوية جوجل ثانية.');
+            $user->forceFill([
+                'auth_provider' => 'google', 'provider_user_id' => $providerUserId,
+                'email_verified_at' => $user->email_verified_at ?? now(), 'last_login_at' => now(),
+            ])->save();
+            if ($partner !== null) {
+                AppProfile::query()->where('user_id', $user->id)->update(['active_mode' => 'productive_family']);
+            }
+
+            return [$user->fresh(), $partner];
+        });
+
+        $token = $user->createToken(
+            \App\Http\Middleware\EnsureDashboardToken::appTokenName($data['device_name'] ?? 'zad-partner-google'),
+            ['*'],
+            \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry(),
+        )->plainTextToken;
+        $profile = AppProfile::query()->where('user_id', $user->id)->first();
+
+        return response()->json([
+            'message' => $partner ? 'أهلاً فيك، تم الدخول.' : 'تم الدخول بجوجل. كمّل بيانات منشأتك.',
+            'is_new_user' => $partner === null,
+            'account_linked' => false,
+            'token' => $token,
+            'partner' => $partner ? $partners->summary($partner) : null,
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->displayName('ar'),
+                'email' => $user->email,
+                'auth_provider' => $user->auth_provider,
+                'roles' => $profile?->roles ?? [],
+                'active_mode' => $profile?->active_mode ?? 'partner',
+                'productive_family_id' => $profile?->productive_family_id,
+                'driver_id' => $profile?->driver_id,
+            ],
+            'next_step' => $partner ? 'partner_dashboard' : 'complete_partner_profile',
+        ]);
+    }
+
     private function nextStep(
         ?string $activeMode,
         AppProfile $profile,

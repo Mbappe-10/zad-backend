@@ -1,0 +1,415 @@
+<?php
+
+namespace App\Http\Controllers\Api\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\FamilyStorePlan;
+use App\Models\FamilyStorePurchase;
+use App\Models\PartnerAccount;
+use App\Models\PartnerCouponAudit;
+use App\Models\PartnerStoreCoupon;
+use App\Models\PartnerStoreCouponUsage;
+use App\Models\PartnerSubscriptionCoupon;
+use App\Models\PartnerSubscriptionCouponRedemption;
+use App\Models\PlatformAuditLog;
+use App\Services\Partners\PartnerAccountService;
+use App\Services\Partners\PartnerStoreCouponService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+/** «إدارة الشركاء» in the admin dashboard. Platform owner only. */
+class PartnerAdminController extends Controller
+{
+    public function __construct(
+        private readonly PartnerAccountService $partners,
+        private readonly PartnerStoreCouponService $storeCoupons,
+    ) {}
+
+    private function owner(Request $request): void
+    {
+        abort_unless($request->user()?->isPlatformOwner(), 403, 'إدارة الشركاء خاصة بمالك المنصة.');
+    }
+
+    public function overview(Request $request): JsonResponse
+    {
+        $this->owner($request);
+        $paid = FamilyStorePurchase::query()->where('plan_code', PartnerAccountService::PLAN_CODE)->where('status', 'paid');
+
+        return response()->json(['data' => [
+            'partners' => PartnerAccount::query()->select('status', DB::raw('count(*) as n'))->groupBy('status')->pluck('n', 'status'),
+            'subscriptions_paid' => (clone $paid)->count(),
+            'subscriptions_revenue_halalas' => (int) (clone $paid)->sum('amount_halalas'),
+            'store_coupons_pending' => PartnerStoreCoupon::query()->where('status', 'pending_review')->count(),
+            'subscription_coupons_active' => PartnerSubscriptionCoupon::query()->where('status', 'active')->count(),
+        ]]);
+    }
+
+    // ───────────── accounts ─────────────
+
+    public function accounts(Request $request): JsonResponse
+    {
+        $this->owner($request);
+        $search = trim((string) $request->query('search', ''));
+        $rows = PartnerAccount::query()->with('family.store')
+            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('legal_name', 'like', "%{$search}%")
+                ->orWhere('unified_number', 'like', "%{$search}%")))
+            ->latest('id')->limit(200)->get();
+
+        return response()->json(['data' => $rows->map(fn (PartnerAccount $p) => $this->partners->summary($p) + [
+            'phone' => $p->family?->phone, 'email' => $p->family?->email, 'created_at' => $p->created_at?->toIso8601String(),
+            'zad_commission_override' => $p->zad_commission_rate !== null ? (float) $p->zad_commission_rate : null,
+            'suspended_reason' => $p->suspended_reason,
+        ])->values()]);
+    }
+
+    public function updateAccount(Request $request, PartnerAccount $partner): JsonResponse
+    {
+        $this->owner($request);
+        $data = $request->validate([
+            'zad_commission_rate' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:50'],
+            'status' => ['sometimes', Rule::in(['active', 'suspended'])],
+            'reason' => ['required_if:status,suspended', 'nullable', 'string', 'max:300'],
+        ]);
+        $before = $partner->only(['zad_commission_rate', 'status', 'suspended_reason']);
+        $updates = [];
+        if (array_key_exists('zad_commission_rate', $data)) {
+            $updates['zad_commission_rate'] = $data['zad_commission_rate'] === null ? null : round((float) $data['zad_commission_rate'], 2);
+        }
+        if (($data['status'] ?? null) === 'suspended') {
+            $updates += ['status' => 'suspended', 'suspended_reason' => $data['reason']];
+        } elseif (($data['status'] ?? null) === 'active' && $partner->status === 'suspended') {
+            $signed = $this->partners->contractSigned($partner);
+            $updates += ['suspended_reason' => null, 'status' => ! $signed ? 'pending_contract'
+                : ($partner->subscription_ends_at?->isFuture() ? 'active' : 'pending_payment')];
+        }
+        $partner->update($updates);
+        PlatformAuditLog::query()->create([
+            'user_id' => $request->user()->id, 'resource' => 'partner_accounts', 'record_id' => $partner->id,
+            'action' => 'update', 'before' => $before, 'after' => $partner->only(array_keys($before)),
+            'ip_address' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 500),
+        ]);
+
+        return response()->json(['data' => $this->partners->summary($partner->fresh())]);
+    }
+
+    public function subscriptions(Request $request): JsonResponse
+    {
+        $this->owner($request);
+        $rows = FamilyStorePurchase::query()->where('plan_code', PartnerAccountService::PLAN_CODE)->latest('id')->limit(300)->get();
+        $names = PartnerAccount::query()->whereIn('productive_family_id', $rows->pluck('productive_family_id'))->pluck('legal_name', 'productive_family_id');
+
+        return response()->json(['data' => $rows->map(fn ($p) => [
+            'id' => $p->id, 'partner' => $names[$p->productive_family_id] ?? null, 'status' => $p->status,
+            'amount_halalas' => $p->amount_halalas, 'original_amount_halalas' => $p->original_amount_halalas,
+            'discount_halalas' => $p->discount_halalas, 'coupon_code' => $p->coupon_code,
+            'duration_days' => $p->duration_days, 'paid_at' => $p->paid_at?->toIso8601String(),
+            'created_at' => $p->created_at?->toIso8601String(),
+        ])->values()]);
+    }
+
+    // ───────────── plan and offers ─────────────
+
+    public function plan(Request $request): JsonResponse
+    {
+        $this->owner($request);
+
+        return response()->json(['data' => $this->partners->plan()]);
+    }
+
+    public function updatePlan(Request $request): JsonResponse
+    {
+        $this->owner($request);
+        $plan = $this->partners->plan();
+        abort_unless($plan !== null, 404);
+        $data = $request->validate([
+            'name' => ['sometimes', 'string', 'max:100'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'price' => ['sometimes', 'numeric', 'min:1', 'max:99999'],
+            'duration_days' => ['sometimes', 'integer', 'between:1,3650'],
+            'is_visible' => ['sometimes', 'boolean'],
+            'features' => ['sometimes', 'array', 'list', 'max:30'],
+            'features.*.id' => ['required_with:features', 'string', 'regex:/^[a-z0-9_]+$/', 'max:60', 'distinct'],
+            'features.*.title' => ['required_with:features', 'string', 'max:120'],
+            'offer_active' => ['sometimes', 'boolean'],
+            'offer_label' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'compare_at_price' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:99999'],
+            'default_zad_commission_rate' => ['sometimes', 'numeric', 'min:0', 'max:50'],
+        ]);
+        $before = $plan->toArray();
+        $caps = (array) $plan->capabilities;
+        foreach (['offer_active', 'offer_label', 'compare_at_price', 'default_zad_commission_rate'] as $key) {
+            if (array_key_exists($key, $data)) {
+                $caps[$key] = $data[$key];
+                unset($data[$key]);
+            }
+        }
+        $plan->fill($data + ['capabilities' => $caps]);
+        if (isset($data['price'])) {
+            $plan->price = number_format((float) $data['price'], 2, '.', '');
+        }
+        $plan->save();
+        PlatformAuditLog::query()->create([
+            'user_id' => $request->user()->id, 'resource' => 'partner_plan', 'record_id' => $plan->id,
+            'action' => 'update', 'before' => $before, 'after' => $plan->fresh()->toArray(),
+            'ip_address' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 500),
+        ]);
+
+        return response()->json(['data' => $plan->fresh()]);
+    }
+
+    // ───────────── partner subscription coupons ─────────────
+
+    public function subscriptionCoupons(Request $request): JsonResponse
+    {
+        $this->owner($request);
+        $rows = PartnerSubscriptionCoupon::query()
+            ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
+            ->latest('id')->limit(300)->get();
+
+        return response()->json(['data' => $rows, 'stats' => $this->subscriptionStats()]);
+    }
+
+    private function subscriptionCouponRules(?PartnerSubscriptionCoupon $coupon): array
+    {
+        $req = $coupon ? 'sometimes' : 'required';
+
+        return [
+            'code' => [$req, 'string', 'regex:/^[A-Za-z0-9_-]{3,30}$/',
+                Rule::unique('partner_subscription_coupons', 'code')->ignore($coupon?->id)],
+            'name' => [$req, 'string', 'max:120'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'discount_type' => [$req, 'in:percentage,fixed'],
+            'discount_value' => [$req, 'numeric', 'min:0.01', 'max:99999'],
+            'starts_at' => ['sometimes', 'nullable', 'date'],
+            'ends_at' => ['sometimes', 'nullable', 'date'],
+            'max_redemptions' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000000'],
+            'per_partner_limit' => ['sometimes', 'integer', 'min:0', 'max:100'],
+            'audience' => ['sometimes', 'in:all,selected,new_only'],
+            'partner_ids' => ['required_if:audience,selected', 'nullable', 'array', 'max:500'],
+            'partner_ids.*' => ['integer', 'exists:partner_accounts,id'],
+            'applies_to' => ['sometimes', 'in:any,first,renewal'],
+            'duration_days' => ['sometimes', 'nullable', 'array', 'max:10'],
+            'duration_days.*' => ['integer', 'between:1,3650'],
+            'combinable_with_offer' => ['sometimes', 'boolean'],
+            'recurring' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    public function storeSubscriptionCoupon(Request $request): JsonResponse
+    {
+        $this->owner($request);
+        $data = $request->validate($this->subscriptionCouponRules(null));
+        $this->assertDates($data, null);
+        abort_if($data['discount_type'] === 'percentage' && (float) $data['discount_value'] > 100, 422, 'النسبة لا تتجاوز 100%.');
+        $data['code'] = mb_strtoupper(trim($data['code']));
+        $coupon = PartnerSubscriptionCoupon::query()->create($data + [
+            'status' => 'active', 'created_by' => $request->user()->id, 'updated_by' => $request->user()->id,
+        ]);
+        $this->subscriptionAudit($request, $coupon, 'created', null, $coupon->toArray());
+
+        return response()->json(['data' => $coupon], 201);
+    }
+
+    public function updateSubscriptionCoupon(Request $request, PartnerSubscriptionCoupon $coupon): JsonResponse
+    {
+        $this->owner($request);
+        abort_if($coupon->status === 'archived', 409, 'الكوبون مؤرشف.');
+        $data = $request->validate($this->subscriptionCouponRules($coupon));
+        $this->assertDates($data, $coupon);
+        $type = $data['discount_type'] ?? $coupon->discount_type;
+        abort_if($type === 'percentage' && (float) ($data['discount_value'] ?? $coupon->discount_value) > 100, 422, 'النسبة لا تتجاوز 100%.');
+        if (isset($data['code'])) {
+            $data['code'] = mb_strtoupper(trim($data['code']));
+        }
+        $before = $coupon->toArray();
+        // Purchases already paid keep their price: the discount is stored on each purchase.
+        $coupon->update($data + ['updated_by' => $request->user()->id]);
+        $this->subscriptionAudit($request, $coupon, 'edited', $before, $coupon->fresh()->toArray());
+
+        return response()->json(['data' => $coupon->fresh()]);
+    }
+
+    public function subscriptionCouponStatus(Request $request, PartnerSubscriptionCoupon $coupon): JsonResponse
+    {
+        $this->owner($request);
+        $data = $request->validate(['status' => ['required', 'in:active,inactive,archived'], 'reason' => ['nullable', 'string', 'max:300']]);
+        abort_if($coupon->status === 'archived', 409, 'الكوبون مؤرشف.');
+        $before = $coupon->toArray();
+        $coupon->update(['status' => $data['status'], 'updated_by' => $request->user()->id]);
+        $this->subscriptionAudit($request, $coupon, $data['status'] === 'active' ? 'activated' : $data['status'], $before,
+            $coupon->fresh()->toArray(), $data['reason'] ?? null);
+
+        return response()->json(['data' => $coupon->fresh()]);
+    }
+
+    public function subscriptionCouponRedemptions(Request $request, PartnerSubscriptionCoupon $coupon): JsonResponse
+    {
+        $this->owner($request);
+        $rows = PartnerSubscriptionCouponRedemption::query()->where('coupon_id', $coupon->id)->latest('id')->limit(500)->get();
+        $names = PartnerAccount::query()->whereIn('id', $rows->pluck('partner_account_id'))->pluck('legal_name', 'id');
+
+        return response()->json(['data' => $rows->map(fn ($r) => [
+            'partner' => $names[$r->partner_account_id] ?? null, 'purchase_id' => $r->purchase_id,
+            'discount_halalas' => $r->discount_halalas, 'status' => $r->status, 'at' => $r->created_at?->toIso8601String(),
+        ])->values()]);
+    }
+
+    private function assertDates(array $data, ?PartnerSubscriptionCoupon $coupon): void
+    {
+        $starts = array_key_exists('starts_at', $data) ? $data['starts_at'] : $coupon?->starts_at;
+        $ends = array_key_exists('ends_at', $data) ? $data['ends_at'] : $coupon?->ends_at;
+        if ($starts && $ends && \Carbon\Carbon::parse($ends)->lte(\Carbon\Carbon::parse($starts))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['ends_at' => ['تاريخ النهاية لازم يكون بعد البداية.']]);
+        }
+    }
+
+    private function subscriptionStats(): array
+    {
+        $redeemed = PartnerSubscriptionCouponRedemption::query()->where('status', 'redeemed');
+        $purchaseIds = (clone $redeemed)->pluck('purchase_id');
+
+        return [
+            'active' => PartnerSubscriptionCoupon::query()->where('status', 'active')->count(),
+            'uses' => (clone $redeemed)->count(),
+            'subscriptions' => $purchaseIds->unique()->count(),
+            'discount_total_halalas' => (int) (clone $redeemed)->sum('discount_halalas'),
+            'net_revenue_halalas' => (int) FamilyStorePurchase::query()->whereIn('id', $purchaseIds)->sum('amount_halalas'),
+        ];
+    }
+
+    private function subscriptionAudit(Request $request, PartnerSubscriptionCoupon $coupon, string $action, ?array $before, ?array $after, ?string $reason = null): void
+    {
+        PartnerCouponAudit::query()->create([
+            'coupon_type' => 'subscription', 'coupon_id' => $coupon->id, 'partner_account_id' => null,
+            'actor_id' => $request->user()->id, 'actor_role' => 'admin', 'action' => $action,
+            'before' => $before, 'after' => $after, 'reason' => $reason, 'ip_address' => $request->ip(),
+        ]);
+    }
+
+    // ───────────── partner store coupons ─────────────
+
+    public function storeCoupons(Request $request): JsonResponse
+    {
+        $this->owner($request);
+        $status = (string) $request->query('status', '');
+        $rows = PartnerStoreCoupon::query()->with(['partner', 'store'])
+            ->when($status !== '', fn ($q) => $q->where('status', $status))
+            ->when($request->query('partner_id'), fn ($q, $id) => $q->where('partner_account_id', (int) $id))
+            ->orderByRaw("CASE WHEN status = 'pending_review' THEN 0 ELSE 1 END")->latest('updated_at')->limit(300)->get();
+
+        return response()->json([
+            'data' => $rows->map(fn ($c) => $this->storeCouponPayload($c))->values(),
+            'pending_count' => PartnerStoreCoupon::query()->where('status', 'pending_review')->count(),
+            'stats' => $this->storeStats(),
+        ]);
+    }
+
+    public function showStoreCoupon(Request $request, PartnerStoreCoupon $coupon): JsonResponse
+    {
+        $this->owner($request);
+        $coupon->load(['partner', 'store']);
+
+        return response()->json(['data' => $this->storeCouponPayload($coupon) + [
+            'audits' => PartnerCouponAudit::query()->where('coupon_type', 'store')->where('coupon_id', $coupon->id)
+                ->latest('id')->limit(200)->get(),
+            'usages' => PartnerStoreCouponUsage::query()->where('coupon_id', $coupon->id)->latest('id')->limit(100)
+                ->get(['order_ref', 'subtotal_halalas', 'discount_halalas', 'status', 'created_at']),
+            'margin_rate' => $coupon->partner ? $this->storeCoupons->marginRate($coupon->partner) : null,
+        ]]);
+    }
+
+    public function storeCouponAction(Request $request, PartnerStoreCoupon $coupon, string $action): JsonResponse
+    {
+        $this->owner($request);
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:500'],
+            'changes' => ['sometimes', 'array'],
+            'changes.code' => ['sometimes', 'string', 'max:30'],
+            'changes.name' => ['sometimes', 'string', 'max:120'],
+            'changes.discount_type' => ['sometimes', 'in:percentage,fixed'],
+            'changes.discount_value' => ['sometimes', 'numeric', 'min:0.01', 'max:100000'],
+            'changes.product_ids' => ['sometimes', 'nullable', 'array'],
+            'changes.category_ids' => ['sometimes', 'nullable', 'array'],
+            'changes.min_order_halalas' => ['sometimes', 'integer', 'min:0'],
+            'changes.starts_at' => ['sometimes', 'nullable', 'date'],
+            'changes.ends_at' => ['sometimes', 'nullable', 'date'],
+            'changes.max_uses' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'changes.per_customer_limit' => ['sometimes', 'integer', 'min:1', 'max:100'],
+        ]);
+        $admin = $request->user();
+        $coupon = match ($action) {
+            'approve' => $this->storeCoupons->adminApprove($coupon, $admin, $data['changes'] ?? null, $data['reason'] ?? null, $request->ip()),
+            'edit' => $this->storeCoupons->adminEdit($coupon, $admin, $data['changes'] ?? [], $data['reason'] ?? null, $request->ip()),
+            'reject', 'request_changes', 'suspend', 'reactivate', 'archive'
+                => $this->storeCoupons->adminDecide($coupon, $admin, $action, $data['reason'] ?? null, $request->ip()),
+            default => abort(404),
+        };
+
+        return response()->json(['data' => $this->storeCouponPayload($coupon->load(['partner', 'store']))]);
+    }
+
+    private function storeCouponPayload(PartnerStoreCoupon $c): array
+    {
+        $creator = $c->created_by ? \App\Models\User::query()->whereKey($c->created_by)->value('name') : null;
+
+        return [
+            'id' => $c->id, 'code' => $c->code, 'name' => $c->name,
+            'partner' => ['id' => $c->partner?->id, 'name' => $c->partner?->legal_name],
+            'store' => ['id' => $c->store?->id, 'name' => $c->store?->name_ar, 'logo' => $c->store?->logo_url ?? null],
+            'discount_type' => $c->discount_type, 'discount_value' => (float) $c->discount_value,
+            'product_ids' => $c->product_ids ?? [], 'category_ids' => $c->category_ids ?? [],
+            'min_order_halalas' => $c->min_order_halalas, 'max_uses' => $c->max_uses, 'per_customer_limit' => $c->per_customer_limit,
+            'starts_at' => $c->starts_at?->toIso8601String(), 'ends_at' => $c->ends_at?->toIso8601String(),
+            'status' => $c->status, 'display_status' => $this->storeCoupons->displayStatus($c),
+            'review_reason' => $c->review_reason, 'pending_admin_changes' => $c->pending_admin_changes,
+            'used_count' => $c->used_count, 'sales_total_halalas' => $c->sales_total_halalas,
+            'discount_total_halalas' => $c->discount_total_halalas, 'created_by' => $creator,
+            'created_at' => $c->created_at?->toIso8601String(), 'updated_at' => $c->updated_at?->toIso8601String(),
+        ];
+    }
+
+    private function storeStats(): array
+    {
+        $by = PartnerStoreCoupon::query()->select('status', DB::raw('count(*) as n'))->groupBy('status')->pluck('n', 'status');
+        $live = PartnerStoreCoupon::query()->where('status', 'approved')
+            ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))->count();
+        $usage = PartnerStoreCouponUsage::query()->where('status', 'redeemed');
+        $sales = (int) (clone $usage)->sum(DB::raw('subtotal_halalas - discount_halalas'));
+        $discounts = (int) (clone $usage)->sum('discount_halalas');
+        // ZAD Sync's commission is priced before the coupon, so it is computed on the full subtotal.
+        $zad = 0;
+        $rows = (clone $usage)->join('partner_store_coupons as c', 'c.id', '=', 'partner_store_coupon_usages.coupon_id')
+            ->get(['partner_store_coupon_usages.subtotal_halalas', 'partner_store_coupon_usages.discount_halalas', 'c.partner_account_id']);
+        $partners = PartnerAccount::query()->whereIn('id', $rows->pluck('partner_account_id')->unique())->get()->keyBy('id');
+        $partnerNet = 0;
+        foreach ($rows as $row) {
+            $partner = $partners[$row->partner_account_id];
+            $lineZad = (int) round($row->subtotal_halalas * (float) $this->partners->zadCommissionRate($partner) / 100);
+            $familyDue = $row->subtotal_halalas - (int) round($row->subtotal_halalas * (float) $partner->partner_commission_rate / 100);
+            $zad += $lineZad;
+            $partnerNet += $row->subtotal_halalas - $row->discount_halalas - $familyDue - $lineZad;
+        }
+
+        return [
+            'pending' => (int) ($by['pending_review'] ?? 0), 'approved' => (int) ($by['approved'] ?? 0),
+            'rejected' => (int) ($by['rejected'] ?? 0), 'active' => $live,
+            'sales_halalas' => $sales, 'discount_halalas' => $discounts, 'zad_commission_halalas' => $zad,
+            'partner_net_halalas' => $partnerNet,
+        ];
+    }
+
+    public function audits(Request $request): JsonResponse
+    {
+        $this->owner($request);
+        $rows = PartnerCouponAudit::query()
+            ->when($request->query('coupon_type'), fn ($q, $t) => $q->where('coupon_type', $t))
+            ->when($request->query('partner_id'), fn ($q, $id) => $q->where('partner_account_id', (int) $id))
+            ->latest('id')->limit(300)->get();
+        $names = \App\Models\User::query()->whereIn('id', $rows->pluck('actor_id')->filter())->pluck('name', 'id');
+
+        return response()->json(['data' => $rows->map(fn ($a) => $a->toArray() + ['actor_name' => $names[$a->actor_id] ?? null])->values()]);
+    }
+}

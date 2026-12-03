@@ -39,7 +39,7 @@ class RolePortalAdminController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'role' => ['required', Rule::in(['family', 'driver'])],
+            'role' => ['required', Rule::in(['family', 'driver', 'partner'])],
             'module' => ['required', Rule::in(['contract', 'payout-declaration'])],
             'title' => ['required', 'string', 'min:3', 'max:180'],
             'content' => ['required', 'string', 'min:20'],

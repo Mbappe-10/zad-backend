@@ -269,6 +269,27 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/admin/family-subscription-coupons', [FamilyStoreSubscriptionController::class, 'storeCoupon'])->middleware('throttle:20,1');
     Route::patch('/admin/family-subscription-coupons/{coupon}', [FamilyStoreSubscriptionController::class, 'updateCoupon'])->whereNumber('coupon')->middleware('throttle:20,1');
     Route::get('/admin/family-subscription-coupons/{coupon}/redemptions', [FamilyStoreSubscriptionController::class, 'couponRedemptions'])->whereNumber('coupon');
+
+    // «إدارة الشركاء»: partner accounts, the partner plan, and two separate coupon systems.
+    Route::prefix('admin/partners')->group(function (): void {
+        $c = \App\Http\Controllers\Api\Admin\PartnerAdminController::class;
+        Route::get('/overview', [$c, 'overview']);
+        Route::get('/accounts', [$c, 'accounts']);
+        Route::patch('/accounts/{partner}', [$c, 'updateAccount'])->whereNumber('partner')->middleware('throttle:30,1');
+        Route::get('/subscriptions', [$c, 'subscriptions']);
+        Route::get('/plan', [$c, 'plan']);
+        Route::patch('/plan', [$c, 'updatePlan'])->middleware('throttle:20,1');
+        Route::get('/subscription-coupons', [$c, 'subscriptionCoupons']);
+        Route::post('/subscription-coupons', [$c, 'storeSubscriptionCoupon'])->middleware('throttle:20,1');
+        Route::patch('/subscription-coupons/{coupon}', [$c, 'updateSubscriptionCoupon'])->whereNumber('coupon')->middleware('throttle:30,1');
+        Route::post('/subscription-coupons/{coupon}/status', [$c, 'subscriptionCouponStatus'])->whereNumber('coupon')->middleware('throttle:30,1');
+        Route::get('/subscription-coupons/{coupon}/redemptions', [$c, 'subscriptionCouponRedemptions'])->whereNumber('coupon');
+        Route::get('/store-coupons', [$c, 'storeCoupons']);
+        Route::get('/store-coupons/{coupon}', [$c, 'showStoreCoupon'])->whereNumber('coupon');
+        Route::post('/store-coupons/{coupon}/{action}', [$c, 'storeCouponAction'])->whereNumber('coupon')
+            ->where('action', 'approve|edit|reject|request_changes|suspend|reactivate|archive')->middleware('throttle:60,1');
+        Route::get('/audits', [$c, 'audits']);
+    });
     Route::get('/admin/orders/{order}/schedule-contacts', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'index'])->middleware('permission:orders.view');
     Route::post('/admin/orders/{order}/schedule-contacts', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'store'])->middleware('permission:orders.edit');
     Route::patch('/admin/orders/{order}/schedule', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'updateSchedule'])->middleware('permission:orders.edit');
@@ -299,25 +320,25 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get(
         '/v1/app/{role}/portal/contract/pdf',
         [RolePortalController::class, 'contractPdf'],
-    )->whereIn('role', ['family', 'driver']);
+    )->whereIn('role', ['family', 'driver', 'partner']);
 
     Route::post(
         '/v1/app/{role}/portal/contract/pdf',
         [RolePortalController::class, 'archiveContractPdf'],
     )
-        ->whereIn('role', ['family', 'driver'])
+        ->whereIn('role', ['family', 'driver', 'partner'])
         ->middleware('throttle:10,1');
 
     Route::get(
         '/v1/app/{role}/portal/{module}',
         [RolePortalController::class, 'show'],
-    )->whereIn('role', ['family', 'driver']);
+    )->whereIn('role', ['family', 'driver', 'partner']);
 
     Route::post(
         '/v1/app/{role}/portal/{module}',
         [RolePortalController::class, 'store'],
     )
-        ->whereIn('role', ['family', 'driver'])
+        ->whereIn('role', ['family', 'driver', 'partner'])
         ->middleware('throttle:10,1');
 
     Route::prefix('admin/role-portal')->group(function (): void {
@@ -1714,6 +1735,21 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/staff')->gro
 Route::post('v1/app/cashier-account/register', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'register'])->middleware('throttle:5,1');
 Route::get('v1/app/cashier-account/offer', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'offer'])->middleware('throttle:60,1');
 Route::post('v1/app/cashier-account/login', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'login'])->middleware('throttle:10,1');
+Route::get('v1/app/partner/offer', [\App\Http\Controllers\Api\App\PartnerAppController::class, 'offer'])->middleware('throttle:60,1');
+Route::post('v1/app/partner/register', [\App\Http\Controllers\Api\App\PartnerAppController::class, 'register'])->middleware('throttle:5,1');
+Route::post('v1/app/partner/login', [\App\Http\Controllers\Api\App\PartnerAppController::class, 'login'])->middleware('throttle:10,1');
+Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->group(function (): void {
+    $c = \App\Http\Controllers\Api\App\PartnerAppController::class;
+    Route::get('/me', [$c, 'me']);
+    Route::patch('/commission', [$c, 'updateCommission'])->middleware('throttle:10,1');
+    Route::post('/subscription/quote', [$c, 'quote'])->middleware('throttle:20,1');
+    Route::get('/store-coupons', [$c, 'coupons']);
+    Route::post('/store-coupons', [$c, 'storeCoupon'])->middleware('throttle:20,1');
+    Route::patch('/store-coupons/{coupon}', [$c, 'updateCoupon'])->whereNumber('coupon')->middleware('throttle:30,1');
+    Route::post('/store-coupons/{coupon}/{action}', [$c, 'couponAction'])->whereNumber('coupon')
+        ->where('action', 'submit|stop|accept-changes|decline-changes')->middleware('throttle:30,1');
+    Route::get('/store-coupons/{coupon}/history', [$c, 'couponHistory'])->whereNumber('coupon');
+});
 
 /* «ربط جهاز»: a device scans the owner's one-time code from حسابي (no login). */
 Route::post('v1/devices/link', [\App\Http\Controllers\Api\App\DeviceLinkController::class, 'link'])->middleware('throttle:10,1');

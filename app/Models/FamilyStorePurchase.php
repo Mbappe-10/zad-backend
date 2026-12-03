@@ -13,7 +13,7 @@ class FamilyStorePurchase extends Model
         'paid_at', 'grant_id', 'created_by', 'given_id', 'receipt_number',
         'receipt_snapshot', 'receipt_hash', 'receipt_pdf_path', 'receipt_pdf_sha256', 'last_checked_at',
         'web_intent_id', 'web_intent_state', 'web_client_secret_enc',
-        'original_amount_halalas', 'discount_halalas', 'coupon_id', 'coupon_code',
+        'original_amount_halalas', 'discount_halalas', 'coupon_id', 'coupon_code', 'partner_coupon_id',
     ];
 
     protected $hidden = ['callback_token_hash', 'web_client_secret_enc'];

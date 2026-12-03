@@ -294,6 +294,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/store-coupons/{coupon}/{action}', [$c, 'storeCouponAction'])->whereNumber('coupon')
             ->where('action', 'approve|edit|reject|request_changes|suspend|reactivate|archive')->middleware('throttle:60,1');
         Route::get('/audits', [$c, 'audits']);
+        // Governance: the agency contracts each partner issues to its families.
+        Route::get('/agency', [$c, 'agencyOverview']);
+        Route::get('/agency/{partner}', [$c, 'agencyForPartner'])->whereNumber('partner');
+        Route::get('/agency/signatures/{signature}', [$c, 'agencySignature'])->whereNumber('signature');
     });
     Route::get('/admin/orders/{order}/schedule-contacts', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'index'])->middleware('permission:orders.view');
     Route::post('/admin/orders/{order}/schedule-contacts', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'store'])->middleware('permission:orders.edit');
@@ -1772,6 +1776,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->g
     Route::post('/branches', [$c, 'storeBranch'])->middleware('throttle:30,1');
     Route::patch('/branches/{branch}', [$c, 'updateBranch'])->whereNumber('branch')->middleware('throttle:60,1');
     Route::post('/brand', [$c, 'updateBrand'])->middleware('throttle:20,1');
+    Route::get('/agency', [$c, 'agency']);
+    Route::post('/agency', [$c, 'saveAgency'])->middleware('throttle:30,1');
+    Route::post('/agency/publish', [$c, 'publishAgency'])->middleware('throttle:10,1');
+    Route::get('/agency/signatures', [$c, 'agencySignatures']);
+    Route::get('/agency/signatures/{signature}', [$c, 'agencySignature'])->whereNumber('signature');
+    Route::post('/agency/signatures/{signature}/revoke', [$c, 'revokeAgency'])->whereNumber('signature')->middleware('throttle:20,1');
 });
 
 // Family portal (a partner's own families). Its own session token, never a Sanctum token.
@@ -1783,6 +1793,9 @@ Route::prefix('v1/app/partner-family')->group(function (): void {
     Route::post('/login', [$c, 'login'])->middleware('throttle:300,1');
     Route::middleware([\App\Http\Middleware\PartnerFamilySessionAuth::class, 'throttle:120,1'])->group(function () use ($c): void {
         Route::get('/me', [$c, 'me']);
+        Route::patch('/me', [$c, 'updateMe'])->middleware('throttle:30,1');
+        Route::get('/contract', [$c, 'contract']);
+        Route::post('/contract/sign', [$c, 'signContract'])->middleware('throttle:10,1');
         Route::post('/pin', [$c, 'changePin']);
         Route::post('/logout', [$c, 'logout']);
     });

@@ -18,7 +18,80 @@ use Illuminate\Validation\ValidationException;
  */
 class PartnerFamilyPortalController extends Controller
 {
-    public function __construct(private readonly PartnerFamilyService $families) {}
+    public function __construct(
+        private readonly PartnerFamilyService $families,
+        private readonly \App\Services\Partners\PartnerAgencyService $agency,
+    ) {}
+
+    /** «عقدي»: the partner's published agency contract with my data filled in, and my signed copies. */
+    public function contract(Request $request): JsonResponse
+    {
+        $family = $this->family($request);
+        $template = $this->agency->published($family->partner_account_id);
+        $mine = \App\Models\PartnerAgencySignature::query()->where('partner_family_id', $family->id)->latest('id')->get();
+        $current = $template ? $mine->firstWhere('partner_agency_template_id', $template->id) : null;
+
+        return response()->json(['data' => [
+            'current' => $template ? [
+                'version' => $template->version, 'title' => $template->title,
+                'body' => $this->agency->render($template, $family), 'partner_party' => $template->partner_party,
+                'stamp' => $template->stamp,
+            ] : null,
+            'signed' => $current ? $this->agency->signaturePayload($current, true) : null,
+            'needs_signature' => $template !== null && $current === null && $family->status === 'active',
+            'history' => $mine->map(fn ($s) => $this->agency->signaturePayload($s))->values(),
+        ]]);
+    }
+
+    public function signContract(Request $request): JsonResponse
+    {
+        $family = $this->family($request);
+        $data = $request->validate([
+            'signature' => ['required', 'string', 'max:400000'],
+            'accepted' => ['accepted'],
+        ], ['accepted.accepted' => 'لازم توافقين على بنود العقد.', 'signature.required' => 'وقّعي أولاً.']);
+        $row = $this->agency->sign($family, $data['signature'], $request->ip());
+        $this->families->audit(PartnerAccount::query()->findOrFail($family->partner_account_id), $family, 'family', $family->id,
+            'agency_signed', ['contract' => [null, $row->contract_number]], null, $request->ip());
+
+        return response()->json(['data' => $this->agency->signaturePayload($row, true), 'message' => 'تم توقيع العقد.']);
+    }
+
+    /** «بياناتي»: the family updates its own store data. Phone and ID change only through the partner. */
+    public function updateMe(Request $request): JsonResponse
+    {
+        $family = $this->family($request);
+        $data = $request->validate([
+            'owner_name' => ['sometimes', 'string', 'min:2', 'max:80'],
+            'store_name' => ['sometimes', 'string', 'min:2', 'max:80'],
+            'city' => ['sometimes', 'nullable', 'string', 'max:60'],
+            'fl_number' => ['sometimes', 'nullable', 'string', 'max:30', 'regex:/^[A-Za-z0-9\-]+$/'],
+            'branch_id' => ['sometimes', 'nullable', 'integer'],
+        ], ['min' => 'القيمة قصيرة.', 'max' => 'القيمة طويلة.', 'fl_number.regex' => 'رقم وثيقة العمل الحر غير صحيح.']);
+        if (array_key_exists('branch_id', $data)) {
+            $data['partner_branch_id'] = $data['branch_id'];
+            unset($data['branch_id']);
+        }
+        $partner = PartnerAccount::query()->findOrFail($family->partner_account_id);
+        $changes = [];
+        if (isset($data['partner_branch_id']) && ! PartnerBranch::query()->whereKey($data['partner_branch_id'])
+            ->where('partner_account_id', $partner->id)->where('is_active', true)->exists()) {
+            throw ValidationException::withMessages(['branch_id' => ['الفرع غير موجود.']]);
+        }
+        foreach ($data as $key => $value) {
+            $value = is_string($value) ? (trim($value) ?: null) : $value;
+            if ($family->{$key} != $value) {
+                $changes[$key] = [$family->{$key}, $value];
+                $family->{$key} = $value;
+            }
+        }
+        if ($changes) {
+            $family->save();
+            $this->families->audit($partner, $family, 'family', $family->id, 'family_updated', $changes, null, $request->ip());
+        }
+
+        return $this->me($request);
+    }
 
     public function invite(string $token): JsonResponse
     {
@@ -82,8 +155,16 @@ class PartnerFamilyPortalController extends Controller
     {
         $family = $this->family($request);
 
+        $partner = PartnerAccount::query()->with('family')->findOrFail($family->partner_account_id);
+        $template = $this->agency->published($partner);
+
         return response()->json(['data' => $this->families->payload($family, false) + [
-            'partner' => $this->families->brand(PartnerAccount::query()->findOrFail($family->partner_account_id)),
+            'partner' => $this->families->brand($partner) + ['phone' => $partner->family?->phone],
+            'branches' => PartnerBranch::query()->where('partner_account_id', $partner->id)->where('is_active', true)
+                ->orderBy('name')->get(['id', 'name', 'city', 'phone']),
+            'contract_needs_signature' => $template !== null && $family->status === 'active'
+                && ! \App\Models\PartnerAgencySignature::query()->where('partner_family_id', $family->id)
+                    ->where('partner_agency_template_id', $template->id)->exists(),
         ]]);
     }
 

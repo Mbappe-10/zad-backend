@@ -21,7 +21,102 @@ class PartnerFamiliesController extends Controller
     public function __construct(
         private readonly PartnerAccountService $partners,
         private readonly PartnerFamilyService $families,
+        private readonly \App\Services\Partners\PartnerAgencyService $agency,
     ) {}
+
+    /* ---------------------------------------------------------------- agency contracts (عقود الوكالة) */
+
+    public function agency(Request $request): JsonResponse
+    {
+        $partner = $this->partner($request);
+        $published = $this->agency->published($partner);
+        $signed = $published ? \App\Models\PartnerAgencySignature::query()->where('partner_agency_template_id', $published->id)
+            ->where('status', 'signed')->count() : 0;
+
+        return response()->json(['data' => [
+            'draft' => $this->agency->templatePayload($this->agency->draft($partner->loadMissing('family'))),
+            'published' => $this->agency->templatePayload($published),
+            'placeholders' => ['{partner_name}', '{partner_unified_number}', '{partner_representative}', '{partner_representative_title}',
+                '{family_owner_name}', '{family_store_name}', '{family_national_id}', '{family_fl_number}'],
+            'stats' => [
+                'active_families' => PartnerFamily::query()->where('partner_account_id', $partner->id)->where('status', 'active')->count(),
+                'signed_current' => $signed,
+            ],
+        ]]);
+    }
+
+    public function saveAgency(Request $request): JsonResponse
+    {
+        $partner = $this->partner($request);
+        $data = $request->validate([
+            'title' => ['required', 'string', 'min:3', 'max:160'],
+            'body' => ['required', 'string', 'min:50', 'max:30000'],
+            'partner_party' => ['required', 'array'],
+            'partner_party.legal_name' => ['required', 'string', 'max:160'],
+            'partner_party.unified_number' => ['nullable', 'string', 'max:20'],
+            'partner_party.representative_name' => ['nullable', 'string', 'max:80'],
+            'partner_party.representative_title' => ['nullable', 'string', 'max:80'],
+            'partner_party.address' => ['nullable', 'string', 'max:200'],
+            'partner_party.phone' => ['nullable', 'string', 'max:20'],
+            'stamp' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:400'],
+            'remove_stamp' => ['sometimes', 'boolean'],
+        ], $this->messages() + [
+            'body.min' => 'نص العقد قصير.',
+            'partner_party.legal_name.required' => 'اكتب اسم المنشأة.',
+            'stamp.mimes' => 'الختم لازم يكون صورة PNG أو JPG أو WEBP.',
+            'stamp.max' => 'حجم الختم لازم يكون أقل من 400 كيلوبايت.',
+        ]);
+        $draft = $this->agency->draft($partner->loadMissing('family'));
+        $update = ['title' => trim($data['title']), 'body' => trim($data['body']), 'partner_party' => $data['partner_party']];
+        if ($request->hasFile('stamp')) {
+            $file = $request->file('stamp');
+            $mime = $file->getMimeType();
+            abort_unless(in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true) && @getimagesize($file->getRealPath()), 422, 'الملف مو صورة صالحة.');
+            $update['stamp'] = 'data:'.$mime.';base64,'.base64_encode((string) file_get_contents($file->getRealPath()));
+        } elseif ($request->boolean('remove_stamp')) {
+            $update['stamp'] = null;
+        }
+        $draft->update($update);
+        $this->families->audit($partner, null, 'partner', $request->user()->id, 'agency_draft_saved', ['version' => [null, $draft->version]], null, $request->ip());
+
+        return response()->json(['data' => $this->agency->templatePayload($draft->fresh()), 'message' => 'تم حفظ المسودة.']);
+    }
+
+    public function publishAgency(Request $request): JsonResponse
+    {
+        $partner = $this->partner($request);
+        $t = $this->agency->publish($partner);
+        $this->families->audit($partner, null, 'partner', $request->user()->id, 'agency_published', ['version' => [null, $t->version]], null, $request->ip());
+
+        return response()->json(['data' => $this->agency->templatePayload($t), 'message' => 'تم نشر العقد. الأسر الفعّالة توقّعه من بوابتها.']);
+    }
+
+    public function agencySignatures(Request $request): JsonResponse
+    {
+        $partner = $this->partner($request);
+
+        return response()->json(['data' => \App\Models\PartnerAgencySignature::query()->where('partner_account_id', $partner->id)
+            ->latest('id')->limit(500)->get()->map(fn ($s) => $this->agency->signaturePayload($s))]);
+    }
+
+    public function agencySignature(Request $request, int $signature): JsonResponse
+    {
+        $partner = $this->partner($request);
+        $row = \App\Models\PartnerAgencySignature::query()->whereKey($signature)->where('partner_account_id', $partner->id)->firstOrFail();
+
+        return response()->json(['data' => $this->agency->signaturePayload($row, true)]);
+    }
+
+    public function revokeAgency(Request $request, int $signature): JsonResponse
+    {
+        $partner = $this->partner($request);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:300']], ['reason.required' => 'اكتب سبب الإلغاء.']);
+        $row = $this->agency->revoke($partner, $signature, $data['reason']);
+        $this->families->audit($partner, PartnerFamily::query()->find($row->partner_family_id), 'partner', $request->user()->id,
+            'agency_revoked', ['contract' => [$row->contract_number, null]], $data['reason'], $request->ip());
+
+        return response()->json(['data' => $this->agency->signaturePayload($row)]);
+    }
 
     public function overview(Request $request): JsonResponse
     {

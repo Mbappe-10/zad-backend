@@ -78,7 +78,9 @@ class PartnerTradeService
         }
 
         return DB::transaction(function () use ($family, $items, $note): PartnerSupplyRequest {
-            $count = PartnerSupplyRequest::query()->where('partner_account_id', $family->partner_account_id)->lockForUpdate()->count();
+            // Lock the partner row so two requests never get the same number (no FOR UPDATE on aggregates).
+            PartnerAccount::query()->whereKey($family->partner_account_id)->lockForUpdate()->first();
+            $count = PartnerSupplyRequest::query()->where('partner_account_id', $family->partner_account_id)->count();
             $request = PartnerSupplyRequest::query()->create([
                 'partner_account_id' => $family->partner_account_id,
                 'partner_family_id' => $family->id,
@@ -196,6 +198,8 @@ class PartnerTradeService
         abort_unless($contract !== null, 409, 'الأسرة ما وقّعت عقد الوكالة الحالي. البيع باسمها يتفعّل بعد توقيعها.');
 
         return DB::transaction(function () use ($partner, $family, $lines, $method, $cashier, $contract): PartnerSale {
+            // One sale at a time per partner keeps invoice numbers gapless and unique.
+            PartnerAccount::query()->whereKey($partner->id)->lockForUpdate()->first();
             $ids = collect($lines)->pluck('product_id')->unique()->values();
             $products = PartnerFamilyProduct::query()->whereIn('id', $ids)->where('partner_account_id', $partner->id)
                 ->lockForUpdate()->get()->keyBy('id');
@@ -216,7 +220,7 @@ class PartnerTradeService
             // Prices are what the customer pays. With a VAT number the 15% is inside them.
             $total = round($subtotal, 2);
             $vat = $family->vat_number ? round($total * 15 / 115, 2) : 0.0;
-            $seq = (int) PartnerSale::query()->where('partner_account_id', $partner->id)->lockForUpdate()->max('sequence') + 1;
+            $seq = (int) PartnerSale::query()->where('partner_account_id', $partner->id)->max('sequence') + 1;
             $brand = $this->families->brand($partner);
             $sale = PartnerSale::query()->create([
                 'partner_account_id' => $partner->id,

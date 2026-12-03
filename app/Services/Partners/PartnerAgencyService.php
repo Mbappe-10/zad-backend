@@ -71,6 +71,11 @@ TXT;
 
     public function publish(PartnerAccount $partner): PartnerAgencyTemplate
     {
+        // First publish with the default text: make the draft from it.
+        if ($this->published($partner) === null) {
+            $this->draft($partner->loadMissing('family'));
+        }
+
         return DB::transaction(function () use ($partner): PartnerAgencyTemplate {
             $draft = PartnerAgencyTemplate::query()->where('partner_account_id', $partner->id)->where('status', 'draft')
                 ->lockForUpdate()->first();

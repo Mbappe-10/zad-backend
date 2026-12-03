@@ -276,6 +276,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/overview', [$c, 'overview']);
         Route::get('/accounts', [$c, 'accounts']);
         Route::patch('/accounts/{partner}', [$c, 'updateAccount'])->whereNumber('partner')->middleware('throttle:30,1');
+        Route::get('/accounts/{partner}', [$c, 'showAccount'])->whereNumber('partner');
+        Route::patch('/accounts/{partner}/profile', [$c, 'updateProfile'])->whereNumber('partner')->middleware('throttle:30,1');
+        Route::post('/accounts/{partner}/extend', [$c, 'extendSubscription'])->whereNumber('partner')->middleware('throttle:20,1');
+        Route::post('/accounts/{partner}/reset-cashier-pin', [$c, 'resetCashierPin'])->whereNumber('partner')->middleware('throttle:10,1');
+        Route::post('/accounts/{partner}/logout-all', [$c, 'logoutAll'])->whereNumber('partner')->middleware('throttle:10,1');
         Route::get('/subscriptions', [$c, 'subscriptions']);
         Route::get('/plan', [$c, 'plan']);
         Route::patch('/plan', [$c, 'updatePlan'])->middleware('throttle:20,1');

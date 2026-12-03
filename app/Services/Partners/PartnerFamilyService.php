@@ -284,6 +284,7 @@ class PartnerFamilyService
             'phone' => $family->phone,
             'national_id_masked' => '******'.$family->national_id_last4,
             'fl_number' => $family->fl_number,
+            'vat_number' => $family->vat_number,
             'city' => $family->city,
             'branch' => $branch ? ['id' => $branch->id, 'name' => $branch->name] : null,
             'status' => $family->status,

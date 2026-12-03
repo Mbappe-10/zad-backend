@@ -1,0 +1,294 @@
+<?php
+
+namespace App\Services\Partners;
+
+use App\Models\PartnerAccount;
+use App\Models\PartnerAgencySignature;
+use App\Models\PartnerFamily;
+use App\Models\PartnerFamilyProduct;
+use App\Models\PartnerSale;
+use App\Models\PartnerSaleItem;
+use App\Models\PartnerSupplyItem;
+use App\Models\PartnerSupplyRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * A family's products at its partner, supply into the partner's stock, and agency sales.
+ *
+ * Rules: every product belongs to one family; only stock the partner accepted can be sold;
+ * one invoice holds one family only (the family is the seller, the partner its agent under
+ * the family's signed agency contract); VAT and the ZATCA QR only when the family has a VAT number.
+ */
+class PartnerTradeService
+{
+    public function __construct(private readonly PartnerFamilyService $families) {}
+
+    /* ---------------------------------------------------------------- products */
+
+    public function saveProduct(PartnerFamily $family, array $data, ?UploadedFile $image, string $by, ?PartnerFamilyProduct $product = null): PartnerFamilyProduct
+    {
+        $values = collect($data)->only(['name', 'description', 'price', 'is_active'])
+            ->map(fn ($v) => is_string($v) ? trim($v) : $v)->all();
+        if ($image) {
+            $values['image'] = $this->dataUrl($image);
+        }
+        if ($product) {
+            $product->update($values);
+
+            return $product;
+        }
+
+        return PartnerFamilyProduct::query()->create($values + [
+            'partner_account_id' => $family->partner_account_id,
+            'partner_family_id' => $family->id,
+            'created_by' => $by,
+            'stock' => 0,
+        ]);
+    }
+
+    public function dataUrl(UploadedFile $file): string
+    {
+        $mime = $file->getMimeType();
+        abort_unless(in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true) && @getimagesize($file->getRealPath()), 422, 'الملف مو صورة صالحة.');
+
+        return 'data:'.$mime.';base64,'.base64_encode((string) file_get_contents($file->getRealPath()));
+    }
+
+    public function productPayload(PartnerFamilyProduct $p, bool $withImage = true): array
+    {
+        return [
+            'id' => $p->id, 'family_id' => $p->partner_family_id, 'name' => $p->name, 'description' => $p->description,
+            'price' => (float) $p->price, 'stock' => (int) $p->stock, 'is_active' => (bool) $p->is_active,
+            'created_by' => $p->created_by,
+        ] + ($withImage ? ['image' => $p->image] : []);
+    }
+
+    /* ---------------------------------------------------------------- supply */
+
+    /** @param array<int, array{product_id:int, qty:int, expires_on?:string|null}> $items */
+    public function requestSupply(PartnerFamily $family, array $items, ?string $note): PartnerSupplyRequest
+    {
+        abort_unless($family->status === 'active', 403, 'التوريد يتفعّل بعد ما يوافق الشريك على حسابك.');
+        $ids = collect($items)->pluck('product_id')->unique();
+        $products = PartnerFamilyProduct::query()->whereIn('id', $ids)->where('partner_family_id', $family->id)->pluck('id');
+        if ($products->count() !== $ids->count()) {
+            throw ValidationException::withMessages(['items' => ['فيه منتج مو من منتجاتك.']]);
+        }
+
+        return DB::transaction(function () use ($family, $items, $note): PartnerSupplyRequest {
+            // Lock the partner row so two requests never get the same number (no FOR UPDATE on aggregates).
+            PartnerAccount::query()->whereKey($family->partner_account_id)->lockForUpdate()->first();
+            $count = PartnerSupplyRequest::query()->where('partner_account_id', $family->partner_account_id)->count();
+            $request = PartnerSupplyRequest::query()->create([
+                'partner_account_id' => $family->partner_account_id,
+                'partner_family_id' => $family->id,
+                'number' => sprintf('SUP-%d-%05d', $family->partner_account_id, $count + 1),
+                'status' => 'pending',
+                'note' => $note ? trim($note) : null,
+            ]);
+            foreach ($items as $item) {
+                PartnerSupplyItem::query()->create([
+                    'partner_supply_request_id' => $request->id,
+                    'partner_family_product_id' => (int) $item['product_id'],
+                    'qty_sent' => (int) $item['qty'],
+                    'expires_on' => $item['expires_on'] ?? null,
+                ]);
+            }
+
+            return $request;
+        });
+    }
+
+    /**
+     * The stock keeper's decision per item: accepted + rejected = sent, a reason for any rejected.
+     * Accepted quantities go into stock at once, tied to the family.
+     *
+     * @param array<int, array{id:int, accepted:int, rejected:int, reason?:string|null}> $decisions
+     */
+    public function receive(PartnerAccount $partner, int $requestId, array $decisions, int $actorId): PartnerSupplyRequest
+    {
+        return DB::transaction(function () use ($partner, $requestId, $decisions, $actorId): PartnerSupplyRequest {
+            $request = PartnerSupplyRequest::query()->whereKey($requestId)->where('partner_account_id', $partner->id)
+                ->lockForUpdate()->firstOrFail();
+            abort_unless($request->status === 'pending', 409, 'هذا التوريد مستلم من قبل.');
+            $items = $request->items()->get()->keyBy('id');
+            $given = collect($decisions)->keyBy('id');
+            if ($given->keys()->sort()->values()->all() !== $items->keys()->sort()->values()->all()) {
+                throw ValidationException::withMessages(['items' => ['حدّد المقبول والمرفوض لكل منتج في التوريد.']]);
+            }
+            foreach ($items as $id => $item) {
+                $d = $given[$id];
+                $accepted = (int) $d['accepted'];
+                $rejected = (int) $d['rejected'];
+                if ($accepted < 0 || $rejected < 0 || $accepted + $rejected !== (int) $item->qty_sent) {
+                    throw ValidationException::withMessages(['items' => ['المقبول + المرفوض لازم يساوي الكمية المرسلة.']]);
+                }
+                if ($rejected > 0 && blank($d['reason'] ?? null)) {
+                    throw ValidationException::withMessages(['items' => ['اكتب سبب الرفض، يوصل للأسرة.']]);
+                }
+                $item->update([
+                    'qty_accepted' => $accepted, 'qty_rejected' => $rejected,
+                    'reject_reason' => $rejected > 0 ? trim((string) $d['reason']) : null,
+                ]);
+                if ($accepted > 0) {
+                    PartnerFamilyProduct::query()->whereKey($item->partner_family_product_id)->increment('stock', $accepted);
+                }
+            }
+            $request->update(['status' => 'received', 'received_at' => now(), 'received_by' => $actorId]);
+            $this->families->audit($partner, PartnerFamily::query()->find($request->partner_family_id), 'partner', $actorId,
+                'supply_received', ['number' => [null, $request->number]], null, null);
+
+            return $request;
+        });
+    }
+
+    public function rejectSupply(PartnerAccount $partner, int $requestId, string $reason, int $actorId): PartnerSupplyRequest
+    {
+        $request = PartnerSupplyRequest::query()->whereKey($requestId)->where('partner_account_id', $partner->id)->firstOrFail();
+        abort_unless($request->status === 'pending', 409, 'هذا التوريد مستلم من قبل.');
+        $request->update(['status' => 'rejected', 'reject_reason' => trim($reason), 'received_at' => now(), 'received_by' => $actorId]);
+        $request->items()->update(['qty_accepted' => 0, 'qty_rejected' => DB::raw('qty_sent'), 'reject_reason' => trim($reason)]);
+
+        return $request;
+    }
+
+    public function supplyPayload(PartnerSupplyRequest $r): array
+    {
+        $products = PartnerFamilyProduct::query()->whereIn('id', $r->items->pluck('partner_family_product_id'))->get()->keyBy('id');
+        $family = PartnerFamily::query()->find($r->partner_family_id);
+
+        return [
+            'id' => $r->id, 'number' => $r->number, 'status' => $r->status, 'note' => $r->note,
+            'reject_reason' => $r->reject_reason, 'created_at' => $r->created_at?->toIso8601String(),
+            'received_at' => $r->received_at?->toIso8601String(),
+            'family' => $family ? ['id' => $family->id, 'store_name' => $family->store_name] : null,
+            'items' => $r->items->map(fn (PartnerSupplyItem $i) => [
+                'id' => $i->id, 'product_id' => $i->partner_family_product_id,
+                'name' => $products[$i->partner_family_product_id]->name ?? '—',
+                'image' => $products[$i->partner_family_product_id]->image ?? null,
+                'qty_sent' => (int) $i->qty_sent, 'qty_accepted' => $i->qty_accepted, 'qty_rejected' => $i->qty_rejected,
+                'reject_reason' => $i->reject_reason, 'expires_on' => $i->expires_on?->toDateString(),
+            ])->values(),
+        ];
+    }
+
+    /* ---------------------------------------------------------------- sales */
+
+    /** The family's current signed agency contract, or null. Sales need it. */
+    public function contractFor(PartnerFamily $family): ?PartnerAgencySignature
+    {
+        $template = app(PartnerAgencyService::class)->published($family->partner_account_id);
+
+        return $template ? PartnerAgencySignature::query()->where('partner_family_id', $family->id)
+            ->where('partner_agency_template_id', $template->id)->where('status', 'signed')->first() : null;
+    }
+
+    /**
+     * One invoice = one family. Every line must be a product of that family with enough accepted stock.
+     *
+     * @param array<int, array{product_id:int, qty:int}> $lines
+     */
+    public function sell(PartnerAccount $partner, int $familyId, array $lines, string $method, ?\App\Models\User $cashier): PartnerSale
+    {
+        $family = PartnerFamily::query()->whereKey($familyId)->where('partner_account_id', $partner->id)->firstOrFail();
+        abort_unless($family->status === 'active', 409, 'الأسرة مو فعّالة، ما يصير البيع باسمها.');
+        $contract = $this->contractFor($family);
+        abort_unless($contract !== null, 409, 'الأسرة ما وقّعت عقد الوكالة الحالي. البيع باسمها يتفعّل بعد توقيعها.');
+
+        return DB::transaction(function () use ($partner, $family, $lines, $method, $cashier, $contract): PartnerSale {
+            // One sale at a time per partner keeps invoice numbers gapless and unique.
+            PartnerAccount::query()->whereKey($partner->id)->lockForUpdate()->first();
+            $ids = collect($lines)->pluck('product_id')->unique()->values();
+            $products = PartnerFamilyProduct::query()->whereIn('id', $ids)->where('partner_account_id', $partner->id)
+                ->lockForUpdate()->get()->keyBy('id');
+            if ($products->count() !== $ids->count()) {
+                throw ValidationException::withMessages(['items' => ['منتج غير موجود.']]);
+            }
+            if ($products->contains(fn ($p) => $p->partner_family_id !== $family->id)) {
+                throw ValidationException::withMessages(['items' => ['الفاتورة لأسرة وحدة بس. أنهِ فاتورة هذي الأسرة، وابدأ فاتورة جديدة للأسرة الثانية.']]);
+            }
+            $qty = collect($lines)->groupBy('product_id')->map(fn ($g) => (int) $g->sum('qty'));
+            $subtotal = 0.0;
+            foreach ($qty as $id => $q) {
+                $p = $products[$id];
+                abort_if(! $p->is_active, 409, "«{$p->name}» موقوف.");
+                abort_if($q < 1 || $q > $p->stock, 409, "الكمية المتوفرة من «{$p->name}» {$p->stock} بس.");
+                $subtotal += round((float) $p->price * $q, 2);
+            }
+            // Prices are what the customer pays. With a VAT number the 15% is inside them.
+            $total = round($subtotal, 2);
+            $vat = $family->vat_number ? round($total * 15 / 115, 2) : 0.0;
+            $seq = (int) PartnerSale::query()->where('partner_account_id', $partner->id)->max('sequence') + 1;
+            $brand = $this->families->brand($partner);
+            $sale = PartnerSale::query()->create([
+                'partner_account_id' => $partner->id,
+                'partner_family_id' => $family->id,
+                'sequence' => $seq,
+                'invoice_number' => sprintf('AGI-%d-%06d', $partner->id, $seq),
+                'contract_number' => $contract->contract_number,
+                'seller' => [
+                    'owner_name' => $family->owner_name, 'store_name' => $family->store_name,
+                    'fl_number' => $family->fl_number, 'vat_number' => $family->vat_number,
+                ],
+                'agent' => [
+                    'name' => $brand['name'], 'legal_name' => $partner->legal_name,
+                    'unified_number' => $partner->unified_number, 'logo' => $brand['logo'],
+                ],
+                'subtotal' => round($total - $vat, 2),
+                'vat' => $vat,
+                'total' => $total,
+                'payment_method' => $method,
+                'cashier_name' => $cashier?->name,
+                'cashier_user_id' => $cashier?->id,
+            ]);
+            foreach ($qty as $id => $q) {
+                $p = $products[$id];
+                PartnerSaleItem::query()->create([
+                    'partner_sale_id' => $sale->id, 'partner_family_product_id' => $p->id, 'name' => $p->name,
+                    'qty' => $q, 'unit_price' => $p->price, 'line_total' => round((float) $p->price * $q, 2),
+                ]);
+                $p->decrement('stock', $q);
+            }
+            if ($family->vat_number) {
+                $sale->update(['qr' => $this->zatcaQr($family->store_name, $family->vat_number, $sale->created_at, $total, $vat)]);
+            }
+
+            return $sale->fresh('items');
+        });
+    }
+
+    /** ZATCA simplified invoice QR (TLV, base64): seller, VAT number, time, total, VAT. */
+    public function zatcaQr(string $seller, string $vatNumber, $at, float $total, float $vat): string
+    {
+        $fields = [
+            1 => $seller,
+            2 => $vatNumber,
+            3 => \Illuminate\Support\Carbon::parse($at)->utc()->format('Y-m-d\TH:i:s\Z'),
+            4 => number_format($total, 2, '.', ''),
+            5 => number_format($vat, 2, '.', ''),
+        ];
+        $tlv = '';
+        foreach ($fields as $tag => $value) {
+            $value = mb_strcut($value, 0, 255, 'UTF-8');
+            $tlv .= chr($tag).chr(strlen($value)).$value;
+        }
+
+        return base64_encode($tlv);
+    }
+
+    public function salePayload(PartnerSale $s): array
+    {
+        return [
+            'id' => $s->id, 'invoice_number' => $s->invoice_number, 'contract_number' => $s->contract_number,
+            'family_id' => $s->partner_family_id, 'seller' => $s->seller, 'agent' => $s->agent,
+            'subtotal' => (float) $s->subtotal, 'vat' => (float) $s->vat, 'total' => (float) $s->total,
+            'payment_method' => $s->payment_method, 'cashier_name' => $s->cashier_name, 'qr' => $s->qr,
+            'created_at' => $s->created_at?->toIso8601String(),
+            'items' => $s->items->map(fn (PartnerSaleItem $i) => [
+                'name' => $i->name, 'qty' => (int) $i->qty, 'unit_price' => (float) $i->unit_price, 'line_total' => (float) $i->line_total,
+            ])->values(),
+        ];
+    }
+}

@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Http\Controllers\Api\App;
+
+use App\Http\Controllers\Controller;
+use App\Models\PartnerFamily;
+use App\Models\PartnerFamilyProduct;
+use App\Models\PartnerSale;
+use App\Models\PartnerSupplyRequest;
+use App\Services\Partners\PartnerTradeService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/** Family portal: «منتجاتي», supply requests to the partner, and «مبيعاتي» (every sale, live). */
+class PartnerFamilyTradeController extends Controller
+{
+    public function __construct(private readonly PartnerTradeService $trade) {}
+
+    public function products(Request $request): JsonResponse
+    {
+        $family = $this->family($request);
+
+        return response()->json(['data' => PartnerFamilyProduct::query()->where('partner_family_id', $family->id)
+            ->orderBy('name')->get()->map(fn ($p) => $this->trade->productPayload($p))->values()]);
+    }
+
+    public function storeProduct(Request $request): JsonResponse
+    {
+        $family = $this->family($request);
+        abort_unless($family->status === 'active', 403, 'إضافة المنتجات تتفعّل بعد ما يوافق الشريك على حسابك.');
+        $p = $this->trade->saveProduct($family, $this->input($request, true), $request->file('image'), 'family');
+
+        return response()->json(['data' => $this->trade->productPayload($p)], 201);
+    }
+
+    public function updateProduct(Request $request, int $product): JsonResponse
+    {
+        $family = $this->family($request);
+        $row = PartnerFamilyProduct::query()->whereKey($product)->where('partner_family_id', $family->id)->firstOrFail();
+        $p = $this->trade->saveProduct($family, $this->input($request, false), $request->file('image'), 'family', $row);
+
+        return response()->json(['data' => $this->trade->productPayload($p)]);
+    }
+
+    public function supply(Request $request): JsonResponse
+    {
+        $family = $this->family($request);
+
+        return response()->json(['data' => PartnerSupplyRequest::query()->with('items')->where('partner_family_id', $family->id)
+            ->latest('id')->limit(100)->get()->map(fn ($r) => $this->trade->supplyPayload($r))->values()]);
+    }
+
+    public function storeSupply(Request $request): JsonResponse
+    {
+        $family = $this->family($request);
+        $data = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:50'],
+            'items.*.product_id' => ['required', 'integer'],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:10000'],
+            'items.*.expires_on' => ['nullable', 'date', 'after_or_equal:today'],
+            'note' => ['nullable', 'string', 'max:300'],
+        ], [
+            'items.required' => 'اختاري منتج واحد على الأقل.', 'items.*.qty.min' => 'الكمية لازم تكون 1 أو أكثر.',
+            'items.*.expires_on.after_or_equal' => 'تاريخ الصلاحية لازم يكون اليوم أو بعده.',
+        ]);
+        $r = $this->trade->requestSupply($family, $data['items'], $data['note'] ?? null);
+
+        return response()->json(['data' => $this->trade->supplyPayload($r->load('items')), 'message' => 'وصل طلب التوريد للشريك.'], 201);
+    }
+
+    public function sales(Request $request): JsonResponse
+    {
+        $family = $this->family($request);
+        $rows = PartnerSale::query()->with('items')->where('partner_family_id', $family->id)->latest('id')->limit(300)->get();
+        $today = $rows->filter(fn ($s) => $s->created_at?->isToday());
+
+        return response()->json([
+            'data' => $rows->map(fn ($s) => $this->trade->salePayload($s))->values(),
+            'summary' => [
+                'today_total' => (float) $today->sum('total'),
+                'today_count' => $today->count(),
+                'all_total' => (float) $rows->sum('total'),
+                'items_sold' => (int) $rows->flatMap->items->sum('qty'),
+            ],
+        ]);
+    }
+
+    private function input(Request $request, bool $creating): array
+    {
+        $req = $creating ? 'required' : 'sometimes';
+
+        return $request->validate([
+            'name' => [$req, 'string', 'min:2', 'max:120'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:600'],
+            'price' => [$req, 'numeric', 'min:0.5', 'max:100000'],
+            'is_active' => ['sometimes', 'boolean'],
+            'image' => ['sometimes', 'nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:400'],
+        ], [
+            'required' => 'هذا الحقل مطلوب.', 'min' => 'القيمة قصيرة أو صغيرة.', 'max' => 'القيمة كبيرة.',
+            'numeric' => 'السعر رقم.', 'image.mimes' => 'الصورة لازم تكون PNG أو JPG أو WEBP.',
+            'image.max' => 'حجم الصورة لازم يكون أقل من 400 كيلوبايت.',
+        ]);
+    }
+
+    private function family(Request $request): PartnerFamily
+    {
+        return $request->attributes->get('partner_family');
+    }
+}

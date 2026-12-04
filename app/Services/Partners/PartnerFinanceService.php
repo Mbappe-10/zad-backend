@@ -92,7 +92,7 @@ class PartnerFinanceService
     /** Every sold line, for the monthly PDF: date and time, invoice, family, product, cashier, share, due. */
     public function detail(PartnerAccount $partner, ?Carbon $from, ?Carbon $to, array $familyIds): Collection
     {
-        $rows = $this->ledger($partner, $from, $to, $familyIds, false)->orderBy('at')->orderBy('kind')->get();
+        $rows = $this->ledger($partner, $from, $to, $familyIds, false)->orderBy('at')->orderByRaw("CASE WHEN kind = 'sale' THEN 0 ELSE 1 END")->orderBy('line_id')->get();
         $names = PartnerFamily::query()->whereIn('id', $rows->pluck('family_id')->unique())->pluck('store_name', 'id');
 
         return $rows->map(fn ($r) => [
@@ -117,7 +117,9 @@ class PartnerFinanceService
             abort_if($summary['totals']['lines'] === 0, 409, 'ما فيه مبيعات غير مسوّاة لهذي الأسر في الفترة.');
             // A return after a payment can leave a family owing: it carries to its next statement, never a negative payout.
             $negative = $summary['families']->first(fn ($f) => $f['due'] < 0);
-            abort_if($negative !== null, 409, "صافي «{$negative['family']}» سالب بسبب مرتجعات بعد صرف سابق. يُرحّل لتسويتها القادمة بعد مبيعات جديدة.");
+            if ($negative !== null) {
+                abort(409, "صافي «{$negative['family']}» سالب بسبب مرتجعات بعد صرف سابق. يُرحّل لتسويتها القادمة بعد مبيعات جديدة.");
+            }
             $count = PartnerSettlement::query()->where('partner_account_id', $partner->id)->count();
             $settlement = PartnerSettlement::query()->create([
                 'partner_account_id' => $partner->id,
@@ -312,7 +314,7 @@ class PartnerFinanceService
     public function statementLines(PartnerSettlement $s, ?int $familyId): array
     {
         $partner = PartnerAccount::query()->findOrFail($s->partner_account_id);
-        $rows = $this->ledger($partner, null, null, $familyId ? [$familyId] : [], false)->where('settlement_id', $s->id)->orderBy('at')->get();
+        $rows = $this->ledger($partner, null, null, $familyId ? [$familyId] : [], false)->where('settlement_id', $s->id)->orderBy('at')->orderByRaw("CASE WHEN kind = 'sale' THEN 0 ELSE 1 END")->orderBy('line_id')->get();
 
         return $rows->map(fn ($r) => [
             'kind' => $r->kind, 'number' => $r->doc_number, 'at' => Carbon::parse($r->at)->toIso8601String(), 'family_id' => (int) $r->family_id,

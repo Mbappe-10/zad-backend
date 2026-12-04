@@ -13,6 +13,7 @@ class PartnerSettlement extends Model
         return [
             'families' => 'array', 'period_from' => 'date', 'period_to' => 'date',
             'sales_total' => 'decimal:2', 'commission_total' => 'decimal:2', 'family_total' => 'decimal:2',
+            'approved_at' => 'datetime', 'cancelled_at' => 'datetime',
         ];
     }
 }

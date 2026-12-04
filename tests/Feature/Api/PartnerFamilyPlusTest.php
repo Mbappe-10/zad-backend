@@ -82,6 +82,15 @@ class PartnerFamilyPlusTest extends TestCase
         ])->assertCreated();
     }
 
+    /** Statement → family approval → payout approval → cash payout, so the family can sign its receipt. */
+    private function payOut(int $sid): void
+    {
+        $this->fam()->postJson("/api/v1/app/partner-family/settlements/{$sid}/approve", ['signature' => self::SIG, 'accepted' => true])->assertOk();
+        $this->par()->postJson("/api/v1/app/partner/finance/settlements/{$sid}/approve", ['pin' => '4821'])->assertOk();
+        $due = collect($this->par()->getJson('/api/v1/app/partner/finance/settlements')->json('data'))->firstWhere('id', $sid)['families'][0]['due'];
+        $this->par()->postJson("/api/v1/app/partner/finance/settlements/{$sid}/pay", ['family_id' => $this->familyId, 'method' => 'cash', 'amount' => $due])->assertOk();
+    }
+
     public function test_notifications_alerts_and_best_sellers(): void
     {
         $cake = $this->product('كيكة', 10, 5, now('Asia/Riyadh')->addDay()->toDateString());
@@ -124,6 +133,9 @@ class PartnerFamilyPlusTest extends TestCase
         $this->assertNull($dues['pending_request']);
         $this->assertNull($dues['settlements'][0]['acknowledged_at']);
 
+        // The receipt can only be signed once the money was actually paid.
+        $this->fam()->postJson("/api/v1/app/partner-family/settlements/{$sid}/acknowledge", ['signature' => self::SIG, 'accepted' => true])->assertStatus(409);
+        $this->payOut($sid);
         $this->fam()->postJson("/api/v1/app/partner-family/settlements/{$sid}/acknowledge", ['signature' => self::SIG])->assertStatus(422);
         $this->fam()->postJson("/api/v1/app/partner-family/settlements/{$sid}/acknowledge", ['signature' => self::SIG, 'accepted' => true])->assertOk();
         $this->assertNotNull($this->fam()->getJson('/api/v1/app/partner-family/dues')->json('data.settlements.0.acknowledged_at'));

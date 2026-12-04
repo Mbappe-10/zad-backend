@@ -446,6 +446,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/cashier/products', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'products']);
         Route::get('/cashier/family-goods', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'index']);
         Route::post('/cashier/family-goods/sales', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'sell'])->middleware('throttle:120,1');
+        Route::get('/cashier/family-goods/invoice', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'cashierFind']);
+        Route::post('/cashier/family-goods/sales/{sale}/returns', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'cashierStore'])->whereNumber('sale')->middleware('throttle:30,1');
         Route::get('/cashier/shift', [\App\Http\Controllers\Api\App\CashierStaffController::class, 'currentShift']);
         Route::post('/cashier/shift/open', [\App\Http\Controllers\Api\App\CashierStaffController::class, 'openShift'])->middleware('throttle:20,1');
         Route::post('/cashier/shift/close', [\App\Http\Controllers\Api\App\CashierStaffController::class, 'closeShift'])->middleware('throttle:20,1');
@@ -1656,6 +1658,8 @@ $zadCashierShared = function (): void {
     // A partner's cashier sells its families' products (one agency invoice per family).
     Route::get('/family-goods', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'index']);
     Route::post('/family-goods/sales', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'sell'])->middleware('throttle:120,1');
+    Route::get('/family-goods/invoice', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'cashierFind']);
+    Route::post('/family-goods/sales/{sale}/returns', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'cashierStore'])->whereNumber('sale')->middleware('throttle:30,1');
     Route::get('/', [$c, 'status']);
     Route::get('/products', [$c, 'products']);
     Route::get('/owner-dashboard', \App\Http\Controllers\Api\App\OwnerDashboardController::class)->middleware('throttle:60,1');
@@ -1802,6 +1806,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->g
     Route::post('/sales', [$c, 'sell'])->middleware('throttle:120,1');
     Route::get('/sales', [$c, 'sales']);
     Route::get('/sales/{sale}', [$c, 'sale'])->whereNumber('sale');
+    Route::get('/sales/{sale}/returnable', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'returnable'])->whereNumber('sale');
+    Route::post('/sales/{sale}/returns', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'store'])->whereNumber('sale')->middleware('throttle:30,1');
+    Route::get('/returns', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'index']);
 });
 
 // Partner «المالية والمحاسبة».
@@ -1814,6 +1821,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner/fina
     Route::get('/economics', [$c, 'economics']);
     Route::get('/requests', [$c, 'requests']);
     Route::post('/rates', [$c, 'rates'])->middleware('throttle:30,1');
+    Route::get('/settlements/{settlement}/lines', [$c, 'statementLines'])->whereNumber('settlement');
+    Route::post('/settlements/{settlement}/approve', [$c, 'approvePayout'])->whereNumber('settlement')->middleware('throttle:10,1');
+    Route::post('/settlements/{settlement}/pay', [$c, 'pay'])->whereNumber('settlement')->middleware('throttle:30,1');
+    Route::post('/settlements/{settlement}/cancel', [$c, 'cancelSettlement'])->whereNumber('settlement')->middleware('throttle:10,1');
+    Route::get('/settlements/{settlement}/families/{family}/receipt', [$c, 'receipt'])->whereNumber('settlement')->whereNumber('family');
+    Route::get('/audits', [$c, 'audits']);
     Route::get('/stock', [$c, 'stock'])->middleware('throttle:30,1');
 });
 
@@ -1839,6 +1852,13 @@ Route::prefix('v1/app/partner-family')->group(function (): void {
         Route::get('/dues', [$t, 'dues']);
         Route::post('/settlement-requests', [$t, 'requestSettlement'])->middleware('throttle:30,1');
         Route::post('/settlements/{settlement}/acknowledge', [$t, 'acknowledge'])->whereNumber('settlement')->middleware('throttle:30,1');
+        Route::post('/settlements/{settlement}/approve', [$t, 'approveStatement'])->whereNumber('settlement')->middleware('throttle:30,1');
+        Route::post('/settlements/{settlement}/dispute', [$t, 'disputeStatement'])->whereNumber('settlement')->middleware('throttle:30,1');
+        Route::get('/settlements/{settlement}/lines', [$t, 'statementLines'])->whereNumber('settlement');
+        Route::get('/settlements/{settlement}/receipt', [$t, 'receipt'])->whereNumber('settlement');
+        Route::delete('/settlement-requests', [$t, 'cancelRequest'])->middleware('throttle:30,1');
+        Route::post('/supply/{supply}/cancel', [$t, 'cancelSupply'])->whereNumber('supply')->middleware('throttle:30,1');
+        Route::get('/returns', [$t, 'returns']);
         Route::get('/insights', [$t, 'insights']);
         Route::get('/notifications', [$t, 'notifications']);
         Route::post('/notifications/read', [$t, 'readNotifications'])->middleware('throttle:60,1');

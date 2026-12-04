@@ -72,6 +72,11 @@ class PartnerFinanceController extends Controller
             ->limit(200)->get()->map(fn ($s) => $this->finance->settlementPayload($s))->values()]);
     }
 
+    public function requests(Request $request): JsonResponse
+    {
+        return response()->json(['data' => $this->finance->openRequests($this->partner($request))]);
+    }
+
     public function economics(Request $request): JsonResponse
     {
         return response()->json(['data' => $this->finance->economics($this->partner($request))]);

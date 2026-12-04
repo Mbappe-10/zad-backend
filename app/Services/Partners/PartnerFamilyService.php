@@ -222,6 +222,12 @@ class PartnerFamilyService
             $this->revokeAll($family);
         }
         $this->audit($partner, $family, 'partner', $actorId, $action, ['status' => [$before, $status]], $reason, $ip);
+        [$title, $body] = match ($action) {
+            'approve', 'reactivate' => ['تم تفعيل حسابك', 'تقدرين الحين تضيفين منتجاتك وترسلين توريد، وتوقّعين عقد الوكالة.'],
+            'reject' => ['الشريك رفض الطلب', $reason],
+            'suspend' => ['حسابك موقوف عند الشريك', $reason],
+        };
+        app(PartnerFamilyNotifier::class)->send($family, 'account_'.$action, $title, $body);
 
         return $family;
     }

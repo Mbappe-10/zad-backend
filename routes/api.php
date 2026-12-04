@@ -444,6 +444,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/cashier/product-sales', [\App\Http\Controllers\Api\App\CashierStaffController::class, 'productSales'])->middleware('throttle:30,1');
         Route::get('/cashier/staff-sales', [\App\Http\Controllers\Api\App\CashierStaffController::class, 'sales'])->middleware('throttle:30,1');
         Route::get('/cashier/products', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'products']);
+        Route::get('/cashier/family-goods', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'index']);
+        Route::post('/cashier/family-goods/sales', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'sell'])->middleware('throttle:120,1');
         Route::get('/cashier/shift', [\App\Http\Controllers\Api\App\CashierStaffController::class, 'currentShift']);
         Route::post('/cashier/shift/open', [\App\Http\Controllers\Api\App\CashierStaffController::class, 'openShift'])->middleware('throttle:20,1');
         Route::post('/cashier/shift/close', [\App\Http\Controllers\Api\App\CashierStaffController::class, 'closeShift'])->middleware('throttle:20,1');
@@ -1651,6 +1653,9 @@ foreach (\Illuminate\Support\Facades\Route::getRoutes() as $zadRoute) {
  */
 $zadCashierShared = function (): void {
     $c = \App\Http\Controllers\Api\App\FamilyCashierController::class;
+    // A partner's cashier sells its families' products (one agency invoice per family).
+    Route::get('/family-goods', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'index']);
+    Route::post('/family-goods/sales', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'sell'])->middleware('throttle:120,1');
     Route::get('/', [$c, 'status']);
     Route::get('/products', [$c, 'products']);
     Route::get('/owner-dashboard', \App\Http\Controllers\Api\App\OwnerDashboardController::class)->middleware('throttle:60,1');
@@ -1807,6 +1812,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner/fina
     Route::post('/settle', [$c, 'settle'])->middleware('throttle:20,1');
     Route::get('/settlements', [$c, 'settlements']);
     Route::get('/economics', [$c, 'economics']);
+    Route::get('/requests', [$c, 'requests']);
     Route::post('/rates', [$c, 'rates'])->middleware('throttle:30,1');
     Route::get('/stock', [$c, 'stock'])->middleware('throttle:30,1');
 });
@@ -1831,6 +1837,11 @@ Route::prefix('v1/app/partner-family')->group(function (): void {
         Route::post('/supply', [$t, 'storeSupply'])->middleware('throttle:30,1');
         Route::get('/sales', [$t, 'sales']);
         Route::get('/dues', [$t, 'dues']);
+        Route::post('/settlement-requests', [$t, 'requestSettlement'])->middleware('throttle:30,1');
+        Route::post('/settlements/{settlement}/acknowledge', [$t, 'acknowledge'])->whereNumber('settlement')->middleware('throttle:30,1');
+        Route::get('/insights', [$t, 'insights']);
+        Route::get('/notifications', [$t, 'notifications']);
+        Route::post('/notifications/read', [$t, 'readNotifications'])->middleware('throttle:60,1');
         Route::post('/pin', [$c, 'changePin']);
         Route::post('/logout', [$c, 'logout']);
     });

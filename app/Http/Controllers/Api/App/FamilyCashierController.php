@@ -50,6 +50,9 @@ class FamilyCashierController extends Controller
             'tax' => app(\App\Services\App\StoreTaxService::class)->payload($store),
             'zatca_active' => app(\App\Services\App\ZatcaService::class)->activeUnit($store) !== null,
             'support_whatsapp' => \App\Services\App\CashierGrowthService::supportWhatsapp(),
+            // A partner's cashier also sells its families' products.
+            'partner' => \Illuminate\Support\Facades\Schema::hasTable('partner_accounts')
+                && \App\Models\PartnerAccount::query()->where('productive_family_id', $store->productive_family_id)->exists(),
             'loyalty' => app(\App\Services\App\CashierGrowthService::class)->ready() ? app(\App\Services\App\CashierGrowthService::class)->program($store) : null,
             'trial_started' => $trialStarted ? ['days' => $this->cashier->settings()['trial_days'], 'ends_at' => $trialStarted->ends_at->toISOString()] : null,
         ]]);

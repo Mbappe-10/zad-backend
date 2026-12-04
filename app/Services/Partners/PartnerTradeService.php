@@ -138,6 +138,10 @@ class PartnerTradeService
                 }
             }
             $request->update(['status' => 'received', 'received_at' => now(), 'received_by' => $actorId]);
+            $ok = (int) $request->items()->sum('qty_accepted');
+            $bad = (int) $request->items()->sum('qty_rejected');
+            app(PartnerFamilyNotifier::class)->send($request->partner_family_id, 'supply_received', "تم استلام التوريد {$request->number}",
+                "انقبل {$ok}".($bad > 0 ? " وانرد {$bad}. افتحي «التوريد» تشوفين السبب." : '. كله دخل المخزون.'));
             $this->families->audit($partner, PartnerFamily::query()->find($request->partner_family_id), 'partner', $actorId,
                 'supply_received', ['number' => [null, $request->number]], null, null);
 
@@ -151,6 +155,7 @@ class PartnerTradeService
         abort_unless($request->status === 'pending', 409, 'هذا التوريد مستلم من قبل.');
         $request->update(['status' => 'rejected', 'reject_reason' => trim($reason), 'received_at' => now(), 'received_by' => $actorId]);
         $request->items()->update(['qty_accepted' => 0, 'qty_rejected' => DB::raw('qty_sent'), 'reject_reason' => trim($reason)]);
+        app(PartnerFamilyNotifier::class)->send($request->partner_family_id, 'supply_rejected', "التوريد {$request->number} مرفوض", trim($reason));
 
         return $request;
     }
@@ -191,7 +196,7 @@ class PartnerTradeService
      *
      * @param array<int, array{product_id:int, qty:int}> $lines
      */
-    public function sell(PartnerAccount $partner, int $familyId, array $lines, string $method, ?\App\Models\User $cashier): PartnerSale
+    public function sell(PartnerAccount $partner, int $familyId, array $lines, string $method, ?\App\Models\User $cashier, ?string $cashierName = null): PartnerSale
     {
         $family = PartnerFamily::query()->whereKey($familyId)->where('partner_account_id', $partner->id)->firstOrFail();
         abort_unless($family->status === 'active', 409, 'الأسرة مو فعّالة، ما يصير البيع باسمها.');
@@ -241,7 +246,7 @@ class PartnerTradeService
                 'vat' => $vat,
                 'total' => $total,
                 'payment_method' => $method,
-                'cashier_name' => $cashier?->name,
+                'cashier_name' => $cashierName ?? $cashier?->name,
                 'cashier_user_id' => $cashier?->id,
             ]);
             $default = (float) ($partner->families_commission_rate ?? 20);
@@ -261,6 +266,9 @@ class PartnerTradeService
             if ($family->vat_number) {
                 $sale->update(['qr' => $this->zatcaQr($family->store_name, $family->vat_number, $sale->created_at, $total, $vat)]);
             }
+            $what = collect($qty)->map(fn ($q, $id) => "{$q} × {$products[$id]->name}")->implode('، ');
+            app(PartnerFamilyNotifier::class)->send($family, 'sale', 'انباع لك: '.$what,
+                'بقيمة '.number_format($total, 2).' ر.س • فاتورة '.$sale->invoice_number);
 
             return $sale->fresh('items');
         });

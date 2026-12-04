@@ -71,7 +71,11 @@ class PartnerFamilyTradeController extends Controller
     public function sales(Request $request): JsonResponse
     {
         $family = $this->family($request);
-        $rows = PartnerSale::query()->with('items')->where('partner_family_id', $family->id)->latest('id')->limit(300)->get();
+        $f = $request->validate(['from' => ['nullable', 'date'], 'to' => ['nullable', 'date']]);
+        $rows = PartnerSale::query()->with('items')->where('partner_family_id', $family->id)
+            ->when($f['from'] ?? null, fn ($q, $v) => $q->where('created_at', '>=', \Illuminate\Support\Carbon::parse($v, 'Asia/Riyadh')->startOfDay()->utc()))
+            ->when($f['to'] ?? null, fn ($q, $v) => $q->where('created_at', '<=', \Illuminate\Support\Carbon::parse($v, 'Asia/Riyadh')->endOfDay()->utc()))
+            ->latest('id')->limit(2000)->get();
         $today = $rows->filter(fn ($s) => $s->created_at?->isToday());
 
         return response()->json([
@@ -83,6 +87,52 @@ class PartnerFamilyTradeController extends Controller
                 'items_sold' => (int) $rows->flatMap->items->sum('qty'),
             ],
         ]);
+    }
+
+    public function requestSettlement(Request $request): JsonResponse
+    {
+        $note = $request->validate(['note' => ['nullable', 'string', 'max:300']])['note'] ?? null;
+        $r = app(\App\Services\Partners\PartnerFinanceService::class)->requestSettlement($this->family($request), $note);
+
+        return response()->json(['data' => ['amount' => (float) $r->amount], 'message' => 'وصل طلب التسوية للشريك.'], 201);
+    }
+
+    public function acknowledge(Request $request, int $settlement): JsonResponse
+    {
+        $data = $request->validate([
+            'signature' => ['required', 'string', 'max:400000'],
+            'accepted' => ['accepted'],
+        ], ['accepted.accepted' => 'لازم تقرّين إنك استلمتي المبلغ.', 'signature.required' => 'وقّعي أولاً.']);
+        $ack = app(\App\Services\Partners\PartnerFinanceService::class)->acknowledge($this->family($request), $settlement, $data['signature'], $request->ip());
+
+        return response()->json(['data' => ['signed_at' => $ack->signed_at?->toIso8601String()], 'message' => 'تم توقيع إقرار الاستلام.']);
+    }
+
+    public function insights(Request $request): JsonResponse
+    {
+        return response()->json(['data' => app(\App\Services\Partners\PartnerFinanceService::class)->insights($this->family($request))]);
+    }
+
+    public function notifications(Request $request): JsonResponse
+    {
+        $family = $this->family($request);
+        $rows = \App\Models\PartnerFamilyNotification::query()->where('partner_family_id', $family->id)->latest('id')->limit(100)->get();
+
+        return response()->json([
+            'data' => $rows->map(fn ($n) => [
+                'id' => $n->id, 'type' => $n->type, 'title' => $n->title, 'body' => $n->body,
+                'read' => $n->read_at !== null, 'at' => $n->created_at?->toIso8601String(),
+            ])->values(),
+            'unread' => \App\Models\PartnerFamilyNotification::query()->where('partner_family_id', $family->id)->whereNull('read_at')->count(),
+        ]);
+    }
+
+    public function readNotifications(Request $request): JsonResponse
+    {
+        \App\Models\PartnerFamilyNotification::query()->where('partner_family_id', $this->family($request)->id)
+            ->whereNull('read_at')->update(['read_at' => now()]);
+
+        return response()->json(['message' => 'تم.']);
     }
 
     /** «مستحقاتي»: what the partner owes me now, what it paid, and each payment. */

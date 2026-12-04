@@ -26,6 +26,8 @@ class PartnerFamilyPlusTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Throttles share one counter per IP for the family portal; these flows are tested, not their rate limits.
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
         $this->registerPartnerViaGoogle('p1@example.com', [
             'legal_name' => 'مؤسسة بيت عبير', 'store_name' => 'بيت عبير', 'owner_name' => 'عبير',
             'phone' => '0551230001', 'pin' => '4821', 'pin_confirmation' => '4821',

@@ -1837,8 +1837,8 @@ Route::prefix('v1/app/partner-family')->group(function (): void {
         Route::post('/supply', [$t, 'storeSupply'])->middleware('throttle:30,1');
         Route::get('/sales', [$t, 'sales']);
         Route::get('/dues', [$t, 'dues']);
-        Route::post('/settlement-requests', [$t, 'requestSettlement'])->middleware('throttle:10,1');
-        Route::post('/settlements/{settlement}/acknowledge', [$t, 'acknowledge'])->whereNumber('settlement')->middleware('throttle:10,1');
+        Route::post('/settlement-requests', [$t, 'requestSettlement'])->middleware('throttle:30,1');
+        Route::post('/settlements/{settlement}/acknowledge', [$t, 'acknowledge'])->whereNumber('settlement')->middleware('throttle:30,1');
         Route::get('/insights', [$t, 'insights']);
         Route::get('/notifications', [$t, 'notifications']);
         Route::post('/notifications/read', [$t, 'readNotifications'])->middleware('throttle:60,1');

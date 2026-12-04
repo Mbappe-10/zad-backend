@@ -45,10 +45,13 @@ class AppServiceProvider extends ServiceProvider
         // P3: a closed month's original sales and returns refuse edits; only settlement linking may still be set.
         foreach ([\App\Models\PartnerSale::class, \App\Models\PartnerSaleItem::class, \App\Models\PartnerReturn::class, \App\Models\PartnerReturnItem::class] as $m) {
             $m::updating(function ($row): void {
-                $partnerId = $row->partner_account_id ?? ($row->partner_sale_id ? \Illuminate\Support\Facades\DB::table('partner_sales')->where('id', $row->partner_sale_id)->value('partner_account_id')
-                    : \Illuminate\Support\Facades\DB::table('partner_returns')->where('id', $row->partner_return_id)->value('partner_account_id'));
+                $parent = $row->partner_account_id !== null ? null : ($row->partner_sale_id
+                    ? \Illuminate\Support\Facades\DB::table('partner_sales')->where('id', $row->partner_sale_id)->first(['partner_account_id', 'created_at'])
+                    : \Illuminate\Support\Facades\DB::table('partner_returns')->where('id', $row->partner_return_id)->first(['partner_account_id', 'created_at']));
+                $partnerId = $row->partner_account_id ?? $parent?->partner_account_id;
+                $at = $row->getOriginal('created_at') ?? $parent?->created_at;
                 $changed = array_diff(array_keys($row->getDirty()), ['partner_settlement_id', 'updated_at', 'qr']);
-                if ($changed !== [] && $partnerId && \App\Services\Partners\PartnerClosingService::isLocked((int) $partnerId, $row->getOriginal('created_at'))) {
+                if ($changed !== [] && $partnerId && \App\Services\Partners\PartnerClosingService::isLocked((int) $partnerId, $at)) {
                     throw new \RuntimeException('السجل ضمن شهر مقفل. التصحيح يكون بقيد تسوية موثّق.');
                 }
             });

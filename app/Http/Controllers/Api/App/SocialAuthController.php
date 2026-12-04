@@ -336,7 +336,10 @@ class SocialAuthController extends Controller
     {
         $partners = app(\App\Services\Partners\PartnerAccountService::class);
 
-        [$user, $partner] = DB::transaction(function () use ($providerUserId, $email, $name, $partners): array {
+        // An accountant / financial reviewer the partner added signs in the same way and lands on its own pages.
+        $isMember = \Illuminate\Support\Facades\Schema::hasTable('partner_members') && DB::table('partner_members')
+            ->whereRaw('LOWER(email) = ?', [mb_strtolower($email)])->where('status', 'active')->exists();
+        [$user, $partner] = DB::transaction(function () use ($providerUserId, $email, $name, $partners, $isMember): array {
             $byProvider = \App\Models\User::query()->where('auth_provider', 'google')
                 ->where('provider_user_id', $providerUserId)->lockForUpdate()->first();
             $byEmail = \App\Models\User::query()->whereRaw('LOWER(email) = ?', [$email])->lockForUpdate()->first()
@@ -350,7 +353,7 @@ class SocialAuthController extends Controller
             $user = $byEmail ?? $byProvider;
 
             if ($user === null) {
-                abort_unless($partners->plan()?->is_visible, 403, 'حساب الشريك غير متاح حالياً.');
+                abort_unless($isMember || $partners->plan()?->is_visible, 403, 'حساب الشريك غير متاح حالياً.');
                 $user = new \App\Models\User();
                 $user->forceFill([
                     'name' => $name, 'name_ar' => $name, 'email' => $email, 'email_verified_at' => now(),
@@ -368,7 +371,7 @@ class SocialAuthController extends Controller
                 $taken = $profile?->productive_family_id !== null || $profile?->driver_id !== null
                     || (bool) $user->is_platform_owner
                     || (method_exists($user, 'getRoleNames') && $user->getRoleNames()->isNotEmpty());
-                abort_if($taken, 409, 'هذا الإيميل مسجّل بحساب ثاني في زاد سينك (أسرة أو مندوب أو إدارة). سجّل الشريك بإيميل جوجل ثاني.');
+                abort_if($taken && ! $isMember, 409, 'هذا الإيميل مسجّل بحساب ثاني في زاد سينك (أسرة أو مندوب أو إدارة). سجّل الشريك بإيميل جوجل ثاني.');
             }
             $provider = (string) $user->auth_provider;
             abort_if($provider === 'google' && filled($user->provider_user_id) && $user->provider_user_id !== $providerUserId,
@@ -390,9 +393,10 @@ class SocialAuthController extends Controller
             \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry(),
         )->plainTextToken;
         $profile = AppProfile::query()->where('user_id', $user->id)->first();
+        $member = $partner === null && $isMember ? app(\App\Services\Partners\PartnerAccess::class)->acceptFor($user) : null;
 
         return response()->json([
-            'message' => $partner ? 'أهلاً فيك، تم الدخول.' : 'تم الدخول بجوجل. كمّل بيانات منشأتك.',
+            'message' => $partner || $member ? 'أهلاً فيك، تم الدخول.' : 'تم الدخول بجوجل. كمّل بيانات منشأتك.',
             'is_new_user' => $partner === null,
             'account_linked' => false,
             'token' => $token,
@@ -407,7 +411,8 @@ class SocialAuthController extends Controller
                 'productive_family_id' => $profile?->productive_family_id,
                 'driver_id' => $profile?->driver_id,
             ],
-            'next_step' => $partner ? 'partner_dashboard' : 'complete_partner_profile',
+            'next_step' => $partner ? 'partner_dashboard' : ($member ? 'partner_member' : 'complete_partner_profile'),
+            'partner_member' => $member ? ['role' => $member->role, 'partner_account_id' => $member->partner_account_id] : null,
         ]);
     }
 

@@ -66,7 +66,7 @@ class PartnerOnlineStoreController extends Controller
      */
     public function wallet(Request $request): JsonResponse
     {
-        $partner = $this->partner($request);
+        $partner = app(\App\Services\Partners\PartnerAccess::class)->require($request->user(), ['owner', 'accountant', 'auditor'])[0];
         $online = DB::table('partner_sale_items as i')->join('partner_sales as s', 's.id', '=', 'i.partner_sale_id')
             ->where('s.partner_account_id', $partner->id)->where('s.channel', 'online')
             ->selectRaw('COALESCE(SUM(i.line_total),0) as sales, COALESCE(SUM(i.family_amount),0) as families,
@@ -74,7 +74,7 @@ class PartnerOnlineStoreController extends Controller
         $returns = DB::table('partner_return_items as i')->join('partner_returns as r', 'r.id', '=', 'i.partner_return_id')
             ->join('partner_sales as s', 's.id', '=', 'r.partner_sale_id')
             ->where('r.partner_account_id', $partner->id)->where('s.channel', 'online')
-            ->selectRaw('COALESCE(SUM(i.line_total),0) as sales, COALESCE(SUM(i.family_amount),0) as families, COALESCE(SUM(i.commission_amount),0) as commission')->first();
+            ->selectRaw('COALESCE(SUM(i.line_total),0) as sales, COALESCE(SUM(i.family_amount),0) as families, COALESCE(SUM(i.commission_amount),0) as commission, COALESCE(SUM(i.zad_commission),0) as zad')->first();
         $settlements = DB::table('order_settlements as s')->join('partner_order_terms as t', 't.order_id', '=', 's.order_id')
             ->where('t.partner_account_id', $partner->id)
             ->selectRaw('COALESCE(SUM(s.family_gross),0) as gross, COALESCE(SUM(s.family_commission),0) as zad, COALESCE(SUM(s.family_net),0) as net, COUNT(*) as orders')->first();
@@ -83,12 +83,13 @@ class PartnerOnlineStoreController extends Controller
 
         return response()->json(['data' => [
             'online_sales' => $r($online->sales - $returns->sales),
-            'zad_commission' => $r($settlements->zad),
+            'zad_commission' => $r($settlements->zad - $returns->zad),
+            'zad_commission_reversed' => $r($returns->zad),
             'credited_to_wallet' => $r($settlements->net),
             'settled_orders' => (int) $settlements->orders,
             'families_due_inside' => $r($online->families - $returns->families),
             'partner_commission_gross' => $r($online->commission - $returns->commission),
-            'partner_net_after_zad' => $r(($online->commission - $returns->commission) - $online->zad),
+            'partner_net_after_zad' => $r(($online->commission - $returns->commission) - ($online->zad - $returns->zad)),
             'wallet' => ['pending' => $r($wallet->pending_balance ?? 0), 'available' => $r($wallet->available_balance ?? 0)],
             'note' => 'الرصيد سجل مستحقات ومن ضمنه مستحقات الأسر؛ ليس كله ربحاً للشريك. الصرف للأسر من الشريك عبر التسويات.',
         ]]);

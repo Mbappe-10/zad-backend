@@ -199,12 +199,11 @@ class PartnerFinanceController extends Controller
         return response()->json(['data' => $this->finance->economics($partner->fresh()), 'message' => 'تم حفظ النسب. تنطبق على المبيعات الجاية.']);
     }
 
+    /** Reading is open to the partner's accountant and financial reviewer; every change stays with the owner. */
     private function partner(Request $request): PartnerAccount
     {
-        $partner = $this->partners->forUser($request->user());
-        abort_unless($partner !== null, 403, 'هذه الصفحة لحسابات الشركاء فقط.');
-        abort_if($partner->status === 'suspended', 403, 'حساب الشريك موقوف من إدارة زاد سينك.');
+        $roles = $request->isMethod('GET') ? ['owner', 'accountant', 'auditor'] : ['owner'];
 
-        return $partner;
+        return app(\App\Services\Partners\PartnerAccess::class)->require($request->user(), $roles)[0];
     }
 }

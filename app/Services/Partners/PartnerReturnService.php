@@ -47,9 +47,13 @@ class PartnerReturnService
             $saleItems = PartnerSaleItem::query()->where('partner_sale_id', $sale->id)->get()->keyBy('id');
             $done = PartnerReturnItem::query()->whereIn('partner_sale_item_id', $saleItems->keys())
                 ->groupBy('partner_sale_item_id')
-                ->selectRaw('partner_sale_item_id as id, SUM(qty) as qty, SUM(line_total) as total, SUM(commission_amount) as commission')
+                ->selectRaw('partner_sale_item_id as id, SUM(qty) as qty, SUM(line_total) as total, SUM(commission_amount) as commission, SUM(zad_commission) as zad')
                 ->get()->keyBy('id');
 
+            $order = $sale->order_id ? \App\Models\Order::query()->find($sale->order_id) : null;
+            $zadOn = $sale->channel === 'online' && $order !== null
+                && ! in_array($order->status, [\App\Models\Order::STATUS_CANCELLED, \App\Models\Order::STATUS_REJECTED], true)
+                && $order->payment_status !== \App\Models\Order::PAYMENT_REFUNDED;
             $rows = [];
             foreach (collect($lines)->groupBy('sale_item_id') as $itemId => $group) {
                 $item = $saleItems[(int) $itemId] ?? null;
@@ -74,7 +78,12 @@ class PartnerReturnService
                 $last = $qty === $left;
                 $totalH = $last ? $lineH - $doneLineH : intdiv($lineH * $qty * 2 + (int) $item->qty, 2 * (int) $item->qty);
                 $shareH = $last ? $commH - $doneCommH : intdiv($commH * $qty * 2 + (int) $item->qty, 2 * (int) $item->qty);
-                $rows[] = compact('item', 'qty', 'condition', 'totalH', 'shareH');
+                // ZAD Sync's commission on an online sale is reversed on the returned part, from the frozen
+                // values. A cancelled order is reversed by the order's own settlement, so never twice here.
+                $zadLineH = $zadOn ? self::h($item->zad_commission ?? 0) : 0;
+                $doneZadH = self::h($done[$item->id]->zad ?? 0);
+                $zadH = $zadLineH === 0 ? 0 : ($last ? $zadLineH - $doneZadH : intdiv($zadLineH * $qty * 2 + (int) $item->qty, 2 * (int) $item->qty));
+                $rows[] = compact('item', 'qty', 'condition', 'totalH', 'shareH', 'zadH');
             }
             if ($rows === []) {
                 throw ValidationException::withMessages(['items' => ['اختر منتجاً واحداً على الأقل.']]);
@@ -109,7 +118,7 @@ class PartnerReturnService
                     'partner_family_product_id' => $item->partner_family_product_id, 'name' => $item->name,
                     'qty' => $r['qty'], 'unit_price' => $item->unit_price, 'line_total' => $r['totalH'] / 100,
                     'commission_rate' => $item->commission_rate, 'commission_amount' => $r['shareH'] / 100,
-                    'family_amount' => ($r['totalH'] - $r['shareH']) / 100,
+                    'family_amount' => ($r['totalH'] - $r['shareH']) / 100, 'zad_commission' => $r['zadH'] / 100,
                     'condition' => $r['condition'], 'restocked_qty' => $restock,
                 ]);
                 // Food that is damaged or expired never goes back on sale.

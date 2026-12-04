@@ -27,7 +27,7 @@ class PartnerFinanceService
      * (negative), with the values frozen when they were issued. Every report, due and settlement reads it,
      * so a return lowers sales, the partner's share and the family's due exactly as the invoice raised them.
      */
-    private function ledger(PartnerAccount $partner, ?Carbon $from, ?Carbon $to, array $familyIds, bool $unpaidOnly, bool $settleableOnly = false): \Illuminate\Database\Query\Builder
+    public function ledger(PartnerAccount $partner, ?Carbon $from, ?Carbon $to, array $familyIds, bool $unpaidOnly, bool $settleableOnly = false): \Illuminate\Database\Query\Builder
     {
         $sales = DB::table('partner_sale_items as i')->join('partner_sales as s', 's.id', '=', 'i.partner_sale_id')
             ->leftJoin('orders as o', 'o.id', '=', 's.order_id')
@@ -43,7 +43,7 @@ class PartnerFinanceService
                 i.partner_family_product_id as product_id, i.name as name, i.qty as qty, i.unit_price as unit_price,
                 i.line_total as sales, i.commission_rate as rate, i.commission_amount as commission, i.family_amount as due,
                 i.partner_settlement_id as settlement_id, s.created_at as at, s.cashier_name as cashier, s.payment_method as method,
-                s.channel as channel, i.zad_commission as zad");
+                s.channel as channel, i.zad_commission as zad, s.cashier_shift_id as shift_id");
         $returns = DB::table('partner_return_items as i')->join('partner_returns as r', 'r.id', '=', 'i.partner_return_id')
             ->join('partner_sales as rs', 'rs.id', '=', 'r.partner_sale_id')
             ->where('r.partner_account_id', $partner->id)
@@ -55,7 +55,7 @@ class PartnerFinanceService
                 i.partner_family_product_id as product_id, i.name as name, 0 - i.qty as qty, i.unit_price as unit_price,
                 0 - i.line_total as sales, i.commission_rate as rate, 0 - i.commission_amount as commission, 0 - i.family_amount as due,
                 i.partner_settlement_id as settlement_id, r.created_at as at, r.created_by_name as cashier, r.refund_method as method,
-                rs.channel as channel, 0 as zad");
+                rs.channel as channel, 0 - i.zad_commission as zad, r.cashier_shift_id as shift_id");
 
         return DB::query()->fromSub($sales->unionAll($returns), 'l');
     }

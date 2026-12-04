@@ -57,6 +57,9 @@ class PartnerCashierGoodsController extends Controller
         ], ['required' => 'هذا الحقل مطلوب.', 'payment_method.in' => 'طريقة الدفع غير صحيحة.']);
         $name = $ctx->staff?->name ?: $request->user()?->name;
         $sale = $this->trade->sell($partner, (int) $data['family_id'], $data['items'], $data['payment_method'], $request->user(), $name);
+        if ($shift = $this->staff->openShift($ctx)) {
+            $sale->forceFill(['cashier_shift_id' => $shift->id])->save(); // the real cashier shift, for its closing
+        }
 
         return response()->json(['data' => $this->trade->salePayload($sale), 'message' => 'تمت الفاتورة.'], 201);
     }

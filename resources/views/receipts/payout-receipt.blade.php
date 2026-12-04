@@ -37,13 +37,14 @@
 <div class="sec">التسوية</div>
 <table class="grid">
     <tr><td class="k">الفترة</td><td class="n">{{ $d['period']['from'] ?? '—' }} — {{ $d['period']['to'] ?? '—' }}</td></tr>
-    <tr><td class="k">عدد العمليات المشمولة</td><td class="n">{{ $d['lines'] }}</td></tr>
+    <tr><td class="k">عدد فواتير البيع</td><td class="n">{{ $d['lines'] }}</td></tr>
     <tr><td class="k">إجمالي المبيعات</td><td class="n">{{ $m($d['sales']) }}</td></tr>
     <tr><td class="k">المرتجعات</td><td class="n">{{ $m($d['returns']) }}</td></tr>
     <tr><td class="k">عمولة الوكيل</td><td class="n">{{ $m($d['commission']) }}</td></tr>
-    <tr><td class="k">ضريبة العمولة</td><td>{{ $d['commission_vat'] === null ? 'لا تنطبق في هذا المستند' : $m($d['commission_vat']) }}</td></tr>
+    <tr><td class="k">ضريبة العمولة</td><td>{{ $d['commission_vat'] === null ? 'غير محتسبة في هذا المستند (بانتظار المراجعة الضريبية)' : $m($d['commission_vat']) }}</td></tr>
     <tr><td class="k">الخصومات والتعديلات المعتمدة</td><td class="n">{{ $m($d['adjustments']) }}</td></tr>
-    <tr class="total"><td class="k">صافي المستحقات</td><td class="n">{{ $m($d['net']) }}</td></tr>
+    <tr><td class="k">إجمالي المستحقات</td><td class="n">{{ $m($d['net']) }}</td></tr>
+    <tr><td class="k">الرصيد المتاح قبل الطلب</td><td class="n">{{ $m($d['available_before']) }}</td></tr>
     <tr class="total"><td class="k">المبلغ المصروف فعلياً</td><td class="n">{{ $m($d['paid']) }}</td></tr>
 </table>
 
@@ -62,7 +63,7 @@
     <tr><td class="k">تاريخ الصرف</td><td class="n">{{ $t($d['paid_at']) }}</td></tr>
 </table>
 
-<p style="margin-top:5mm">أقرّ أنا الموقّعة أدناه باستلام المبلغ الموضح أعلاه كاملاً من الوكيل، وهو صافي مستحقاتي عن المبيعات المشمولة بهذه التسوية بموجب عقد الوكالة.</p>
+<p style="margin-top:5mm">أقرّ أنا الموقّعة أدناه باستلام المبلغ الموضح أعلاه كاملاً من الوكيل، من مستحقاتي عن مبيعاتي بموجب عقد الوكالة.</p>
 <table class="sig"><tr>
     <td style="width:50%">
         <div class="b">ختم الوكيل</div>

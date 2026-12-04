@@ -31,6 +31,8 @@ Route::get('/r/{token}/pdf', [\App\Http\Controllers\Api\Receipts\PublicSaleRecei
 // Agency invoices of a partner (sold for a family): the link / QR the customer opens, and its 80 mm PDF.
 Route::get('/a/{token}', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'show'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
+Route::get('/a/{token}/order', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'order'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
 Route::get('/a/{token}/pdf', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'pdf'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1');
 

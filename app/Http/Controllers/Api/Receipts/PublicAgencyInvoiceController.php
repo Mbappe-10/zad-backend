@@ -28,6 +28,18 @@ class PublicAgencyInvoiceController extends Controller
         ]);
     }
 
+    /** One QR for a basket from several families: the summary, then each seller's own invoice. */
+    public function order(string $token): Response
+    {
+        $sale = $this->find($token);
+        abort_unless($sale->order_id !== null, 404);
+        $sales = PartnerSale::query()->where('order_id', $sale->order_id)->orderBy('id')->get();
+        $qr = app(\App\Services\App\StoreTaxService::class)->qrSvg($this->invoices->publicUrl($sale).'/order', 150);
+
+        return response(view('receipts.agency-order', ['sales' => $sales, 'invoices' => $this->invoices, 'qr' => $qr,
+            'agent' => (array) $sale->agent])->render())->header('X-Robots-Tag', 'noindex');
+    }
+
     private function find(string $token): PartnerSale
     {
         return PartnerSale::query()->where('public_token', $token)->firstOrFail();

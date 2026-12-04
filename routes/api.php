@@ -1847,6 +1847,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner/fina
     Route::post('/withdrawals/{withdrawal}/reject', [$w, 'reject'])->whereNumber('withdrawal')->middleware('throttle:20,1');
     Route::post('/withdrawals/{withdrawal}/pay', [$w, 'pay'])->whereNumber('withdrawal')->middleware('throttle:20,1');
     Route::get('/withdrawals/{withdrawal}/receipt.pdf', [$w, 'receipt'])->whereNumber('withdrawal')->middleware('throttle:20,1');
+    Route::get('/withdrawals/{withdrawal}', [$w, 'show'])->whereNumber('withdrawal');
+    Route::get('/withdrawals/{withdrawal}/iban-certificate', [$w, 'certificate'])->whereNumber('withdrawal')->middleware('throttle:30,1');
+    Route::get('/withdrawal-settings', [$w, 'settingsShow']);
     Route::put('/withdrawal-settings', [$w, 'settings'])->middleware('throttle:10,1');
     Route::post('/settlements/{settlement}/approve', [$c, 'approvePayout'])->whereNumber('settlement')->middleware('throttle:10,1');
     Route::post('/settlements/{settlement}/pay', [$c, 'pay'])->whereNumber('settlement')->middleware('throttle:30,1');

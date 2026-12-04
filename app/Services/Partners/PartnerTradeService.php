@@ -372,6 +372,7 @@ class PartnerTradeService
             // The customer's copy: a public page and its 80 mm PDF (also shown as a QR on the menu screen).
             'public_url' => $s->public_token ? app(PartnerAgencyInvoiceService::class)->publicUrl($s) : null,
             'pdf_url' => $s->public_token ? app(PartnerAgencyInvoiceService::class)->publicUrl($s).'/pdf' : null,
+            'order_summary_url' => $s->public_token && $s->order_id ? app(PartnerAgencyInvoiceService::class)->publicUrl($s).'/order' : null,
             // Credit notes on this invoice (the invoice itself never changes).
             'returns' => \App\Models\PartnerReturn::query()->where('partner_sale_id', $s->id)->orderBy('id')->get(['id', 'number', 'total', 'created_at'])
                 ->map(fn ($r) => ['id' => $r->id, 'number' => $r->number, 'total' => (float) $r->total, 'at' => $r->created_at?->toIso8601String()])->values(),

@@ -55,7 +55,7 @@ class PartnerFinanceService
                 i.partner_family_product_id as product_id, i.name as name, 0 - i.qty as qty, i.unit_price as unit_price,
                 0 - i.line_total as sales, i.commission_rate as rate, 0 - i.commission_amount as commission, 0 - i.family_amount as due,
                 i.partner_settlement_id as settlement_id, r.created_at as at, r.created_by_name as cashier, r.refund_method as method,
-                rs.channel as channel, 0 as zad");
+                rs.channel as channel, 0 - i.zad_commission as zad");
 
         return DB::query()->fromSub($sales->unionAll($returns), 'l');
     }

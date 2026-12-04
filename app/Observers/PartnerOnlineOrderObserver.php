@@ -13,6 +13,11 @@ class PartnerOnlineOrderObserver
     {
         if (PartnerOnlineItemObserver::ready() && ($order->wasChanged('payment_status') || $order->wasChanged('status'))) {
             app(PartnerOnlineOrderService::class)->orderChanged($order);
+            try {
+                app(\App\Services\Partners\PartnerOrderCouponService::class)->orderChanged($order);
+            } catch (\Throwable $e) {
+                report($e); // a coupon counter never blocks an order update
+            }
         }
     }
 }

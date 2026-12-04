@@ -167,17 +167,33 @@ class PartnerOnlineOrderService
         }
     }
 
-    /** Safety net: units held by orders left unpaid longer than the hold time go back on sale. */
-    public function releaseStale(int $minutes = 120): int
+    /**
+     * Safety net: units held by orders left unpaid longer than the hold time (owner setting, 15 minutes by
+     * default) go back on sale. An order whose payment is still in progress keeps its hold for up to the
+     * gateway window; a payment confirmed later re-takes the units if they are still there (see consume()).
+     */
+    public function releaseStale(?int $minutes = null): int
     {
+        $minutes ??= max(5, (int) app(PartnerSettings::class)->number('reservationHoldMinutes'));
         $orders = PartnerOnlineReservation::query()->where('status', 'reserved')->where('created_at', '<', now()->subMinutes($minutes))
             ->pluck('order_id')->unique();
         $n = 0;
         foreach (Order::query()->whereIn('id', $orders)->where('payment_status', '!=', Order::PAYMENT_PAID)->get() as $order) {
+            if ($this->paymentInProgress($order)) {
+                continue;
+            }
             $this->release($order, 'hold expired after '.$minutes.' minutes unpaid');
             $n++;
         }
 
         return $n;
+    }
+
+    /** A gateway attempt started in the last 30 minutes and not failed yet: the customer may be paying now. */
+    private function paymentInProgress(Order $order): bool
+    {
+        return \Illuminate\Support\Facades\Schema::hasTable('zad_payment_attempts') && DB::table('zad_payment_attempts')
+            ->where('order_id', $order->id)->whereNotIn('status', ['failed', 'cancelled', 'canceled', 'expired'])
+            ->where('updated_at', '>=', now()->subMinutes(30))->exists();
     }
 }

@@ -117,6 +117,14 @@ class OrderCouponController extends Controller
                 'coupon_code' => ['لا يمكن تعديل الخصم بعد بدء الدفع.'],
             ]);
         }
+            // ZAD_PARTNER_STORE_COUPON_ON_ORDER: a partner's own store coupon. Priced by the backend from the
+            // order's lines; it comes out of the partner's margin only (ZAD Sync's 6% stays on the amount before
+            // the discount, the families' dues never move). Reserved here, redeemed on payment, released on failure.
+            $partnerApplied = app(\App\Services\Partners\PartnerOrderCouponService::class)->apply($locked, (string) $data['coupon_code']);
+            if ($partnerApplied !== null) {
+                return $partnerApplied;
+            }
+
             // CouponService supports a legacy payload-code fallback. Lock all
             // coupon rows in deterministic order so BOTH lookup paths are
             // serialized before checking usage limits. Conservative by design.
@@ -221,6 +229,7 @@ class OrderCouponController extends Controller
                 ->where('order_id', $locked->id)
                 ->where('status', 'applied')
                 ->update(['status' => 'removed']);
+            app(\App\Services\Partners\PartnerOrderCouponService::class)->releaseFor($locked);
 
             return $locked->fresh(['items', 'store']);
         });

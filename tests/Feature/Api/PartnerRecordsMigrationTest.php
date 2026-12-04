@@ -87,6 +87,18 @@ class PartnerRecordsMigrationTest extends TestCase
         ])->assertCreated();
     }
 
+    /**
+     * Like DatabaseMigrations, without its closing migrate:rollback: some older, unrelated migrations cannot roll
+     * back. The next RefreshDatabase test starts again from migrate:fresh, so nothing written here leaks.
+     */
+    public function runDatabaseMigrations(): void
+    {
+        $this->refreshTestDatabase();
+        $this->beforeApplicationDestroyed(function (): void {
+            \Illuminate\Foundation\Testing\RefreshDatabaseState::$migrated = false;
+        });
+    }
+
     private const TABLES = ['partner_accounts', 'partner_families', 'partner_agency_templates', 'partner_agency_signatures',
         'partner_family_products', 'partner_supply_requests', 'partner_supply_items', 'partner_sales', 'partner_sale_items',
         'partner_settlements', 'partner_settlement_requests', 'partner_settlement_acks'];

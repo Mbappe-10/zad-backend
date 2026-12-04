@@ -1,6 +1,6 @@
 @php
     $m = fn ($v) => number_format((float) $v, 2).' ر.س';
-    $t = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->timezone('Asia/Riyadh')->format('Y/m/d h:i A') : '—';
+    $t = fn ($v) => $v ? \Illuminate\Support\Carbon::parse($v)->timezone('Asia/Riyadh')->format('Y/m/d H:i') : '—';
 @endphp
 <style>
     body{font-family:sans-serif;font-size:10pt;color:#111}
@@ -19,7 +19,7 @@
     <td style="width:22mm">@if(isset($img['logo']))<img src="{{ $img['logo'] }}" style="width:20mm;height:20mm">@endif</td>
     <td><h1>إقرار استلام مستحقات</h1>
         <div class="b">{{ $d['partner']['name'] }}</div>
-        <div class="mu">{{ $d['partner']['legal'] }} • الرقم الموحد <span class="b">{{ $d['partner']['unified'] }}</span></div></td>
+        <div class="mu">{{ $d['partner']['legal'] }}@if($d['partner']['unified']) • السجل التجاري / الرقم الموحد <span class="b">{{ $d['partner']['unified'] }}</span>@endif</div></td>
     <td style="width:52mm;text-align:left">
         <div>رقم الإقرار <span class="b">{{ $d['number'] }}</span></div>
         <div>رقم طلب السحب <span class="b">{{ $d['request'] }}</span></div>
@@ -66,12 +66,12 @@
 <table class="sig"><tr>
     <td style="width:50%">
         <div class="b">ختم الوكيل</div>
-        @if(isset($img['stamp']))<img src="{{ $img['stamp'] }}" style="height:26mm">@endif
+        @if(isset($img['stamp']))<div><img src="{{ $img['stamp'] }}" style="height:26mm"></div>@endif
     </td>
     <td>
         <div class="b">توقيع الأسرة على الاستلام</div>
-        @if(isset($img['sig2']))<img src="{{ $img['sig2'] }}" style="height:22mm">@else<div class="mu">لم يوقَّع بعد</div>@endif
-        <div class="mu">{{ $t($d['receipt_signed_at']) }}</div>
+        @if(isset($img['sig2']))<div><img src="{{ $img['sig2'] }}" style="height:22mm"></div>@else<div class="mu">لم يوقَّع بعد</div>@endif
+        <div class="mu">التاريخ: <span dir="ltr">{{ $t($d['receipt_signed_at']) }}</span></div>
     </td>
 </tr></table>
-<div class="mu" style="margin-top:3mm;font-size:8.5pt">طلب السحب وُقّع إلكترونياً {{ $t($d['request_signed_at']) }}. هذا المستند صادر من سجلات مقفلة ولا يُعدّل بعد اكتماله.</div>
+<div class="mu" style="margin-top:3mm;font-size:8.5pt">طلب السحب وُقّع إلكترونياً بتاريخ <span dir="ltr">{{ $t($d['request_signed_at']) }}</span>. هذا المستند صادر من سجلات مقفلة ولا يُعدّل بعد اكتماله.</div>

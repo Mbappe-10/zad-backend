@@ -49,7 +49,7 @@ The frozen per-order commission terms (correctness fix) are always on.
 cd zad-backend\ops\backup
 .\zad-backup-setup.ps1
 .\zad-backup.ps1
-.\zad-restore.ps1 -BackupFile <path-from-manifest> -TargetDatabaseUrlName restore_drill
+.\zad-restore.ps1 -Backup <path-of-the-backup-file>   # restores into the separate empty database set in setup
 
 # Read-only report of old partner-store orders (no writes)
 php artisan partners:online-commission-dry-run --json > dry-run.json

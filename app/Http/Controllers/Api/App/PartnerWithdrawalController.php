@@ -143,6 +143,59 @@ class PartnerWithdrawalController extends Controller
         return response()->json(['data' => $this->settingsPayload($partner), 'message' => 'انحفظت إعدادات صرف المستحقات.']);
     }
 
+    /** Invoice settings shown on every partner document; owner/managers read, owner writes. */
+    public function invoiceSettingsShow(Request $request): JsonResponse
+    {
+        $partner = $this->partner($request, ['owner', 'manager', 'accountant']);
+
+        return response()->json(['data' => $this->invoicePayload($partner)]);
+    }
+
+    public function invoiceSettings(Request $request): JsonResponse
+    {
+        $partner = $this->partner($request, ['owner']);
+        $d = $request->validate(['cr_number' => ['nullable', 'string', 'max:20'], 'phone' => ['nullable', 'string', 'max:30'],
+            'address' => ['nullable', 'string', 'max:200'], 'thanks' => ['nullable', 'string', 'max:120'], 'refund_policy' => ['nullable', 'string', 'max:400']]);
+        $before = $this->invoicePayload($partner);
+        $map = ['cr_number' => 'cr_number', 'phone' => 'invoice_phone', 'address' => 'invoice_address', 'thanks' => 'invoice_thanks', 'refund_policy' => 'invoice_refund_policy'];
+        foreach ($map as $in => $col) {
+            if (array_key_exists($in, $d)) {
+                $partner->{$col} = $d[$in] !== null ? trim($d[$in]) : null;
+            }
+        }
+        $partner->save();
+        app(\App\Services\Partners\PartnerFinanceAuditor::class)->log($partner->id, 'invoice.settings_changed', $this->actor($request),
+            'partner', $partner->id, $before, $this->invoicePayload($partner), null, $request->ip());
+
+        return response()->json(['data' => $this->invoicePayload($partner), 'message' => 'انحفظت إعدادات الفواتير.']);
+    }
+
+    /** A family's tax status. Only the owner sets it; the cashier never does. Applies to that family's NEW invoices only. */
+    public function familyTax(Request $request, int $family): JsonResponse
+    {
+        $partner = $this->partner($request, ['owner']);
+        $f = \App\Models\PartnerFamily::query()->where('partner_account_id', $partner->id)->findOrFail($family);
+        $d = $request->validate(['tax_status' => ['required', 'in:unregistered,registered,review'],
+            'vat_number' => ['nullable', 'required_if:tax_status,registered', 'regex:/^3\d{13}3$/']]);
+        $before = ['tax_status' => $f->tax_status, 'vat_number' => $f->vat_number];
+        $f->forceFill(['tax_status' => $d['tax_status'], 'vat_number' => $d['tax_status'] === 'registered' ? $d['vat_number'] : $f->vat_number])->save();
+        app(\App\Services\Partners\PartnerFinanceAuditor::class)->log($partner->id, 'family.tax_status_changed', $this->actor($request),
+            'family', $f->id, $before, ['tax_status' => $f->tax_status, 'vat_number' => $f->vat_number], null, $request->ip());
+
+        return response()->json(['data' => ['id' => $f->id, 'tax_status' => $f->tax_status, 'vat_number' => $f->vat_number],
+            'message' => 'انحفظت الحالة الضريبية للأسرة، وتطبق على فواتيرها الجديدة فقط.']);
+    }
+
+    private function invoicePayload(PartnerAccount $p): array
+    {
+        $s = \App\Services\Partners\PartnerAgencyInvoiceService::settings($p);
+
+        return ['name' => $s['name'], 'logo' => $s['logo'], 'legal_name' => $p->legal_name, 'cr_number' => $p->cr_number, 'phone' => $p->invoice_phone,
+            'address' => $p->invoice_address, 'thanks' => $p->invoice_thanks, 'refund_policy' => $p->invoice_refund_policy,
+            'families' => \App\Models\PartnerFamily::query()->where('partner_account_id', $p->id)->orderBy('store_name')
+                ->get(['id', 'store_name', 'fl_number', 'tax_status', 'vat_number'])->toArray()];
+    }
+
     private function settingsPayload(PartnerAccount $p): array
     {
         return ['min_withdrawal' => (float) $p->min_withdrawal, 'wait_days' => (int) $p->withdrawal_wait_days,

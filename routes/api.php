@@ -1851,6 +1851,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner/fina
     Route::get('/withdrawals/{withdrawal}/iban-certificate', [$w, 'certificate'])->whereNumber('withdrawal')->middleware('throttle:30,1');
     Route::get('/withdrawal-settings', [$w, 'settingsShow']);
     Route::put('/withdrawal-settings', [$w, 'settings'])->middleware('throttle:10,1');
+    Route::get('/invoice-settings', [$w, 'invoiceSettingsShow']);
+    Route::put('/invoice-settings', [$w, 'invoiceSettings'])->middleware('throttle:10,1');
+    Route::put('/families/{family}/tax-status', [$w, 'familyTax'])->whereNumber('family')->middleware('throttle:20,1');
     Route::post('/settlements/{settlement}/approve', [$c, 'approvePayout'])->whereNumber('settlement')->middleware('throttle:10,1');
     Route::post('/settlements/{settlement}/pay', [$c, 'pay'])->whereNumber('settlement')->middleware('throttle:30,1');
     Route::post('/settlements/{settlement}/cancel', [$c, 'cancelSettlement'])->whereNumber('settlement')->middleware('throttle:10,1');

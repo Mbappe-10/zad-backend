@@ -266,7 +266,7 @@ class PartnerTradeService
                     'rate' => $p->commission_rate !== null ? (float) $p->commission_rate : $default, 'zad_rate' => 0.0];
             }
 
-            return $this->issue($partner, $family, $contract->contract_number, $family->vat_number, $rows,
+            return $this->issue($partner, $family, $contract->contract_number, $family->tax_status === 'registered' ? $family->vat_number : null, $rows,
                 ['payment_method' => $method, 'cashier_name' => $cashierName ?? $cashier?->name, 'cashier_user_id' => $cashier?->id,
                     'channel' => 'pos'], true);
         });

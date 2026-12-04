@@ -33,6 +33,8 @@ Route::get('/a/{token}', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoice
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
 Route::get('/a/{token}/order', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'order'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
+Route::get('/a/{token}/order/pdf', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'orderPdf'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
 Route::get('/a/{token}/pdf', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'pdf'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1');
 

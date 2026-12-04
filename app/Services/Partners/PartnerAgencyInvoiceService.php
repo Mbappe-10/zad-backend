@@ -4,100 +4,171 @@ namespace App\Services\Partners;
 
 use App\Models\PartnerAccount;
 use App\Models\PartnerSale;
+use App\Models\SaleReceipt;
 use App\Models\Store;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Mpdf\Mpdf;
 
 /**
- * The agency invoice in the long 80 mm till style (like a regular simplified tax invoice):
- * the partner's logo and name on top, the seller (family) and its agent clearly, a big invoice number,
- * a qty / item / unit price / amount table, VAT lines when the seller is VAT-registered, and the ZATCA QR.
+ * The partner's 80 mm sale document (approved layout): centred header, sale details, a four-column item table
+ * (item, qty, price, total), the money summary, thanks and refund policy from the partner's invoice settings,
+ * and ONE large QR — the ZATCA QR when the seller is VAT-registered, otherwise the digital-invoice verification QR.
+ * Used for agency sales (a family is the seller) and for the partner's own products (the partner is the seller).
  * Rendered on the server (mPDF), so Arabic, digits and symbols always print right.
  */
 class PartnerAgencyInvoiceService
 {
-    public const METHODS = ['cash' => 'نقداً', 'card' => 'شبكة', 'transfer' => 'تحويل', 'apple_pay' => 'Apple Pay', 'online' => 'دفع إلكتروني', 'other' => 'أخرى'];
+    public const METHODS = ['cash' => 'نقداً', 'card' => 'شبكة', 'mada' => 'شبكة', 'transfer' => 'تحويل', 'apple_pay' => 'Apple Pay',
+        'online' => 'دفع إلكتروني', 'other' => 'أخرى'];
 
     public function publicUrl(PartnerSale $sale): string
     {
         return rtrim((string) config('app.url'), '/').'/a/'.$sale->public_token;
     }
 
+    /** The partner's invoice settings (shared by every document of this partner). */
+    public static function settings(PartnerAccount $p): array
+    {
+        $brand = app(PartnerFamilyService::class)->brand($p);
+
+        return [
+            'name' => $brand['name'], 'logo' => is_string($brand['logo'] ?? null) && str_starts_with($brand['logo'], 'data:image/') ? $brand['logo'] : null,
+            'legal' => $p->legal_name, 'cr' => $p->cr_number ?: $p->unified_number, 'phone' => $p->invoice_phone, 'address' => $p->invoice_address,
+            'thanks' => $p->invoice_thanks ?: 'شكراً لتسوقكم من متجر '.$brand['name'],
+            'policy' => $p->invoice_refund_policy ?: 'المواد الغذائية لا تسترجع بعد فتحها، دون الإخلال بحقوق المستهلك النظامية.',
+        ];
+    }
+
     public function data(PartnerSale $sale): array
     {
         $sale->loadMissing('items');
         $seller = (array) $sale->seller;
-        $agent = (array) $sale->agent;
-        $partner = PartnerAccount::query()->find($sale->partner_account_id);
-        $store = $partner ? Store::query()->where('productive_family_id', $partner->productive_family_id)->orderBy('id')->first() : null;
-        $address = null;
-        if ($store) {
-            $style = app(\App\Services\App\ReceiptStyleService::class)->settings($store);
-            $address = $style['address'] ?? null;
-            if (! $address && $store->city_id) {
-                $c = DB::table('cities')->where('id', $store->city_id)->first();
-                $address = $c->name_ar ?? ($c->name ?? null);
-            }
-        }
+        $partner = PartnerAccount::query()->findOrFail($sale->partner_account_id);
+        $set = self::settings($partner);
         $vatOn = (float) $sale->vat > 0 && ! empty($seller['vat_number']);
-        $items = $sale->items->map(fn ($i) => [
-            'name' => $i->name, 'qty' => (int) $i->qty,
-            'unit' => $vatOn ? round((float) $i->unit_price / 1.15, 2) : (float) $i->unit_price,
-            'total' => (float) $i->line_total,
-        ])->values()->all();
+        $url = $this->publicUrl($sale);
+        $total = (float) $sale->total;
 
-        return [
-            'number' => $sale->invoice_number,
-            'order' => PartnerSale::query()->where('partner_account_id', $sale->partner_account_id)->where('id', '<=', $sale->id)->count(),
-            'issued' => $sale->created_at?->copy()->timezone('Asia/Riyadh'),
-            'title' => $vatOn ? 'فاتورة ضريبية مبسطة' : 'فاتورة بيع بالوكالة',
-            'vat_on' => $vatOn,
-            // Public copy: the seller's trade name and documents only, never the owner's personal data.
-            'seller' => ['store' => $seller['store_name'] ?? '',
-                'fl' => $seller['fl_number'] ?? null, 'vat' => $seller['vat_number'] ?? null],
-            'agent' => ['name' => $agent['name'] ?? '', 'legal' => $agent['legal_name'] ?? null, 'unified' => $agent['unified_number'] ?? null,
-                'logo' => is_string($agent['logo'] ?? null) && str_starts_with($agent['logo'], 'data:image/') ? $agent['logo'] : null],
-            'contract' => $sale->contract_number,
-            'cashier' => $sale->cashier_name,
-            'channel' => $sale->channel === 'online' ? 'طلب إلكتروني' : 'بيع حضوري',
-            'method' => self::METHODS[$sale->payment_method] ?? $sale->payment_method,
-            'items' => $items,
-            'count' => array_sum(array_column($items, 'qty')),
-            'subtotal' => (float) $sale->subtotal, 'vat' => (float) $sale->vat, 'total' => (float) $sale->total,
-            'zatca_qr' => $vatOn ? $sale->qr : null,
-            'url' => $this->publicUrl($sale),
-            'pdf_url' => $this->publicUrl($sale).'/pdf',
-            'address' => $address,
+        return $this->shape($set, [
+            'agency' => true,
+            'title' => $vatOn ? 'فاتورة ضريبية مبسطة بالوكالة' : 'فاتورة بيع بالوكالة',
+            'seller' => $seller['store_name'] ?? '', 'fl' => $seller['fl_number'] ?? null,
+            'contract' => $sale->contract_number, 'vat_number' => $vatOn ? $seller['vat_number'] : null,
+            'number' => $sale->invoice_number, 'issued' => $sale->created_at,
+            'cashier' => $sale->cashier_name, 'branch' => null,
+            'method' => $sale->payment_method,
+            'items' => $sale->items->map(fn ($i) => ['name' => $i->name, 'qty' => (int) $i->qty, 'price' => (float) $i->unit_price, 'total' => (float) $i->line_total])->all(),
+            'before_tax' => $vatOn ? (float) $sale->subtotal : $total, 'discount' => 0.0, 'vat' => $vatOn ? (float) $sale->vat : null, 'total' => $total,
+            'qr' => $vatOn && $sale->qr ? $sale->qr : $url, 'qr_tax' => $vatOn && $sale->qr,
+            'url' => $url, 'pdf_url' => $url.'/pdf',
+        ]);
+    }
+
+    /** Case C: the partner's own products at its cashier. The partner is the seller; no agency is shown. */
+    /** The partner that owns this receipt's store, if any (case C only applies to partner stores). */
+    public static function partnerFor(SaleReceipt $r): ?PartnerAccount
+    {
+        $fam = Store::query()->whereKey($r->store_id)->value('productive_family_id');
+
+        return $fam ? PartnerAccount::query()->where('productive_family_id', $fam)->first() : null;
+    }
+
+    /** Case C: the partner's own products at its cashier. The partner is the seller; no agency lines. */
+    public function fromReceipt(SaleReceipt $r, PartnerAccount $partner): array
+    {
+        $set = self::settings($partner);
+        $p = app(\App\Services\SaleReceiptService::class)->payload($r);
+        $tax = $p['tax'];
+
+        return $this->shape($set, [
+            'agency' => false,
+            'title' => $tax ? 'فاتورة ضريبية مبسطة' : 'فاتورة بيع',
+            'seller' => $set['legal'] ?: $set['name'], 'fl' => null, 'contract' => null, 'vat_number' => $tax['seller_vat_number'] ?? null,
+            'number' => $r->number, 'issued' => $r->issued_at, 'cashier' => $p['staff_name'], 'branch' => $p['channel_label'],
+            'method' => $r->payment_method,
+            'items' => collect($p['items'])->map(fn ($i) => ['name' => $i['name'] ?? '', 'qty' => (int) ($i['quantity'] ?? $i['qty'] ?? 1),
+                'price' => (float) ($i['unit_price'] ?? $i['price'] ?? 0),
+                'total' => round((float) ($i['quantity'] ?? $i['qty'] ?? 1) * (float) ($i['unit_price'] ?? $i['price'] ?? 0), 2)])->all(),
+            'before_tax' => $tax ? (float) $tax['net'] : (float) $r->total, 'discount' => (float) $r->discount,
+            'vat' => $tax ? (float) $tax['vat'] : null, 'total' => (float) $r->total,
+            'qr' => $tax['qr'] ?? $p['url'], 'qr_tax' => ! empty($tax['qr']), 'url' => $p['url'], 'pdf_url' => $p['url'].'/pdf',
+        ]);
+    }
+
+    private function shape(array $set, array $d): array
+    {
+        $method = $d['method'];
+        $total = $d['total'];
+
+        return $d + [
+            'partner' => $set,
+            'issued_local' => $d['issued']?->copy()->timezone('Asia/Riyadh'),
+            'method_label' => self::METHODS[$method] ?? ($method ?: '—'),
+            // Family-goods sales record the exact amount collected: paid = total, nothing left, no change.
+            'paid' => $total, 'net' => $total, 'change' => 0.0,
+            'cash' => $method === 'cash' ? $total : null,
+            'card' => in_array($method, ['card', 'mada'], true) ? $total : null,
+            'count' => array_sum(array_column($d['items'], 'qty')),
         ];
     }
 
-    public function pdf(PartnerSale $sale): string
+    public function pdf(PartnerSale|array $sale): string
     {
-        $d = $this->data($sale);
+        $d = is_array($sale) ? $sale : $this->data($sale);
         $temp = storage_path('app/private/agency-invoice-mpdf');
         File::ensureDirectoryExists($temp);
-        $height = 165 + 9 * count($d['items']) + ($d['vat_on'] ? 62 : 0) + ($d['agent']['logo'] ? 22 : 0);
+        $long = array_sum(array_map(fn ($i) => (int) ceil(mb_strlen($i['name']) / 22), $d['items']));
+        $height = 215 + 7 * $long + ($d['vat'] !== null ? 12 : 0) + ($d['partner']['logo'] ? 24 : 0) + ($d['agency'] ? 20 : 0);
         $pdf = new Mpdf(['mode' => 'utf-8', 'format' => [80, $height], 'tempDir' => $temp, 'autoScriptToLang' => true, 'autoLangToFont' => true,
             'margin_left' => 4, 'margin_right' => 4, 'margin_top' => 4, 'margin_bottom' => 4]);
         $pdf->SetDirectionality('rtl');
         $pdf->SetTitle($d['title'].' '.$d['number']);
         $logo = null;
-        if ($d['agent']['logo'] && preg_match('#^data:image/[a-z]+;base64,(.+)$#', $d['agent']['logo'], $m)) {
+        if ($d['partner']['logo'] && preg_match('#^data:image/[a-z]+;base64,(.+)$#', $d['partner']['logo'], $m)) {
             $pdf->imageVars['logo'] = base64_decode($m[1]);
             $logo = 'var:logo';
         }
-        $pdf->WriteHTML(view('receipts.agency', ['d' => $d, 'pdf' => true, 'logo' => $logo, 'qrSvg' => null, 'zatcaSvg' => null])->render());
+        $pdf->WriteHTML(view('receipts.agency', ['d' => $d, 'pdf' => true, 'logo' => $logo, 'qrSvg' => null])->render());
 
         return $pdf->Output('', 'S');
     }
 
-    public function html(PartnerSale $sale): string
+    /** Case D: the summary of one basket from several families, with one QR that opens every document. */
+    private function orderData(PartnerSale $sale): array
     {
-        $d = $this->data($sale);
-        $tax = app(\App\Services\App\StoreTaxService::class);
+        abort_unless($sale->order_id !== null, 404);
+        $url = $this->publicUrl($sale).'/order';
 
-        return view('receipts.agency', ['d' => $d, 'pdf' => false, 'logo' => $d['agent']['logo'],
-            'qrSvg' => $tax->qrSvg($d['url'], 150), 'zatcaSvg' => $d['zatca_qr'] ? $tax->qrSvg($d['zatca_qr'], 150) : null])->render();
+        return ['sales' => PartnerSale::query()->where('order_id', $sale->order_id)->orderBy('id')->get(), 'invoices' => $this, 'url' => $url,
+            'p' => self::settings(PartnerAccount::query()->findOrFail($sale->partner_account_id)),
+            'orderNumber' => \App\Models\Order::query()->whereKey($sale->order_id)->value('number')];
+    }
+
+    public function orderHtml(PartnerSale $sale): string
+    {
+        $d = $this->orderData($sale);
+
+        return view('receipts.agency-order', $d + ['pdf' => false, 'qr' => app(\App\Services\App\StoreTaxService::class)->qrSvg($d['url'], 190)])->render();
+    }
+
+    public function orderPdf(PartnerSale $sale): string
+    {
+        $d = $this->orderData($sale);
+        $temp = storage_path('app/private/agency-invoice-mpdf');
+        File::ensureDirectoryExists($temp);
+        $pdf = new Mpdf(['mode' => 'utf-8', 'format' => [80, 120 + 14 * $d['sales']->count()], 'tempDir' => $temp, 'autoScriptToLang' => true, 'autoLangToFont' => true,
+            'margin_left' => 4, 'margin_right' => 4, 'margin_top' => 4, 'margin_bottom' => 4]);
+        $pdf->SetDirectionality('rtl');
+        $pdf->WriteHTML(view('receipts.agency-order', $d + ['pdf' => true, 'qr' => null])->render());
+
+        return $pdf->Output('', 'S');
+    }
+
+    public function html(PartnerSale|array $sale): string
+    {
+        $d = is_array($sale) ? $sale : $this->data($sale);
+
+        return view('receipts.agency', ['d' => $d, 'pdf' => false, 'logo' => $d['partner']['logo'],
+            'qrSvg' => app(\App\Services\App\StoreTaxService::class)->qrSvg($d['qr'], 190)])->render();
     }
 }

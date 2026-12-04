@@ -62,7 +62,7 @@ class PartnerOnlineOrderService
             'unit_price' => $item->unit_price,
             'commission_rate' => $p->commission_rate !== null ? (float) $p->commission_rate : (float) ($partner->families_commission_rate ?? 20),
             'zad_rate' => (float) ($terms?->zad_rate ?? 0),
-            'contract_number' => $contract->contract_number, 'vat_number' => $family->vat_number,
+            'contract_number' => $contract->contract_number, 'vat_number' => $family->tax_status === 'registered' ? $family->vat_number : null,
             'status' => 'reserved',
         ]);
         $p->increment('reserved', (int) $item->quantity);

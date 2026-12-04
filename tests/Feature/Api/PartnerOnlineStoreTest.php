@@ -198,7 +198,8 @@ class PartnerOnlineStoreTest extends TestCase
     public function test_bulk_publish_refuses_unavailable_or_expired_products(): void
     {
         $a = $this->product('كيكة', 10, 2);
-        $b = $this->product('معمول', 10, 2, now('Asia/Riyadh')->subDay()->toDateString()); // already expired
+        $b = $this->product('معمول', 10, 2, now('Asia/Riyadh')->addDay()->toDateString());
+        $this->travel(2)->days(); // the معمول batch is now expired
         $out = $this->publish([$a, $b])->assertOk()->json('data');
         $this->assertSame([$a], $out['published']);
         $this->assertArrayHasKey((string) $b, $out['refused']);
@@ -209,7 +210,8 @@ class PartnerOnlineStoreTest extends TestCase
     // ONLINE-013: expired units never sell at the cashier either (FEFO).
     public function test_cashier_cannot_sell_expired_units(): void
     {
-        $b = $this->product('معمول', 10, 3, now('Asia/Riyadh')->subDay()->toDateString());
+        $b = $this->product('معمول', 10, 3, now('Asia/Riyadh')->addDay()->toDateString());
+        $this->travel(2)->days();
         $this->par()->postJson('/api/v1/app/partner/sales', ['family_id' => $this->familyId, 'items' => [['product_id' => $b, 'qty' => 1]], 'payment_method' => 'cash'])
             ->assertStatus(409)->assertJsonPath('message', fn ($m) => str_contains($m, 'منتهية الصلاحية'));
     }

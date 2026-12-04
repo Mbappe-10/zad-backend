@@ -42,7 +42,7 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\Order::observe(\App\Observers\OrderReceiptObserver::class);
         \App\Models\Order::observe(\App\Observers\PartnerOrderTermsObserver::class);
         \App\Models\Order::observe(\App\Observers\PartnerOnlineOrderObserver::class);
-        \App\Models\OrderItem::observe(\App\Observers\PartnerOnlineOrderObserver::class);
+        \App\Models\OrderItem::observe(\App\Observers\PartnerOnlineItemObserver::class);
         // The online shop window follows every change of a family product (stock, price, state) and of contracts.
         \App\Models\PartnerFamilyProduct::saved(function (\App\Models\PartnerFamilyProduct $p): void {
             app(\App\Services\Partners\PartnerOnlineCatalogService::class)->sync($p);

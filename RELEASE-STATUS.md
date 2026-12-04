@@ -1,74 +1,57 @@
 # ZAD SYNC PARTNERS — RELEASE STATUS (ZAD-PARTNER-FINANCE-003-FINAL)
 
-Updated: 2026-12-04. Nothing below is merged or deployed. Merge and deploy wait for the owner's safety checks (section 4).
+Updated: 2026-12-04 (closure). Nothing is merged or deployed. Production stays untouched until section 4 is done.
 
 ## 1. Phases
 
-| Phase | State | Where |
+| Phase | State | PR |
 |---|---|---|
-| P0 protection of financial records + backup scripts | Built, CI green. PowerShell scripts **not run yet** | backend PR #60 |
-| P1 returns, settlements workflow (backend) | Built, CI green | backend PR #61 |
-| P1 UI (Flutter) | Built, CI green | app PR #76 |
-| P1.5 online store: frozen 6% commission, publishing, one stock, holds, per-family invoices, wallet | Built, CI green | backend PR #62 |
-| P1.5 decisions: ZAD reversal on online returns, partner coupons on orders, 15-min configurable hold, feature flag | Built, CI green | backend `partner-final-release` |
-| P1.5 UI: online products, wallet | Built, widget tests | app `partner-final-ui` |
-| P2 tax calculator (actual / manual / thresholds / per family / PDF + CSV) | Built, tested | backend + app final branches |
-| P3 reconciliation, day/month/shift close, lock, adjustments, statement import | Built, tested | backend + app final branches |
-| P4 archive on request (ZIP: contracts, invoices, credit notes, sales CSV, settlements + proofs, reports) | Built, tested. Image cleanup **disabled** (no permanent storage verified) | backend + app final branches |
-| P5 owner settings (section `partners`) | Built (typecheck + build OK) | dashboard PR #33 |
-| P6 full tests | Backend sqlite 222 passed / 2 skipped, pgsql 128 passed. Flutter: see app CI | — |
+| P0 record protection + backup/restore scripts | Built, CI green. PowerShell **not run yet** | backend #60 |
+| P1 returns + settlement workflow | Built, CI green | backend #61, app #76 |
+| P1.5 online store (frozen 6%, publishing, one stock, holds, per-family invoices, wallet) | Built, CI green | backend #62 |
+| P1.5 decisions (ZAD reversal on returns, partner coupons, 15-min hold, flag) | Built, CI green | backend #63 |
+| P2 tax calculator (actual / manual / per family / PDF / XLSX) | Built, CI green | backend #63, app #77 |
+| P3 reconciliation, day / month / **cashier-shift (by shift id)** close, lock, adjustments, statement import | Built, CI green | backend #63, app #77 |
+| P4 archive on request (ZIP with XLSX, contracts, invoices, credit notes, settlements + proofs) | Built, CI green | backend #63, app #77 |
+| P5 owner settings section `partners` | Built; typecheck + build OK; no new lint findings | dashboard #33 |
+| Accountant / financial-reviewer members (backend-enforced) | Built, CI green | backend #63, app #77 |
+| P6 tests | backend sqlite 225 passed / 2 skipped / 0 failed; pgsql 131 passed / 0 failed. Flutter + dashboard: see PR checks | — |
 
-Not built: accountant / financial-reviewer roles for partner staff; cashier-shift link (closing by shift uses a time window + cashier name);
-real XLSX (reports are UTF-8 CSV that Excel opens); moving data-URL images to storage.
+Still not done: image cleanup (disabled on purpose until storage + backup are verified); user journey on staging (needs staging);
+production dry-run report of old orders (read-only command ready); PowerShell backup/restore drill (owner).
 
-## 2. Feature flag
+## 2. Feature flag `partners.financeV2Enabled`
 
-`partners.financeV2Enabled` (owner control center → «حسابات الشركاء»). Default: **off in production**, on in local/testing/staging
-(env `ZAD_PARTNER_FINANCE_V2`). Once the control-center section is saved its stored value wins, so in staging turn it on there.
-Off blocks: publishing online, returns, new settlement steps, partner coupons on orders, tax calculator, closings, archive.
-The frozen per-order commission terms (correctness fix) are always on.
+Off in production by default (env `ZAD_PARTNER_FINANCE_V2`; the control-center value wins once saved).
+Off blocks only new commercial features: publishing family products online, partner coupons on orders, returns / credit notes,
+tax calculator, closings, archive. It does **not** block what partners already had: cashier sales of family goods, settlements
+with families (create, family approval, payout, receipt), finance reports. Orders already placed keep their reservations,
+coupon holds and invoices whatever the flag (tested: `test_finance_v2_flag_off_blocks_the_new_features`).
 
-## 3. Rollback points (current production heads)
+## 3. Rollback points (production heads today)
 
 - backend `main` c3fa0a3d8c83a1cee361b0ebddab29e4d48979bb
 - app `master` 3f0158070316ad0cf252ae67b9533cdcc6abcafa
 - dashboard `main` 177295bef7ac60df9d43e99c792369ebbec8efb6
 
-## 4. Safety checks before merge (owner)
+## 4. Before production (owner)
 
-1. Render: each service → Settings → Build & Deploy → Auto-Deploy. Note On/Off.
-2. Neon: plan's restore window, and run `ops/backup/zad-backup-setup.ps1` then `zad-backup.ps1`, then `zad-restore.ps1` into an
-   **empty separate** database (never production). Keep the output.
-3. Staging: deploy the branches to a staging service + Neon branch, run migrations, test with the flag on.
-4. Only then merge, in order: backend #60 → #61 → #62 → final; dashboard #33; app #76 → final.
+1. Render: Settings → Build & Deploy → Auto-Deploy, for backend, dashboard, PWA. Record On/Off.
+2. Backup with `ops/backup`, then restore into a separate empty database. Keep the output.
+3. Staging: deploy the PR branches to a staging service on a Neon branch, `migrate`, turn the flag on there, walk the journey.
+4. Merge in order: backend #60 → #61 → #62 → #63, dashboard #33, app #76 → #77. Then deploy backend → dashboard → PWA.
 
-## 5. Commands (PowerShell, owner's machine)
+All of it is in `ops/release/zad-release.ps1` (stages: check, backup, restore, test, pretend, merge, deploy, verify, rollback).
+That script has **not been run**.
 
-```powershell
-# Backup + restore drill (secrets stay in DPAPI, never in GitHub)
-cd zad-backend\ops\backup
-.\zad-backup-setup.ps1
-.\zad-backup.ps1
-.\zad-restore.ps1 -Backup <path-of-the-backup-file>   # restores into the separate empty database set in setup
+## 5. Merge notes
 
-# Read-only report of old partner-store orders (no writes)
-php artisan partners:online-commission-dry-run --json > dry-run.json
-
-# Migrations on staging / production (after merge, after backup)
-php artisan migrate --pretend   # review SQL first
-php artisan migrate --force
-```
-
-Rollback (no history rewrite, no deletion of financial records):
-
-```powershell
-git revert -m 1 <merge-commit>   # per merged PR, newest first, then push to main
-# Database: the new migrations refuse to roll back while they hold financial rows. Prefer turning
-# partners.financeV2Enabled off; restore from the verified backup only into a separate database.
-```
+- App PRs: the CI bot commits `build/web` on every branch, so stacked PRs conflict only on generated files. Resolved on
+  #77 by merging #76's branch and keeping #77's build (CI rebuilds it). If it recurs after #76 merges: merge `master` into
+  `partner-final-ui`, keep ours for `build/web`, push (no force).
+- Backend #63 is clean on top of #62.
 
 ## 6. Protected files
 
-No file under Moyasar, Apple Pay, payment controllers or payment keys changed in any branch
-(`git diff --name-only origin/main...HEAD | grep -iE "moyasar|apple|payment|checkout"` → no match in all three repos).
-Partner coupons hook into `OrderCouponController` (coupon endpoint) and the order observer, not into payment code.
+No Moyasar, Apple Pay, payment controller or payment key file changed in any branch:
+`git diff --name-only origin/main...HEAD | grep -iE "moyasar|apple|payment|checkout"` → no match (all three repos).

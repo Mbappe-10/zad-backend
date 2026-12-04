@@ -29,7 +29,7 @@ class PartnerTradeService
 
     public function saveProduct(PartnerFamily $family, array $data, ?UploadedFile $image, string $by, ?PartnerFamilyProduct $product = null): PartnerFamilyProduct
     {
-        $values = collect($data)->only(['name', 'description', 'price', 'is_active'])
+        $values = collect($data)->only(['name', 'description', 'price', 'is_active', 'commission_rate'])
             ->map(fn ($v) => is_string($v) ? trim($v) : $v)->all();
         if ($image) {
             $values['image'] = $this->dataUrl($image);
@@ -61,6 +61,7 @@ class PartnerTradeService
         return [
             'id' => $p->id, 'family_id' => $p->partner_family_id, 'name' => $p->name, 'description' => $p->description,
             'price' => (float) $p->price, 'stock' => (int) $p->stock, 'is_active' => (bool) $p->is_active,
+            'commission_rate' => $p->commission_rate !== null ? (float) $p->commission_rate : null,
             'created_by' => $p->created_by,
         ] + ($withImage ? ['image' => $p->image] : []);
     }
@@ -243,11 +244,17 @@ class PartnerTradeService
                 'cashier_name' => $cashier?->name,
                 'cashier_user_id' => $cashier?->id,
             ]);
+            $default = (float) ($partner->families_commission_rate ?? 20);
             foreach ($qty as $id => $q) {
                 $p = $products[$id];
+                $line = round((float) $p->price * $q, 2);
+                // The partner's share is frozen on the line: later rate changes never touch past sales.
+                $rate = $p->commission_rate !== null ? (float) $p->commission_rate : $default;
+                $commission = round($line * $rate / 100, 2);
                 PartnerSaleItem::query()->create([
                     'partner_sale_id' => $sale->id, 'partner_family_product_id' => $p->id, 'name' => $p->name,
-                    'qty' => $q, 'unit_price' => $p->price, 'line_total' => round((float) $p->price * $q, 2),
+                    'qty' => $q, 'unit_price' => $p->price, 'line_total' => $line,
+                    'commission_rate' => $rate, 'commission_amount' => $commission, 'family_amount' => round($line - $commission, 2),
                 ]);
                 $p->decrement('stock', $q);
             }
@@ -288,6 +295,8 @@ class PartnerTradeService
             'created_at' => $s->created_at?->toIso8601String(),
             'items' => $s->items->map(fn (PartnerSaleItem $i) => [
                 'name' => $i->name, 'qty' => (int) $i->qty, 'unit_price' => (float) $i->unit_price, 'line_total' => (float) $i->line_total,
+                'commission_rate' => (float) $i->commission_rate, 'commission_amount' => (float) $i->commission_amount,
+                'family_amount' => (float) $i->family_amount, 'settled' => $i->partner_settlement_id !== null,
             ])->values(),
         ];
     }

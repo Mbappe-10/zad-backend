@@ -1799,6 +1799,18 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->g
     Route::get('/sales/{sale}', [$c, 'sale'])->whereNumber('sale');
 });
 
+// Partner «المالية والمحاسبة».
+Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner/finance')->group(function (): void {
+    $c = \App\Http\Controllers\Api\App\PartnerFinanceController::class;
+    Route::get('/summary', [$c, 'summary']);
+    Route::get('/detail', [$c, 'detail'])->middleware('throttle:30,1');
+    Route::post('/settle', [$c, 'settle'])->middleware('throttle:20,1');
+    Route::get('/settlements', [$c, 'settlements']);
+    Route::get('/economics', [$c, 'economics']);
+    Route::post('/rates', [$c, 'rates'])->middleware('throttle:30,1');
+    Route::get('/stock', [$c, 'stock'])->middleware('throttle:30,1');
+});
+
 // Family portal (a partner's own families). Its own session token, never a Sanctum token.
 Route::prefix('v1/app/partner-family')->group(function (): void {
     $c = \App\Http\Controllers\Api\App\PartnerFamilyPortalController::class;
@@ -1818,6 +1830,7 @@ Route::prefix('v1/app/partner-family')->group(function (): void {
         Route::get('/supply', [$t, 'supply']);
         Route::post('/supply', [$t, 'storeSupply'])->middleware('throttle:30,1');
         Route::get('/sales', [$t, 'sales']);
+        Route::get('/dues', [$t, 'dues']);
         Route::post('/pin', [$c, 'changePin']);
         Route::post('/logout', [$c, 'logout']);
     });

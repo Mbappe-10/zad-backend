@@ -85,6 +85,12 @@ class PartnerFamilyTradeController extends Controller
         ]);
     }
 
+    /** «مستحقاتي»: what the partner owes me now, what it paid, and each payment. */
+    public function dues(Request $request): JsonResponse
+    {
+        return response()->json(['data' => app(\App\Services\Partners\PartnerFinanceService::class)->familyDues($this->family($request))]);
+    }
+
     private function input(Request $request, bool $creating): array
     {
         $req = $creating ? 'required' : 'sometimes';

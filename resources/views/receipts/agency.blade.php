@@ -83,7 +83,7 @@
 {{-- 6. ONE QR: ZATCA's when the seller is VAT-registered, otherwise the verification QR --}}
 <div class="c" style="margin-top:{{ $mm(12, 3) }}">
     @if($pdf)
-        <barcode code="{{ $d['qr'] }}" type="QR" size="{{ $d['qr_tax'] ? '1.05' : '1.25' }}" error="M" disableborder="1" />
+        <barcode code="{{ $d['qr'] }}" type="QR" size="{{ $d['qr_tax'] ? '1.6' : '1.7' }}" error="M" disableborder="1" />
     @elseif($qrSvg)
         {!! $qrSvg !!}
     @endif

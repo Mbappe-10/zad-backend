@@ -84,7 +84,7 @@ class PartnerAgencyInvoiceService
             'agency' => false,
             'title' => $tax ? 'فاتورة ضريبية مبسطة' : 'فاتورة بيع',
             'seller' => $set['legal'] ?: $set['name'], 'fl' => null, 'contract' => null, 'vat_number' => $tax['seller_vat_number'] ?? null,
-            'number' => $r->number, 'issued' => $r->issued_at, 'cashier' => $p['staff_name'], 'branch' => $p['channel_label'],
+            'number' => $r->number, 'issued' => $r->issued_at, 'cashier' => $p['staff_name'], 'branch' => null,
             'method' => $r->payment_method,
             'items' => collect($p['items'])->map(fn ($i) => ['name' => $i['name'] ?? '', 'qty' => (int) ($i['quantity'] ?? $i['qty'] ?? 1),
                 'price' => (float) ($i['unit_price'] ?? $i['price'] ?? 0),
@@ -118,7 +118,7 @@ class PartnerAgencyInvoiceService
         $temp = storage_path('app/private/agency-invoice-mpdf');
         File::ensureDirectoryExists($temp);
         $long = array_sum(array_map(fn ($i) => (int) ceil(mb_strlen($i['name']) / 22), $d['items']));
-        $height = 215 + 7 * $long + ($d['vat'] !== null ? 12 : 0) + ($d['partner']['logo'] ? 24 : 0) + ($d['agency'] ? 20 : 0);
+        $height = 200 + 7 * $long + ($d['vat'] !== null ? 12 : 0) + ($d['partner']['logo'] ? 24 : 0) + ($d['agency'] ? 20 : 0);
         $pdf = new Mpdf(['mode' => 'utf-8', 'format' => [80, $height], 'tempDir' => $temp, 'autoScriptToLang' => true, 'autoLangToFont' => true,
             'margin_left' => 4, 'margin_right' => 4, 'margin_top' => 4, 'margin_bottom' => 4]);
         $pdf->SetDirectionality('rtl');

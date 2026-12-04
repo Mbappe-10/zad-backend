@@ -123,6 +123,10 @@ class PartnerWithdrawalTest extends TestCase
         $this->par()->postJson("/api/v1/app/partner/finance/withdrawals/{$id}/pay", ['reference' => 'TRX-1', 'proof' => self::png()])
             ->assertOk()->assertJsonPath('data.status', 'paid_awaiting_ack');
         $this->assertNotNull(DB::table('partner_settlement_requests')->where('id', $id)->value('payout_proof'));   // the transfer proof stays
+        $this->app['auth']->forgetGuards();
+        $this->fam()->postJson("/api/v1/app/partner-family/withdrawals/{$id}/acknowledge", ['signature' => self::$SIG])->assertOk();
+        @mkdir(base_path('ci-previews'), 0777, true);
+        file_put_contents(base_path('ci-previews/payout-receipt-bank.pdf'), $this->fam()->get("/api/v1/app/partner-family/withdrawals/{$id}/receipt.pdf")->assertOk()->getContent());
     }
 
     public function test_reject_frees_the_reserved_due(): void

@@ -27,7 +27,7 @@
         <td class="n" style="font-size:{{ $pdf ? '13pt' : '20px' }};border-bottom:{{ $pdf ? '0.6mm' : '2px' }} solid #000">{{ $money($sales->sum('total')) }} SAR</td></tr>
 </table>
 <div class="c" style="margin-top:{{ $pdf ? '3mm' : '12px' }}">
-    @if($pdf)<barcode code="{{ $url }}" type="QR" size="1.25" error="M" disableborder="1" />@else{!! $qr !!}@endif
+    @if($pdf)<barcode code="{{ $url }}" type="QR" size="1.7" error="M" disableborder="1" />@else{!! $qr !!}@endif
     <div class="b" style="font-size:{{ $pdf ? '8.5pt' : '13px' }}">امسح لفتح جميع الفواتير</div>
 </div>
 <div class="c mu" style="margin-top:2mm;font-size:{{ $pdf ? '7.5pt' : '12px' }}">Powered by ZAD Sync</div>

@@ -42,10 +42,9 @@
 <div class="hr"></div>
 <table>
     <tr><td class="mu">البائع</td><td style="text-align:left" class="b">{{ $d['seller']['store'] }}</td></tr>
-    @if($d['seller']['owner'])<tr><td class="mu">صاحبة المنشأة</td><td style="text-align:left" class="b">{{ $d['seller']['owner'] }}</td></tr>@endif
     @if($d['seller']['fl'])<tr><td class="mu">وثيقة العمل الحر</td><td class="n">{{ $d['seller']['fl'] }}</td></tr>@endif
     <tr><td class="mu">الوكيل بالعمولة</td><td style="text-align:left" class="b">{{ $d['agent']['legal'] ?: $d['agent']['name'] }}</td></tr>
-    @if($d['agent']['unified'])<tr><td class="mu">الرقم الموحد</td><td class="n">{{ $d['agent']['unified'] }}</td></tr>@endif
+    @if($d['agent']['unified'])<tr><td class="mu">السجل التجاري / الرقم الموحد</td><td class="n">{{ $d['agent']['unified'] }}</td></tr>@endif
 </table>
 <div class="note">يبيع الوكيل باسم البائع ولحسابه بموجب عقد وكالة بالعمولة رقم <b dir="ltr">{{ $d['contract'] }}</b></div>
 <div class="hr"></div>
@@ -69,15 +68,18 @@
 </table>
 @if(! $d['vat_on'])<div class="c mu small" style="margin-top:4px">البائع غير مسجّل في ضريبة القيمة المضافة</div>@endif
 @if($d['address'])<div class="hr"></div><div class="c mu">{{ $d['address'] }}</div>@endif
+@if($d['vat_on'])
 <div class="c" style="margin-top:{{ $pdf ? '2.5mm' : '12px' }}">
-    @if($pdf)
-        <barcode code="{{ $d['zatca_qr'] ?: $d['url'] }}" type="QR" size="0.8" error="M" disableborder="1" />
-    @elseif($qrSvg)
-        {!! $qrSvg !!}
-    @endif
-    <div class="small mu">{{ $d['vat_on'] ? 'رمز هيئة الزكاة والضريبة والجمارك' : 'امسح الرمز واحتفظ بفاتورتك على جوالك' }}</div>
+    @if($pdf)<barcode code="{{ $d['zatca_qr'] }}" type="QR" size="0.75" error="M" disableborder="1" />@elseif($zatcaSvg){!! $zatcaSvg !!}@endif
+    <div class="small mu">رمز الفاتورة الإلكترونية — هيئة الزكاة والضريبة والجمارك</div>
+</div>
+@endif
+<div class="c" style="margin-top:{{ $pdf ? '2.5mm' : '12px' }}">
+    @if($pdf)<barcode code="{{ $d['url'] }}" type="QR" size="0.75" error="M" disableborder="1" />@elseif($qrSvg){!! $qrSvg !!}@endif
+    <div class="small mu">كود التحقق: امسح الرمز وافتح فاتورتك الرقمية</div>
 </div>
 <div class="c b" style="margin-top:{{ $pdf ? '2mm' : '10px' }}">شكراً لزيارتكم {{ $d['agent']['name'] }}</div>
+<div class="c mu small" style="margin-top:{{ $pdf ? '1.5mm' : '6px' }}">Powered by ZAD Sync</div>
 @if(! $pdf)
     <div class="acts">
         <a href="{{ $d['pdf_url'] }}">تنزيل PDF</a>

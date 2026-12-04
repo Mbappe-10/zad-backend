@@ -39,10 +39,15 @@ class PartnerAgencyInvoiceTest extends TestCase
         $this->assertStringContainsString($sale['invoice_number'], $html);
         $this->assertStringContainsString('مطبخ أم محمد', $html);
         $this->assertStringContainsString('الوكيل بالعمولة', $html);
-        $this->assertStringContainsString('فاتورة بيع', $html);
+        $this->assertStringContainsString('فاتورة بيع بالوكالة', $html);
+        $this->assertStringContainsString('Powered by ZAD Sync', $html);
+        $this->assertStringContainsString('كود التحقق', $html);
+        $this->assertStringNotContainsString('صاحبة المنشأة', $html);                 // no personal data on the public copy
         $this->assertStringContainsString('البائع غير مسجّل في ضريبة القيمة المضافة', $html);
         $pdf = $this->get('/a/'.$token.'/pdf')->assertOk();
         $this->assertSame('%PDF', substr($pdf->getContent(), 0, 4));
+        @mkdir(storage_path('app/previews'), 0777, true);
+        file_put_contents(storage_path('app/previews/agency-invoice-unregistered.pdf'), $pdf->getContent());
         $this->get('/a/'.str_repeat('x', 40))->assertNotFound();
     }
 
@@ -56,7 +61,9 @@ class PartnerAgencyInvoiceTest extends TestCase
         $this->assertStringContainsString('فاتورة ضريبية مبسطة', $html);
         $this->assertStringContainsString('ضريبة القيمة المضافة (15%)', $html);
         $this->assertStringContainsString('310000000000003', $html);
-        $this->assertStringContainsString('<svg', $html);                          // ZATCA QR
+        $this->assertSame(2, substr_count($html, '<svg'));
+        @mkdir(storage_path('app/previews'), 0777, true);
+        file_put_contents(storage_path('app/previews/agency-invoice-vat.pdf'), $this->get('/a/'.basename($sale['public_url']).'/pdf')->assertOk()->getContent());                             // ZATCA QR + verification QR
     }
 
     public function test_menu_screen_shows_the_agency_invoice_qr_right_after_the_sale(): void

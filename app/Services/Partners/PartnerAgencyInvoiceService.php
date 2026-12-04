@@ -51,9 +51,10 @@ class PartnerAgencyInvoiceService
             'number' => $sale->invoice_number,
             'order' => PartnerSale::query()->where('partner_account_id', $sale->partner_account_id)->where('id', '<=', $sale->id)->count(),
             'issued' => $sale->created_at?->copy()->timezone('Asia/Riyadh'),
-            'title' => $vatOn ? 'فاتورة ضريبية مبسطة' : 'فاتورة بيع',
+            'title' => $vatOn ? 'فاتورة ضريبية مبسطة' : 'فاتورة بيع بالوكالة',
             'vat_on' => $vatOn,
-            'seller' => ['store' => $seller['store_name'] ?? '', 'owner' => $seller['owner_name'] ?? '',
+            // Public copy: the seller's trade name and documents only, never the owner's personal data.
+            'seller' => ['store' => $seller['store_name'] ?? '',
                 'fl' => $seller['fl_number'] ?? null, 'vat' => $seller['vat_number'] ?? null],
             'agent' => ['name' => $agent['name'] ?? '', 'legal' => $agent['legal_name'] ?? null, 'unified' => $agent['unified_number'] ?? null,
                 'logo' => is_string($agent['logo'] ?? null) && str_starts_with($agent['logo'], 'data:image/') ? $agent['logo'] : null],
@@ -76,7 +77,7 @@ class PartnerAgencyInvoiceService
         $d = $this->data($sale);
         $temp = storage_path('app/private/agency-invoice-mpdf');
         File::ensureDirectoryExists($temp);
-        $height = 150 + 9 * count($d['items']) + ($d['vat_on'] ? 30 : 0) + ($d['agent']['logo'] ? 22 : 0);
+        $height = 165 + 9 * count($d['items']) + ($d['vat_on'] ? 62 : 0) + ($d['agent']['logo'] ? 22 : 0);
         $pdf = new Mpdf(['mode' => 'utf-8', 'format' => [80, $height], 'tempDir' => $temp, 'autoScriptToLang' => true, 'autoLangToFont' => true,
             'margin_left' => 4, 'margin_right' => 4, 'margin_top' => 4, 'margin_bottom' => 4]);
         $pdf->SetDirectionality('rtl');
@@ -86,7 +87,7 @@ class PartnerAgencyInvoiceService
             $pdf->imageVars['logo'] = base64_decode($m[1]);
             $logo = 'var:logo';
         }
-        $pdf->WriteHTML(view('receipts.agency', ['d' => $d, 'pdf' => true, 'logo' => $logo, 'qrSvg' => null])->render());
+        $pdf->WriteHTML(view('receipts.agency', ['d' => $d, 'pdf' => true, 'logo' => $logo, 'qrSvg' => null, 'zatcaSvg' => null])->render());
 
         return $pdf->Output('', 'S');
     }
@@ -94,8 +95,9 @@ class PartnerAgencyInvoiceService
     public function html(PartnerSale $sale): string
     {
         $d = $this->data($sale);
-        $qr = app(\App\Services\App\StoreTaxService::class)->qrSvg($d['zatca_qr'] ?: $d['url'], 170);
+        $tax = app(\App\Services\App\StoreTaxService::class);
 
-        return view('receipts.agency', ['d' => $d, 'pdf' => false, 'logo' => $d['agent']['logo'], 'qrSvg' => $qr])->render();
+        return view('receipts.agency', ['d' => $d, 'pdf' => false, 'logo' => $d['agent']['logo'],
+            'qrSvg' => $tax->qrSvg($d['url'], 150), 'zatcaSvg' => $d['zatca_qr'] ? $tax->qrSvg($d['zatca_qr'], 150) : null])->render();
     }
 }

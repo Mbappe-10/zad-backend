@@ -225,7 +225,10 @@ class FamilyCashierController extends Controller
         $store = $this->store($request);
         $this->requireFeature($store, 'quick_sale');
         $products = Product::query()->where('store_id', $store->id)->whereNull('deleted_at')
-            ->where('status', '!=', 'archived')->latest()->get();
+            ->where('status', '!=', 'archived')
+            // A partner's families' products sell at the cashier through «منتجات الأسر» (agency invoice), never here.
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('products', 'partner_family_product_id'), fn ($q) => $q->whereNull('partner_family_product_id'))
+            ->latest()->get();
 
         return response()->json(['data' => $products->map(function (Product $p): array {
             $first = is_array($p->images) ? ($p->images[0] ?? null) : null;

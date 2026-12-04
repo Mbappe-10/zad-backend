@@ -142,7 +142,7 @@ class PartnerTradeService
                     'reject_reason' => $rejected > 0 ? trim((string) $d['reason']) : null,
                 ]);
                 if ($accepted > 0) {
-                    PartnerFamilyProduct::query()->whereKey($item->partner_family_product_id)->increment('stock', $accepted);
+                    PartnerFamilyProduct::query()->whereKey($item->partner_family_product_id)->first()?->increment('stock', $accepted);
                 }
             }
             $request->update(['status' => 'received', 'received_at' => now(), 'received_by' => $actorId]);
@@ -211,7 +211,7 @@ class PartnerTradeService
         $contract = $this->contractFor($family);
         abort_unless($contract !== null, 409, 'الأسرة ما وقّعت عقد الوكالة الحالي. البيع باسمها يتفعّل بعد توقيعها.');
 
-        return DB::transaction(function () use ($partner, $family, $lines, $method, $cashier, $contract): PartnerSale {
+        $sale = DB::transaction(function () use ($partner, $family, $lines, $method, $cashier, $cashierName, $contract): PartnerSale {
             // One sale at a time per partner keeps invoice numbers gapless and unique.
             PartnerAccount::query()->whereKey($partner->id)->lockForUpdate()->first();
             $ids = collect($lines)->pluck('product_id')->unique()->values();
@@ -224,62 +224,99 @@ class PartnerTradeService
                 throw ValidationException::withMessages(['items' => ['الفاتورة لأسرة وحدة بس. أنهِ فاتورة هذي الأسرة، وابدأ فاتورة جديدة للأسرة الثانية.']]);
             }
             $qty = collect($lines)->groupBy('product_id')->map(fn ($g) => (int) $g->sum('qty'));
-            $subtotal = 0.0;
+            $stock = app(PartnerStockService::class);
+            $default = (float) ($partner->families_commission_rate ?? 20);
+            $rows = [];
             foreach ($qty as $id => $q) {
                 $p = $products[$id];
                 abort_if(! $p->is_active, 409, "«{$p->name}» موقوف.");
-                abort_if($q < 1 || $q > $p->stock, 409, "الكمية المتوفرة من «{$p->name}» {$p->stock} بس.");
-                $subtotal += round((float) $p->price * $q, 2);
+                // Online orders hold their units, and expired units never sell (FEFO).
+                $sellable = $stock->sellable($p);
+                if ($q < 1 || $q > $sellable) {
+                    $expired = $stock->expiredOnShelf($p);
+                    abort(409, "المتاح للبيع من «{$p->name}» {$sellable} بس"
+                        .($expired > 0 ? " ({$expired} منتهية الصلاحية)" : '')
+                        .((int) $p->reserved > 0 ? " ({$p->reserved} محجوزة لطلبات أونلاين)" : '').'.');
+                }
+                $rows[] = ['product' => $p, 'qty' => $q, 'unit_price' => (float) $p->price,
+                    'rate' => $p->commission_rate !== null ? (float) $p->commission_rate : $default, 'zad_rate' => 0.0];
             }
-            // Prices are what the customer pays. With a VAT number the 15% is inside them.
-            $total = round($subtotal, 2);
-            $vat = $family->vat_number ? round($total * 15 / 115, 2) : 0.0;
-            $seq = (int) PartnerSale::query()->where('partner_account_id', $partner->id)->max('sequence') + 1;
-            $brand = $this->families->brand($partner);
-            $sale = PartnerSale::query()->create([
-                'partner_account_id' => $partner->id,
-                'partner_family_id' => $family->id,
-                'sequence' => $seq,
-                'invoice_number' => sprintf('AGI-%d-%06d', $partner->id, $seq),
-                'contract_number' => $contract->contract_number,
-                'seller' => [
-                    'owner_name' => $family->owner_name, 'store_name' => $family->store_name,
-                    'fl_number' => $family->fl_number, 'vat_number' => $family->vat_number,
-                ],
-                'agent' => [
-                    'name' => $brand['name'], 'legal_name' => $partner->legal_name,
-                    'unified_number' => $partner->unified_number, 'logo' => $brand['logo'],
-                ],
-                'subtotal' => round($total - $vat, 2),
-                'vat' => $vat,
-                'total' => $total,
-                'payment_method' => $method,
-                'cashier_name' => $cashierName ?? $cashier?->name,
-                'cashier_user_id' => $cashier?->id,
-            ]);
-            $default = (float) ($partner->families_commission_rate ?? 20);
-            foreach ($qty as $id => $q) {
-                $p = $products[$id];
-                $line = round((float) $p->price * $q, 2);
-                // The partner's share is frozen on the line: later rate changes never touch past sales.
-                $rate = $p->commission_rate !== null ? (float) $p->commission_rate : $default;
-                $commission = round($line * $rate / 100, 2);
-                PartnerSaleItem::query()->create([
-                    'partner_sale_id' => $sale->id, 'partner_family_product_id' => $p->id, 'name' => $p->name,
-                    'qty' => $q, 'unit_price' => $p->price, 'line_total' => $line,
-                    'commission_rate' => $rate, 'commission_amount' => $commission, 'family_amount' => round($line - $commission, 2),
-                ]);
-                $p->decrement('stock', $q);
-            }
-            if ($family->vat_number) {
-                $sale->update(['qr' => $this->zatcaQr($family->store_name, $family->vat_number, $sale->created_at, $total, $vat)]);
-            }
-            $what = collect($qty)->map(fn ($q, $id) => "{$q} × {$products[$id]->name}")->implode('، ');
-            app(PartnerFamilyNotifier::class)->send($family, 'sale', 'انباع لك: '.$what,
-                'بقيمة '.number_format($total, 2).' ر.س • فاتورة '.$sale->invoice_number);
 
-            return $sale->fresh('items');
+            return $this->issue($partner, $family, $contract->contract_number, $family->vat_number, $rows,
+                ['payment_method' => $method, 'cashier_name' => $cashierName ?? $cashier?->name, 'cashier_user_id' => $cashier?->id,
+                    'channel' => 'pos'], true);
         });
+        app(PartnerFamilyNotifier::class)->send($family, 'sale', 'انباع لك: '.$sale->items->map(fn ($i) => "{$i->qty} × {$i->name}")->implode('، '),
+            'بقيمة '.number_format((float) $sale->total, 2).' ر.س • فاتورة '.$sale->invoice_number);
+        foreach ($sale->items as $i) {
+            if ($i->partner_family_product_id && ($p = PartnerFamilyProduct::query()->find($i->partner_family_product_id))) {
+                app(PartnerOnlineCatalogService::class)->sync($p);
+            }
+        }
+
+        return $sale;
+    }
+
+    /**
+     * Builds one agency invoice for one family (cashier or online). Must run inside a transaction that holds
+     * the partner row lock. $rows: product, qty, unit_price, rate (partner share %), zad_rate (ZAD Sync % owed
+     * by the partner, 0 at the cashier). Everything is frozen on the invoice lines.
+     *
+     * @param array<int, array{product: PartnerFamilyProduct, qty: int, unit_price: float, rate: float, zad_rate: float}> $rows
+     */
+    public function issue(PartnerAccount $partner, PartnerFamily $family, string $contractNumber, ?string $vatNumber,
+        array $rows, array $meta, bool $deductStock): PartnerSale
+    {
+        $total = round(array_sum(array_map(fn ($r) => round($r['unit_price'] * $r['qty'], 2), $rows)), 2);
+        // Prices are what the customer pays. With a VAT number (as frozen) the 15% is inside them.
+        $vat = $vatNumber ? round($total * 15 / 115, 2) : 0.0;
+        $seq = (int) PartnerSale::query()->where('partner_account_id', $partner->id)->max('sequence') + 1;
+        $brand = $this->families->brand($partner);
+        $sale = PartnerSale::query()->create([
+            'partner_account_id' => $partner->id,
+            'partner_family_id' => $family->id,
+            'sequence' => $seq,
+            'invoice_number' => sprintf('AGI-%d-%06d', $partner->id, $seq),
+            'contract_number' => $contractNumber,
+            'seller' => [
+                'owner_name' => $family->owner_name, 'store_name' => $family->store_name,
+                'fl_number' => $family->fl_number, 'vat_number' => $vatNumber,
+            ],
+            'agent' => [
+                'name' => $brand['name'], 'legal_name' => $partner->legal_name,
+                'unified_number' => $partner->unified_number, 'logo' => $brand['logo'],
+            ],
+            'subtotal' => round($total - $vat, 2),
+            'vat' => $vat,
+            'total' => $total,
+            'payment_method' => $meta['payment_method'],
+            'cashier_name' => $meta['cashier_name'] ?? null,
+            'cashier_user_id' => $meta['cashier_user_id'] ?? null,
+            'channel' => $meta['channel'] ?? 'pos',
+            'order_id' => $meta['order_id'] ?? null,
+            'payment_reference' => $meta['payment_reference'] ?? null,
+        ]);
+        foreach ($rows as $r) {
+            $p = $r['product'];
+            $lineH = (int) round($r['unit_price'] * $r['qty'] * 100);
+            $commH = (int) round($lineH * $r['rate'] / 100);
+            // ZAD Sync's share comes out of the PARTNER's commission, never out of the family's due.
+            $zadH = (int) round($lineH * $r['zad_rate'] / 100);
+            PartnerSaleItem::query()->create([
+                'partner_sale_id' => $sale->id, 'partner_family_product_id' => $p->id, 'name' => $p->name,
+                'qty' => $r['qty'], 'unit_price' => $r['unit_price'], 'line_total' => $lineH / 100,
+                'commission_rate' => $r['rate'], 'commission_amount' => $commH / 100, 'family_amount' => ($lineH - $commH) / 100,
+                'zad_rate' => $r['zad_rate'], 'zad_commission' => $zadH / 100,
+            ]);
+            if ($deductStock) {
+                $p->decrement('stock', $r['qty']);
+            }
+        }
+        if ($vatNumber) {
+            $sale->update(['qr' => $this->zatcaQr($family->store_name, $vatNumber, $sale->created_at, $total, $vat)]);
+        }
+
+        return $sale->fresh('items');
     }
 
     /** ZATCA simplified invoice QR (TLV, base64): seller, VAT number, time, total, VAT. */

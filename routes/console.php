@@ -196,3 +196,10 @@ Artisan::command('partners:coupon-expiry', function (): void {
 })->purpose('Notify partners about store coupons that expire soon or expired');
 
 Schedule::command('partners:coupon-expiry')->hourly()->withoutOverlapping();
+
+// P1.5: units held by online orders left unpaid go back on sale (the order itself is untouched).
+Artisan::command('partners:release-stale-reservations {--minutes=120}', function (): void {
+    $n = app(\App\Services\Partners\PartnerOnlineOrderService::class)->releaseStale((int) $this->option('minutes'));
+    $this->info("released {$n} orders");
+})->purpose('Release partner online reservations of unpaid orders past the hold time');
+\Illuminate\Support\Facades\Schedule::command('partners:release-stale-reservations')->everyTenMinutes()->withoutOverlapping();

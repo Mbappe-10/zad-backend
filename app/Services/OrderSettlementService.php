@@ -133,8 +133,16 @@ class OrderSettlementService
             $driverGross = max(round((float) $order->delivery_fee, 2), 0);
 
             $gate = app(\App\Services\App\PlatformOperationGate::class);
+            // ZAD_PARTNER_STORE_COMMISSION: a partner's store is not a direct family. Its order carries the
+            // partner's ZAD Sync rate frozen when it was placed; the direct families' rules never apply to it.
+            $partnerTerms = \Illuminate\Support\Facades\Schema::hasTable('partner_order_terms')
+                ? \App\Models\PartnerOrderTerm::query()->where('order_id', $order->id)->first()
+                : null;
             if (! $gate->enabled('finance', 'commissionsEnabled', true)) {
                 [$familyCommission, $familyRule] = [0.0, null];
+            } elseif ($partnerTerms !== null) {
+                $familyCommission = min(round((int) round($familyGross * 100) * (float) $partnerTerms->zad_rate / 100) / 100, $familyGross);
+                $familyRule = null;
             } else {
                 $defaultFamilyPct = $gate->number(
                     'finance',
@@ -211,6 +219,11 @@ class OrderSettlementService
                     'driver_funded_discount' => $driverFundedDiscount,
                     'prepared_at' => now()->toISOString(),
                     'family_rule_id' => $familyRule?->id,
+                    'partner_terms' => $partnerTerms ? [
+                        'model' => 'partner_store', 'partner_account_id' => $partnerTerms->partner_account_id,
+                        'zad_rate' => (float) $partnerTerms->zad_rate, 'rate_source' => $partnerTerms->rate_source,
+                        'basis' => $partnerTerms->basis, 'channel' => $partnerTerms->channel,
+                    ] : null,
                     'driver_rule_id' => $driverRule?->id,
                     'family_base' => $familyGross,
                     'driver_base' => $driverGross,

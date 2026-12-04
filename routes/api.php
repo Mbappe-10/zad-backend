@@ -1809,6 +1809,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->g
     Route::get('/sales/{sale}/returnable', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'returnable'])->whereNumber('sale');
     Route::post('/sales/{sale}/returns', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'store'])->whereNumber('sale')->middleware('throttle:30,1');
     Route::get('/returns', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'index']);
+    Route::get('/online-products', [\App\Http\Controllers\Api\App\PartnerOnlineStoreController::class, 'index']);
+    Route::post('/online-products/publish', [\App\Http\Controllers\Api\App\PartnerOnlineStoreController::class, 'publish'])->middleware('throttle:30,1');
+    Route::post('/online-products/hide', [\App\Http\Controllers\Api\App\PartnerOnlineStoreController::class, 'hide'])->middleware('throttle:30,1');
+    Route::post('/online-products/publish-all', [\App\Http\Controllers\Api\App\PartnerOnlineStoreController::class, 'publishAll'])->middleware('throttle:10,1');
+    Route::get('/finance/wallet', [\App\Http\Controllers\Api\App\PartnerOnlineStoreController::class, 'wallet']);
 });
 
 // Partner «المالية والمحاسبة».
@@ -1831,6 +1836,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner/fina
 });
 
 // Family portal (a partner's own families). Its own session token, never a Sanctum token.
+Route::get('v1/app/partner-products/{product}/image', [\App\Http\Controllers\Api\App\PartnerOnlineStoreController::class, 'image'])->whereNumber('product')->middleware('throttle:240,1');
 Route::prefix('v1/app/partner-family')->group(function (): void {
     $c = \App\Http\Controllers\Api\App\PartnerFamilyPortalController::class;
     Route::get('/invite/{token}', [$c, 'invite'])->where('token', '[A-Za-z0-9]{32}')->middleware('throttle:60,1');

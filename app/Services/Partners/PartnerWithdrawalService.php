@@ -101,7 +101,9 @@ class PartnerWithdrawalService
             abort_unless($family->status === 'active', 403, 'السحب يتفعّل بعد ما يوافق '.$name.' على حسابك.');
             $open = PartnerSettlementRequest::query()->where('partner_family_id', $family->id)
                 ->where(fn ($q) => $q->whereIn('status', PartnerSettlementRequest::OPEN)->orWhere('status', 'pending'))->first();
-            abort_if($open !== null, 409, 'عندك طلب سحب مفتوح'.($open->number ? " ({$open->number})" : '').'. ينتظر '.$name.'.');
+            if ($open !== null) {
+                abort(409, 'عندك طلب سحب مفتوح'.($open->number ? " ({$open->number})" : '').'. ينتظر '.$name.'.');
+            }
             $b = $this->balances($family);
             if ($b['available'] < $b['minimum']) {
                 abort(422, 'الحد الأدنى للسحب '.number_format($b['minimum'], 2).' ر.س، والمتاح لك الحين '.number_format($b['available'], 2).' ر.س.');

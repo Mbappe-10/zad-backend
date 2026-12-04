@@ -404,4 +404,26 @@ class PartnerReturnsSettlementsTest extends TestCase
             }
         }
     }
+
+    // Settlements recorded before the payout step are not «paid» until the family confirms them.
+    public function test_legacy_settlements_stay_unverified_until_the_family_signs(): void
+    {
+        $cake = $this->product('كيكة', 10, 5);
+        $this->sellLines([['product_id' => $cake, 'qty' => 2]]); // due 16
+        $sid = $this->settle();
+        DB::table('partner_settlements')->where('id', $sid)->update(['status' => 'legacy_unverified']);
+        $dues = $this->fam()->getJson('/api/v1/app/partner-family/dues')->json('data');
+        $this->assertEqualsWithDelta(0, $dues['paid'], 0.001);
+        $this->assertEqualsWithDelta(16, $dues['legacy_unverified'], 0.001);
+        $this->assertEqualsWithDelta(0, $dues['in_process'], 0.001);
+        $this->assertSame('legacy', $dues['settlements'][0]['payout']['method']);
+        $this->assertFalse($dues['settlements'][0]['payout']['verified']);
+
+        $this->fam()->postJson("/api/v1/app/partner-family/settlements/{$sid}/acknowledge", ['signature' => self::SIG, 'accepted' => true])->assertOk();
+        $dues = $this->fam()->getJson('/api/v1/app/partner-family/dues')->json('data');
+        $this->assertEqualsWithDelta(16, $dues['paid'], 0.001);
+        $this->assertEqualsWithDelta(0, $dues['legacy_unverified'], 0.001);
+        $this->assertTrue($dues['settlements'][0]['payout']['verified']);
+        $this->assertSame('legacy_unverified', DB::table('partner_settlements')->where('id', $sid)->value('status')); // status never rewritten
+    }
 }

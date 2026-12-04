@@ -243,12 +243,16 @@ class PartnerFinanceService
             })->values();
         $pending = \App\Models\PartnerSettlementRequest::query()->where('partner_family_id', $family->id)->where('status', 'pending')->latest('id')->first();
         $paid = (float) \App\Models\PartnerSettlementPayout::query()->where('partner_family_id', $family->id)->sum('amount');
-        $inProcess = $settlements->whereNotIn('status', ['cancelled'])->whereNull('payout')->sum('due');
+        $legacy = $settlements->where('status', 'legacy_unverified');
+        // Legacy records count as paid only once the family signed its receipt; until then they are shown apart.
+        $paid += (float) $legacy->whereNotNull('acknowledged_at')->sum('due');
+        $inProcess = $settlements->whereNotIn('status', ['cancelled', 'legacy_unverified'])->whereNull('payout')->sum('due');
 
         return [
             'unpaid' => round($open, 2),
             'in_process' => round((float) $inProcess, 2),
             'paid' => round($paid, 2),
+            'legacy_unverified' => round((float) $legacy->whereNull('acknowledged_at')->sum('due'), 2),
             'settlements' => $settlements,
             'pending_request' => $pending ? ['amount' => (float) $pending->amount, 'at' => $pending->created_at?->toIso8601String()] : null,
             'request_wait_days' => PartnerSettlementService::requestWaitDays(),

@@ -110,6 +110,7 @@ class PartnerRecordsProtectionTest extends TestCase
         $cake = $this->product('كيكة', 10, 5);
         $this->sell($cake, 2);
         $sid = $this->par()->postJson('/api/v1/app/partner/finance/settle', ['family_ids' => [$this->familyId]])->assertCreated()->json('data.id');
+        $this->payOut($sid);
         $this->fam()->postJson("/api/v1/app/partner-family/settlements/{$sid}/acknowledge", ['signature' => self::SIG, 'accepted' => true])->assertOk();
 
         return ['settlement' => $sid, 'partner' => PartnerAccount::query()->value('id')];
@@ -123,6 +124,15 @@ class PartnerRecordsProtectionTest extends TestCase
     }
 
     // TEST-001
+    /** Statement → family approval → payout approval → cash payout, so the family can sign its receipt. */
+    private function payOut(int $sid): void
+    {
+        $this->fam()->postJson("/api/v1/app/partner-family/settlements/{$sid}/approve", ['signature' => self::SIG, 'accepted' => true])->assertOk();
+        $this->par()->postJson("/api/v1/app/partner/finance/settlements/{$sid}/approve", ['pin' => '4821'])->assertOk();
+        $due = collect($this->par()->getJson('/api/v1/app/partner/finance/settlements')->json('data'))->firstWhere('id', $sid)['families'][0]['due'];
+        $this->par()->postJson("/api/v1/app/partner/finance/settlements/{$sid}/pay", ['family_id' => $this->familyId, 'method' => 'cash', 'amount' => $due])->assertOk();
+    }
+
     public function test_partner_with_financial_records_cannot_be_deleted(): void
     {
         $ids = $this->seedRecords();
@@ -159,7 +169,7 @@ class PartnerRecordsProtectionTest extends TestCase
         $this->assertBlocked(fn () => DB::table('partner_agency_templates')->delete());
         $this->assertBlocked(fn () => DB::table('partner_family_products')->delete());
         $this->assertEqualsWithDelta($total, (float) DB::table('partner_sale_items')->sum('line_total'), 0.001);
-        $this->assertSame(1, DB::table('partner_settlement_acks')->count());
+        $this->assertSame(2, DB::table('partner_settlement_acks')->count()); // statement approval + receipt
         $this->assertSame(1, DB::table('partner_agency_signatures')->count());
     }
 

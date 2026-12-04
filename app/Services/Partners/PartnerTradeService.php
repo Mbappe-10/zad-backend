@@ -68,6 +68,14 @@ class PartnerTradeService
 
     /* ---------------------------------------------------------------- supply */
 
+    /** «إلغاء العمليات غير المكتملة»: the family withdraws a supply request the partner has not received yet. */
+    public function cancelSupply(PartnerFamily $family, int $id): void
+    {
+        $request = PartnerSupplyRequest::query()->whereKey($id)->where('partner_family_id', $family->id)->firstOrFail();
+        abort_unless($request->status === 'pending', 409, 'ما ينلغي توريد استلمه الشريك أو رفضه.');
+        $request->update(['status' => 'cancelled']);
+    }
+
     /** @param array<int, array{product_id:int, qty:int, expires_on?:string|null}> $items */
     public function requestSupply(PartnerFamily $family, array $items, ?string $note): PartnerSupplyRequest
     {
@@ -300,6 +308,9 @@ class PartnerTradeService
             'family_id' => $s->partner_family_id, 'seller' => $s->seller, 'agent' => $s->agent,
             'subtotal' => (float) $s->subtotal, 'vat' => (float) $s->vat, 'total' => (float) $s->total,
             'payment_method' => $s->payment_method, 'cashier_name' => $s->cashier_name, 'qr' => $s->qr,
+            // Credit notes on this invoice (the invoice itself never changes).
+            'returns' => \App\Models\PartnerReturn::query()->where('partner_sale_id', $s->id)->orderBy('id')->get(['id', 'number', 'total', 'created_at'])
+                ->map(fn ($r) => ['id' => $r->id, 'number' => $r->number, 'total' => (float) $r->total, 'at' => $r->created_at?->toIso8601String()])->values(),
             'created_at' => $s->created_at?->toIso8601String(),
             'items' => $s->items->map(fn (PartnerSaleItem $i) => [
                 'name' => $i->name, 'qty' => (int) $i->qty, 'unit_price' => (float) $i->unit_price, 'line_total' => (float) $i->line_total,

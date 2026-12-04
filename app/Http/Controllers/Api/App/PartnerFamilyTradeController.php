@@ -97,6 +97,64 @@ class PartnerFamilyTradeController extends Controller
         return response()->json(['data' => ['amount' => (float) $r->amount], 'message' => 'وصل طلب التسوية للشريك.'], 201);
     }
 
+    public function approveStatement(Request $request, int $settlement): JsonResponse
+    {
+        $data = $request->validate(['signature' => ['required', 'string', 'max:400000'], 'accepted' => ['accepted']],
+            ['accepted.accepted' => 'لازم توافقين على الكشف.', 'signature.required' => 'وقّعي أولاً.']);
+        app(\App\Services\Partners\PartnerSettlementService::class)->approveStatement($this->family($request), $settlement, $data['signature'], $request->ip());
+
+        return response()->json(['message' => 'تمت موافقتك على الكشف. هذي موافقة على المبالغ، مو إقرار استلام.']);
+    }
+
+    public function disputeStatement(Request $request, int $settlement): JsonResponse
+    {
+        $reason = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:300']], ['reason.required' => 'اكتبي سبب الاعتراض.'])['reason'];
+        app(\App\Services\Partners\PartnerSettlementService::class)->disputeStatement($this->family($request), $settlement, $reason, $request->ip());
+
+        return response()->json(['message' => 'وصل اعتراضك للشريك.']);
+    }
+
+    public function statementLines(Request $request, int $settlement): JsonResponse
+    {
+        $family = $this->family($request);
+        $s = \App\Models\PartnerSettlement::query()->whereKey($settlement)->where('partner_account_id', $family->partner_account_id)->firstOrFail();
+        abort_unless(collect($s->families)->contains('family_id', $family->id), 404);
+
+        return response()->json(['data' => app(\App\Services\Partners\PartnerFinanceService::class)->statementLines($s, $family->id)]);
+    }
+
+    public function receipt(Request $request, int $settlement): JsonResponse
+    {
+        $family = $this->family($request);
+        $s = \App\Models\PartnerSettlement::query()->whereKey($settlement)->where('partner_account_id', $family->partner_account_id)->firstOrFail();
+        abort_unless(collect($s->families)->contains('family_id', $family->id), 404);
+
+        return response()->json(['data' => app(\App\Services\Partners\PartnerFinanceService::class)->receiptDocument($s, $family->id)]);
+    }
+
+    public function cancelRequest(Request $request): JsonResponse
+    {
+        app(\App\Services\Partners\PartnerFinanceService::class)->cancelRequest($this->family($request));
+
+        return response()->json(['message' => 'انلغى طلب التسوية.']);
+    }
+
+    public function cancelSupply(Request $request, int $supply): JsonResponse
+    {
+        $this->trade->cancelSupply($this->family($request), $supply);
+
+        return response()->json(['message' => 'انلغى طلب التوريد.']);
+    }
+
+    public function returns(Request $request): JsonResponse
+    {
+        $family = $this->family($request);
+        $svc = app(\App\Services\Partners\PartnerReturnService::class);
+        $rows = \App\Models\PartnerReturn::query()->with('items')->where('partner_family_id', $family->id)->latest('id')->limit(300)->get();
+
+        return response()->json(['data' => $rows->map(fn ($r) => $svc->payload($r))->values()]);
+    }
+
     public function acknowledge(Request $request, int $settlement): JsonResponse
     {
         $data = $request->validate([

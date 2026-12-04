@@ -133,12 +133,22 @@ class PartnerRecordsMigrationTest extends TestCase
         }
     }
 
+    /** Statement → family approval → payout approval → cash payout, so the family can sign its receipt. */
+    private function payOut(int $sid): void
+    {
+        $this->fam()->postJson("/api/v1/app/partner-family/settlements/{$sid}/approve", ['signature' => self::SIG, 'accepted' => true])->assertOk();
+        $this->par()->postJson("/api/v1/app/partner/finance/settlements/{$sid}/approve", ['pin' => '4821'])->assertOk();
+        $due = collect($this->par()->getJson('/api/v1/app/partner/finance/settlements')->json('data'))->firstWhere('id', $sid)['families'][0]['due'];
+        $this->par()->postJson("/api/v1/app/partner/finance/settlements/{$sid}/pay", ['family_id' => $this->familyId, 'method' => 'cash', 'amount' => $due])->assertOk();
+    }
+
     public function test_up_down_up_on_a_database_with_records_keeps_every_row(): void
     {
         $pid = $this->product('كيكة', 10, 5);
         $this->sell($pid, 2);
         $this->fam()->postJson('/api/v1/app/partner-family/settlement-requests')->assertCreated();
         $sid = $this->par()->postJson('/api/v1/app/partner/finance/settle', ['family_ids' => [$this->familyId]])->assertCreated()->json('data.id');
+        $this->payOut($sid);
         $this->fam()->postJson("/api/v1/app/partner-family/settlements/{$sid}/acknowledge", ['signature' => self::SIG, 'accepted' => true])->assertOk();
 
         $before = $this->snapshot();

@@ -238,6 +238,7 @@ class PartnerReturnsSettlementsTest extends TestCase
     public function test_vat_is_reversed_only_for_a_vat_registered_family(): void
     {
         $this->fam()->patchJson('/api/v1/app/partner-family/me', ['vat_number' => '310000000000003'])->assertOk();
+        $this->par()->putJson("/api/v1/app/partner/finance/families/{$this->familyId}/tax-status", ['tax_status' => 'registered', 'vat_number' => '310000000000003'])->assertOk();
         $cake = $this->product('كيكة', 23, 5);
         $sale = $this->sellLines([['product_id' => $cake, 'qty' => 3]]);
         $this->assertEqualsWithDelta(9, $sale['vat'], 0.001);

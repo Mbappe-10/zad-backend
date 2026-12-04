@@ -43,7 +43,6 @@ class PartnerArchiveService
             $zip->addFromString($name, $content);
             $files++;
         };
-        $csv = fn (array $rows) => PartnerTaxCalculatorService::toCsv($rows);
         $families = DB::table('partner_families')->where('partner_account_id', $partner->id)->pluck('store_name', 'id');
         $slug = fn ($s) => trim(preg_replace('/[^\p{L}\p{N}]+/u', '-', (string) $s), '-') ?: 'x';
 
@@ -72,11 +71,20 @@ class PartnerArchiveService
             $rows = [['التاريخ', 'الفاتورة', 'القناة', 'طريقة الدفع', 'الأسرة', 'المنتج', 'الكمية', 'السعر', 'الإجمالي', 'عمولة الشريك', 'مستحق الأسرة', 'عمولة زاد']];
             foreach ($sales as $s) {
                 foreach ($items[$s->id] ?? [] as $i) {
-                    $rows[] = [$s->created_at, $s->invoice_number, $s->channel ?? 'pos', $s->payment_method, $families[$s->partner_family_id] ?? '',
-                        $i->name, $i->qty, $i->unit_price, $i->line_total, $i->commission_amount, $i->family_amount, $i->zad_commission ?? 0];
+                    $rows[] = [(string) $s->created_at, $s->invoice_number, $s->channel ?? 'pos', $s->payment_method, $families[$s->partner_family_id] ?? '',
+                        $i->name, (int) $i->qty, (float) $i->unit_price, (float) $i->line_total, (float) $i->commission_amount, (float) $i->family_amount, (float) ($i->zad_commission ?? 0)];
                 }
             }
-            $add('04-المبيعات/المبيعات.csv', $csv($rows));
+            $returnsRows = [['التاريخ', 'الإشعار الدائن', 'الفاتورة', 'المنتج', 'الكمية', 'الإجمالي', 'عمولة الشريك', 'مستحق الأسرة', 'عمولة زاد المعكوسة', 'الحالة']];
+            $rs = DB::table('partner_returns as r')->join('partner_return_items as i', 'i.partner_return_id', '=', 'r.id')
+                ->leftJoin('partner_sales as s', 's.id', '=', 'r.partner_sale_id')
+                ->where('r.partner_account_id', $partner->id)->whereBetween('r.created_at', [$from, $to])
+                ->get(['r.created_at', 'r.number', 's.invoice_number', 'i.name', 'i.qty', 'i.line_total', 'i.commission_amount', 'i.family_amount', 'i.zad_commission', 'i.condition']);
+            foreach ($rs as $x) {
+                $returnsRows[] = [(string) $x->created_at, $x->number, $x->invoice_number, $x->name, (int) $x->qty, (float) $x->line_total,
+                    (float) $x->commission_amount, (float) $x->family_amount, (float) $x->zad_commission, $x->condition];
+            }
+            $add('04-المبيعات/المبيعات.xlsx', PartnerXlsx::build(['المبيعات' => $rows, 'المرتجعات' => $returnsRows]));
         }
         if ($want('settlements')) {
             $sets = DB::table('partner_settlements')->where('partner_account_id', $partner->id)->whereBetween('created_at', [$from, $to])->get();
@@ -96,13 +104,16 @@ class PartnerArchiveService
             }
         }
         if ($want('reports')) {
-            $add('06-التقارير/حاسبة-الضريبة.csv', $this->tax->csv($this->tax->compute($partner, $to)));
+            $add('06-التقارير/حاسبة-الضريبة.xlsx', $this->tax->xlsx($this->tax->compute($partner, $to)));
             $rec = $this->closings->reconcile($partner, $from, $to);
             $rows = [['الأسرة', 'المحصّل بالوكالة', 'عمولة الشريك', 'مستحق الأسرة', 'عمولة زاد']];
             foreach ($rec['agency'] as $a) {
-                $rows[] = [$a['family'], $a['collected_on_behalf'], $a['partner_commission'], $a['family_due'], $a['zad']];
+                $rows[] = [$a['family'], (float) $a['collected_on_behalf'], (float) $a['partner_commission'], (float) $a['family_due'], (float) $a['zad']];
             }
-            $add('06-التقارير/العمولات-والمحصل-بالوكالة.csv', $csv($rows));
+            $add('06-التقارير/العمولات-والمحصل-بالوكالة.xlsx', PartnerXlsx::build(['المحصل بالوكالة' => $rows,
+                'المطابقة' => [['البند', 'القيمة'], ['نقداً', (float) $rec['books']['cash']], ['شبكة', (float) $rec['books']['card']],
+                    ['إلكتروني', (float) $rec['books']['online']], ['مرتجعات', (float) $rec['books']['returns']], ['الإجمالي', (float) $rec['books']['total']],
+                    ['المطابقة سليمة', $rec['checks']['ok'] ? 'نعم' : 'لا']]]));
             $add('06-التقارير/المطابقة.json', json_encode($rec, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
         }
         $add('اقرأني.txt', "أرشيف {$partner->id} من {$from->toDateString()} إلى {$to->toDateString()}\n"

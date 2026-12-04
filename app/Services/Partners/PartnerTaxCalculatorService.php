@@ -107,6 +107,51 @@ class PartnerTaxCalculatorService
         ];
     }
 
+    public const LABELS = [
+        'total_sales' => 'إجمالي المبيعات',
+        'pos_sales' => 'مبيعات الكاشير',
+        'cash_sales' => 'المبيعات النقدية',
+        'card_sales' => 'مبيعات الشبكة',
+        'online_sales' => 'مبيعات المتجر الإلكتروني',
+        'partner_commission' => 'عمولات الشريك',
+        'zad_commission' => 'عمولات زاد سينك',
+        'families_due' => 'مستحقات الأسر',
+        'partner_net' => 'صافي حصة الشريك',
+        'wallet_balance' => 'رصيد المحفظة',
+        'in_settlement' => 'قيد التسوية',
+        'paid_to_families' => 'المصروف للأسر',
+        'remaining_to_families' => 'المتبقي للأسر',
+    ];
+
+    public const LEVELS = ['below' => 'تحت الحد الاختياري', 'voluntary_eligible' => 'تجاوز الحد الاختياري',
+        'approaching_mandatory' => 'يقترب من الحد الإلزامي', 'mandatory_expected' => 'متوقع يتجاوز الحد الإلزامي',
+        'mandatory_reached' => 'تجاوز الحد الإلزامي'];
+
+    /** The same figures as a real Excel workbook: summary, families, partner. */
+    public function xlsx(array $c): string
+    {
+        $summary = [['البند', 'القيمة (ر.س)']];
+        foreach ($c['totals'] as $k => $v) {
+            $summary[] = [self::LABELS[$k] ?? $k, (float) $v];
+        }
+        $summary[] = ['الفترة', $c['period']['from'].' ← '.$c['period']['to']];
+        $summary[] = ['حد التسجيل الإلزامي', (float) $c['thresholds']['mandatory']];
+        $summary[] = ['حد التسجيل الاختياري', (float) $c['thresholds']['voluntary']];
+        $summary[] = ['ملاحظة', $c['disclaimer']];
+        $families = [['الأسرة', 'مبيعات عبر الشريك', 'توريدات خارجية', 'توريدات متوقعة', 'التوريدات', 'المتوقع الإجمالي', '% من الحد الإلزامي', 'المتبقي للحد', 'الحالة', 'مسجلة ضريبياً']];
+        foreach ($c['families'] as $f) {
+            $families[] = [$f['family'], (float) $f['sales_through_partner'], (float) $f['external_supplies'], (float) $f['expected_supplies'],
+                (float) $f['supplies'], (float) $f['projected'], (float) $f['percent_of_mandatory'], (float) $f['remaining_to_mandatory'],
+                self::LEVELS[$f['level']] ?? $f['level'], $f['vat_registered'] ? 'نعم' : 'لا'];
+        }
+        $p = $c['partner'];
+        $partner = [['البند', 'القيمة'], ['بضاعة الشريك', (float) $p['own_goods']], ['عمولة الوكالة', (float) $p['agency_commission']],
+            ['توريدات خارجية', (float) $p['external_supplies']], ['توريدات متوقعة', (float) $p['expected_supplies']],
+            ['التوريدات', (float) $p['supplies']], ['% من الحد الإلزامي', (float) $p['percent_of_mandatory']], ['الحالة', self::LEVELS[$p['level']] ?? $p['level']]];
+
+        return PartnerXlsx::build(['الملخص' => $summary, 'الأسر' => $families, 'الشريك' => $partner]);
+    }
+
     /** CSV (opens in Excel) of the same figures. */
     public function csv(array $c): string
     {

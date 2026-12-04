@@ -19,11 +19,12 @@ class PartnerClosingService
     public function __construct(private readonly PartnerFinanceService $finance) {}
 
     /** Cash vs network vs online, agency collections by family, and the commission / dues cross-check. */
-    public function reconcile(PartnerAccount $partner, Carbon $from, Carbon $to, ?string $cashier = null): array
+    public function reconcile(PartnerAccount $partner, Carbon $from, Carbon $to, ?string $cashier = null, ?int $shiftId = null): array
     {
         $r = fn ($v) => round((float) $v, 2);
         $l = DB::query()->fromSub($this->finance->ledger($partner, $from, $to, [], false), 'l')
-            ->when($cashier, fn ($q) => $q->where('cashier', $cashier));
+            ->when($shiftId, fn ($q) => $q->where('shift_id', $shiftId))
+            ->when($cashier && ! $shiftId, fn ($q) => $q->where('cashier', $cashier));
         $by = (clone $l)->groupBy('channel', 'method', 'kind')
             ->selectRaw("COALESCE(channel,'pos') as channel, COALESCE(method,'') as method, kind, SUM(sales) as sales, COUNT(*) as lines")->get();
         $sum = fn ($f) => $r($by->filter($f)->sum('sales'));
@@ -53,7 +54,7 @@ class PartnerClosingService
             ->map(fn ($o) => ['order_id' => (int) $o->order_id, 'documents' => $r($o->docs), 'order_lines' => $r($orderLines[$o->order_id] ?? 0)])->values();
 
         return [
-            'period' => ['from' => $from->toDateTimeString(), 'to' => $to->toDateTimeString(), 'cashier' => $cashier],
+            'period' => ['from' => $from->toDateTimeString(), 'to' => $to->toDateTimeString(), 'cashier' => $cashier, 'shift_id' => $shiftId],
             'books' => $books, 'agency' => $agency,
             'totals' => ['collected_on_behalf' => $r($agency->sum('collected_on_behalf')), 'partner_commission' => $r($agency->sum('partner_commission')),
                 'family_due' => $r($agency->sum('family_due')), 'zad' => $r($agency->sum('zad'))],
@@ -62,7 +63,29 @@ class PartnerClosingService
         ];
     }
 
-    public function close(PartnerAccount $partner, string $kind, Carbon $from, Carbon $to, ?float $cash, ?float $card, ?string $note, ?string $cashier, string $actor): array
+    /** The partner's own cashier shift (from the existing shift system), closed by the cashier first. */
+    public function shift(PartnerAccount $partner, int $shiftId): \App\Models\CashierShift
+    {
+        $shift = \App\Models\CashierShift::query()->whereKey($shiftId)
+            ->whereIn('store_id', DB::table('stores')->where('productive_family_id', $partner->productive_family_id)->pluck('id'))->first();
+        abort_unless($shift !== null, 404, 'الوردية مو من كاشير متجرك.');
+        abort_if($shift->closed_at === null, 422, 'الوردية لسا مفتوحة. اقفلها من الكاشير أول.');
+
+        return $shift;
+    }
+
+    public function shifts(PartnerAccount $partner): array
+    {
+        $closed = DB::table('partner_closings')->where('partner_account_id', $partner->id)->whereNotNull('cashier_shift_id')->pluck('cashier_shift_id')->all();
+
+        return \App\Models\CashierShift::query()
+            ->whereIn('store_id', DB::table('stores')->where('productive_family_id', $partner->productive_family_id)->pluck('id'))
+            ->latest('id')->limit(60)->get(['id', 'staff_name', 'opened_at', 'closed_at'])
+            ->map(fn ($s) => ['id' => $s->id, 'staff_name' => $s->staff_name, 'opened_at' => $s->opened_at?->toDateTimeString(),
+                'closed_at' => $s->closed_at?->toDateTimeString(), 'partner_closed' => in_array($s->id, $closed)])->all();
+    }
+
+    public function close(PartnerAccount $partner, string $kind, Carbon $from, Carbon $to, ?float $cash, ?float $card, ?string $note, ?string $cashier, string $actor, ?int $shiftId = null): array
     {
         if (! in_array($kind, ['shift', 'day', 'month'], true) || $to->lte($from)) {
             throw ValidationException::withMessages(['kind' => ['فترة الإغلاق غير صحيحة.']]);
@@ -73,17 +96,19 @@ class PartnerClosingService
 
         return DB::transaction(function () use ($partner, $kind, $from, $to, $cash, $card, $note, $cashier, $actor): array {
             PartnerAccount::query()->whereKey($partner->id)->lockForUpdate()->first();
-            $dup = DB::table('partner_closings')->where('partner_account_id', $partner->id)->where('kind', $kind)
-                ->where('period_start', $from)->where(fn ($q) => $cashier ? $q->where('cashier_name', $cashier) : $q->whereNull('cashier_name'))->exists();
+            $dup = $shiftId
+                ? DB::table('partner_closings')->where('partner_account_id', $partner->id)->where('cashier_shift_id', $shiftId)->exists()
+                : DB::table('partner_closings')->where('partner_account_id', $partner->id)->where('kind', $kind)->whereNull('cashier_shift_id')
+                    ->where('period_start', $from)->where(fn ($q) => $cashier ? $q->where('cashier_name', $cashier) : $q->whereNull('cashier_name'))->exists();
             if ($dup) {
                 throw ValidationException::withMessages(['kind' => ['هذي الفترة مقفلة من قبل. أي تصحيح يكون بقيد تسوية موثّق.']]);
             }
-            $rec = $this->reconcile($partner, $from, $to, $cashier);
+            $rec = $this->reconcile($partner, $from, $to, $cashier, $shiftId);
             $diffCash = $cash === null ? 0 : round($cash - $rec['books']['cash'], 2);
             $diffCard = $card === null ? 0 : round($card - $rec['books']['card'], 2);
             $payload = json_encode([$partner->id, $kind, $from->toDateTimeString(), $to->toDateTimeString(), $cashier, $rec['books'], $rec['totals'], $cash, $card], JSON_UNESCAPED_UNICODE);
             $id = DB::table('partner_closings')->insertGetId([
-                'partner_account_id' => $partner->id, 'kind' => $kind, 'period_start' => $from, 'period_end' => $to, 'cashier_name' => $cashier,
+                'partner_account_id' => $partner->id, 'kind' => $kind, 'period_start' => $from, 'period_end' => $to, 'cashier_name' => $cashier, 'cashier_shift_id' => $shiftId,
                 'totals' => json_encode(['books' => $rec['books'], 'totals' => $rec['totals'], 'checks_ok' => $rec['checks']['ok']], JSON_UNESCAPED_UNICODE),
                 'counted_cash' => $cash, 'counted_card' => $card, 'diff_cash' => $diffCash, 'diff_card' => $diffCard,
                 'note' => $note ? mb_substr($note, 0, 500) : null, 'hash' => hash('sha256', (string) $payload), 'closed_by_name' => $actor,
@@ -151,6 +176,7 @@ class PartnerClosingService
     public function list(PartnerAccount $partner): array
     {
         return [
+            'shifts' => $this->shifts($partner),
             'closings' => DB::table('partner_closings')->where('partner_account_id', $partner->id)->latest('period_start')->limit(200)->get()->map(fn ($c) => $this->row($c)),
             'adjustments' => DB::table('partner_adjustments')->where('partner_account_id', $partner->id)->latest('id')->limit(200)->get(),
             'imports' => DB::table('partner_statement_imports')->where('partner_account_id', $partner->id)->latest('id')->limit(50)
@@ -167,7 +193,7 @@ class PartnerClosingService
 
     private function row(object $c): array
     {
-        return ['id' => $c->id, 'kind' => $c->kind, 'from' => $c->period_start, 'to' => $c->period_end, 'cashier' => $c->cashier_name,
+        return ['id' => $c->id, 'kind' => $c->kind, 'shift_id' => $c->cashier_shift_id ?? null, 'from' => $c->period_start, 'to' => $c->period_end, 'cashier' => $c->cashier_name,
             'totals' => json_decode((string) $c->totals, true), 'counted_cash' => $c->counted_cash, 'counted_card' => $c->counted_card,
             'diff_cash' => (float) $c->diff_cash, 'diff_card' => (float) $c->diff_card, 'note' => $c->note, 'hash' => $c->hash,
             'closed_by' => $c->closed_by_name, 'closed_at' => $c->created_at];

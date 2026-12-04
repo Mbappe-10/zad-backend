@@ -66,7 +66,7 @@ class PartnerOnlineStoreController extends Controller
      */
     public function wallet(Request $request): JsonResponse
     {
-        $partner = $this->partner($request);
+        $partner = app(\App\Services\Partners\PartnerAccess::class)->require($request->user(), ['owner', 'accountant', 'auditor'])[0];
         $online = DB::table('partner_sale_items as i')->join('partner_sales as s', 's.id', '=', 'i.partner_sale_id')
             ->where('s.partner_account_id', $partner->id)->where('s.channel', 'online')
             ->selectRaw('COALESCE(SUM(i.line_total),0) as sales, COALESCE(SUM(i.family_amount),0) as families,

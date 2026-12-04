@@ -1835,18 +1835,24 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner/fina
     $c = \App\Http\Controllers\Api\App\PartnerFinanceController::class;
     Route::get('/summary', [$c, 'summary']);
     Route::get('/detail', [$c, 'detail'])->middleware('throttle:30,1');
-    Route::post('/settle', [$c, 'settle'])->middleware('throttle:20,1')->middleware(\App\Http\Middleware\PartnerFinanceV2Gate::class);
+    Route::post('/settle', [$c, 'settle'])->middleware('throttle:20,1');
     Route::get('/settlements', [$c, 'settlements']);
     Route::get('/economics', [$c, 'economics']);
     Route::get('/requests', [$c, 'requests']);
     Route::post('/rates', [$c, 'rates'])->middleware('throttle:30,1');
     Route::get('/settlements/{settlement}/lines', [$c, 'statementLines'])->whereNumber('settlement');
-    Route::post('/settlements/{settlement}/approve', [$c, 'approvePayout'])->whereNumber('settlement')->middleware('throttle:10,1')->middleware(\App\Http\Middleware\PartnerFinanceV2Gate::class);
-    Route::post('/settlements/{settlement}/pay', [$c, 'pay'])->whereNumber('settlement')->middleware('throttle:30,1')->middleware(\App\Http\Middleware\PartnerFinanceV2Gate::class);
-    Route::post('/settlements/{settlement}/cancel', [$c, 'cancelSettlement'])->whereNumber('settlement')->middleware('throttle:10,1')->middleware(\App\Http\Middleware\PartnerFinanceV2Gate::class);
+    Route::post('/settlements/{settlement}/approve', [$c, 'approvePayout'])->whereNumber('settlement')->middleware('throttle:10,1');
+    Route::post('/settlements/{settlement}/pay', [$c, 'pay'])->whereNumber('settlement')->middleware('throttle:30,1');
+    Route::post('/settlements/{settlement}/cancel', [$c, 'cancelSettlement'])->whereNumber('settlement')->middleware('throttle:10,1');
     Route::get('/settlements/{settlement}/families/{family}/receipt', [$c, 'receipt'])->whereNumber('settlement')->whereNumber('family');
     Route::get('/audits', [$c, 'audits']);
     Route::get('/stock', [$c, 'stock'])->middleware('throttle:30,1');
+    // Accountant / financial reviewer members of the partner (owner manages; access tells the app who is signed in).
+    $m = \App\Http\Controllers\Api\App\PartnerAccountingController::class;
+    Route::get('/access', [$m, 'access']);
+    Route::get('/members', [$m, 'members']);
+    Route::post('/members', [$m, 'addMember'])->middleware('throttle:20,1');
+    Route::delete('/members/{member}', [$m, 'revokeMember'])->whereNumber('member')->middleware('throttle:20,1');
 });
 
 // Family portal (a partner's own families). Its own session token, never a Sanctum token.
@@ -1872,8 +1878,8 @@ Route::prefix('v1/app/partner-family')->group(function (): void {
         Route::get('/dues', [$t, 'dues']);
         Route::post('/settlement-requests', [$t, 'requestSettlement'])->middleware('throttle:30,1');
         Route::post('/settlements/{settlement}/acknowledge', [$t, 'acknowledge'])->whereNumber('settlement')->middleware('throttle:30,1');
-        Route::post('/settlements/{settlement}/approve', [$t, 'approveStatement'])->whereNumber('settlement')->middleware('throttle:30,1')->middleware(\App\Http\Middleware\PartnerFinanceV2Gate::class);
-        Route::post('/settlements/{settlement}/dispute', [$t, 'disputeStatement'])->whereNumber('settlement')->middleware('throttle:30,1')->middleware(\App\Http\Middleware\PartnerFinanceV2Gate::class);
+        Route::post('/settlements/{settlement}/approve', [$t, 'approveStatement'])->whereNumber('settlement')->middleware('throttle:30,1');
+        Route::post('/settlements/{settlement}/dispute', [$t, 'disputeStatement'])->whereNumber('settlement')->middleware('throttle:30,1');
         Route::get('/settlements/{settlement}/lines', [$t, 'statementLines'])->whereNumber('settlement');
         Route::get('/settlements/{settlement}/receipt', [$t, 'receipt'])->whereNumber('settlement');
         Route::delete('/settlement-requests', [$t, 'cancelRequest'])->middleware('throttle:30,1');

@@ -163,8 +163,10 @@ class PartnerFinalReleaseTest extends TestCase
         $this->controls(['financeV2Enabled' => false]);
         $this->publish([$cake])->assertForbidden();
         $this->par()->getJson('/api/v1/app/partner/accounting/tax')->assertForbidden();
-        $this->par()->postJson('/api/v1/app/partner/finance/settle', ['family_ids' => [$this->familyId]])->assertForbidden();
         $this->par()->getJson('/api/v1/app/partner/online-products')->assertOk();   // reading stays
+        // The flag never stops what partners already had: cashier sales and settling with families keep working.
+        $this->sell($cake, 1);
+        $this->par()->postJson('/api/v1/app/partner/finance/settle', ['family_ids' => [$this->familyId]])->assertCreated();
         $this->controls(['financeV2Enabled' => true]);
         $this->publish([$cake])->assertOk();
     }
@@ -248,10 +250,16 @@ class PartnerFinalReleaseTest extends TestCase
         $zip = new \ZipArchive();
         $this->assertTrue($zip->open($path));
         $names = collect(range(0, $zip->numFiles - 1))->map(fn ($i) => $zip->getNameIndex($i));
-        $this->assertTrue($names->contains('04-المبيعات/المبيعات.csv'));
+        $this->assertTrue($names->contains('04-المبيعات/المبيعات.xlsx'));
         $this->assertTrue($names->contains(fn ($n) => str_starts_with($n, '01-العقود/')));
         $this->assertTrue($names->contains(fn ($n) => str_starts_with($n, '02-الفواتير/')));
-        $this->assertTrue($names->contains('06-التقارير/حاسبة-الضريبة.csv'));
+        $this->assertTrue($names->contains('06-التقارير/حاسبة-الضريبة.xlsx'));
+        $tmp = tempnam(sys_get_temp_dir(), 'x').'.xlsx';
+        file_put_contents($tmp, $zip->getFromName('04-المبيعات/المبيعات.xlsx'));
+        $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp);
+        $this->assertSame(['المبيعات', 'المرتجعات'], $book->getSheetNames());
+        $this->assertSame('مطبخ أم محمد', $book->getSheet(0)->getCell('E2')->getValue());
+        $this->assertEqualsWithDelta(100, $book->getSheet(0)->getCell('I2')->getValue(), 0.001);
         $zip->close();
         $this->assertSame(1, DB::table('partner_archive_exports')->count());
         $this->assertSame(1, DB::table('partner_sales')->count());               // downloading deletes nothing
@@ -266,5 +274,91 @@ class PartnerFinalReleaseTest extends TestCase
         $this->getJson('/api/v1/app/partner/accounting/tax')->assertForbidden();
         $this->postJson('/api/v1/app/partner/accounting/archive/download', ['scope' => 'month'])->assertForbidden();
         $this->getJson('/api/v1/app/partner/accounting/closings')->assertForbidden();
+    }
+
+    public function test_tax_report_is_a_real_xlsx_workbook(): void
+    {
+        $cake = $this->product('كيكة', 100, 5);
+        $this->sell($cake, 1);
+        $res = $this->par()->get('/api/v1/app/partner/accounting/tax?format=xlsx')->assertOk();
+        $this->assertStringContainsString('spreadsheetml', $res->headers->get('Content-Type'));
+        $tmp = tempnam(sys_get_temp_dir(), 'x').'.xlsx';
+        file_put_contents($tmp, $res->getContent());
+        $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp);
+        $this->assertSame(['الملخص', 'الأسر', 'الشريك'], $book->getSheetNames());
+        $this->assertTrue($book->getSheet(0)->getRightToLeft());
+        $this->assertSame('إجمالي المبيعات', $book->getSheet(0)->getCell('A2')->getValue());
+        $this->assertEqualsWithDelta(100, $book->getSheet(0)->getCell('B2')->getValue(), 0.001);
+    }
+
+    private function member(string $email, string $role): User
+    {
+        $this->par()->postJson('/api/v1/app/partner/finance/members', ['email' => $email, 'role' => $role])->assertCreated();
+        $u = User::factory()->create(['email' => $email]);
+        app(\App\Services\Partners\PartnerAccess::class)->acceptFor($u);
+
+        return $u;
+    }
+
+    private function as(User $u): self
+    {
+        $this->app['auth']->forgetGuards();
+        $this->withHeaders(['Authorization' => '']);
+        Sanctum::actingAs($u);
+
+        return $this;
+    }
+
+    // Accountant: reads and accounting writes; auditor: reads only; both see only their partner; revocation is immediate.
+    public function test_accountant_and_auditor_permissions_are_enforced_by_the_backend(): void
+    {
+        $cake = $this->product('كيكة', 100, 5);
+        $this->sell($cake, 1);
+        $acc = $this->member('acc@example.com', 'accountant');
+        $aud = $this->member('aud@example.com', 'auditor');
+
+        $this->as($acc)->getJson('/api/v1/app/partner/finance/access')->assertOk()->assertJsonPath('data.role', 'accountant');
+        $this->as($acc)->getJson('/api/v1/app/partner/accounting/tax')->assertOk();
+        $this->as($acc)->getJson('/api/v1/app/partner/finance/summary')->assertOk();
+        $this->as($acc)->getJson('/api/v1/app/partner/finance/wallet')->assertOk();
+        $this->as($acc)->postJson('/api/v1/app/partner/accounting/adjustments', ['kind' => 'correction', 'amount' => 5, 'reason' => 'تصحيح موثق للعد'])->assertCreated();
+        $this->as($acc)->postJson('/api/v1/app/partner/finance/settle', ['family_ids' => [$this->familyId]])->assertForbidden(); // owner's decision
+        $this->as($acc)->getJson('/api/v1/app/partner/families')->assertForbidden();                                       // not a finance page
+        $this->as($acc)->getJson('/api/v1/app/partner/finance/members')->assertForbidden();
+
+        $this->as($aud)->getJson('/api/v1/app/partner/accounting/closings')->assertOk();
+        $this->as($aud)->postJson('/api/v1/app/partner/accounting/archive/download', ['scope' => 'month', 'month' => now()->format('Y-m')])->assertOk();
+        $this->as($aud)->postJson('/api/v1/app/partner/accounting/adjustments', ['kind' => 'correction', 'amount' => 5, 'reason' => 'محاولة تعديل'])
+            ->assertForbidden();
+        $this->as($aud)->postJson('/api/v1/app/partner/accounting/tax/estimates', ['kind' => 'expected', 'label' => 'x', 'amount' => 1, 'month' => now()->format('Y-m')])
+            ->assertForbidden();
+
+        $id = DB::table('partner_members')->where('email', 'aud@example.com')->value('id');
+        $this->par()->deleteJson("/api/v1/app/partner/finance/members/{$id}")->assertOk();
+        $this->as($aud)->getJson('/api/v1/app/partner/accounting/closings')->assertForbidden();
+        $this->assertSame('revoked', DB::table('partner_members')->where('id', $id)->value('status'));  // kept, not deleted
+        $this->assertSame(2, DB::table('partner_finance_audits')->where('action', 'member.added')->count());
+    }
+
+    // The partner's closing of a real cashier shift (by its id, from the existing shift system).
+    public function test_shift_closing_uses_the_cashier_shift_id(): void
+    {
+        $cake = $this->product('كيكة', 100, 5);
+        $this->sell($cake, 1);
+        $this->sell($cake, 1);
+        $shift = \App\Models\CashierShift::query()->create(['store_id' => $this->store()->id, 'staff_name' => 'سارة',
+            'opening_cash' => 0, 'opened_at' => now()->subHour()]);
+        DB::table('partner_sales')->where('id', DB::table('partner_sales')->min('id'))->update(['cashier_shift_id' => $shift->id]);
+        $this->par()->postJson('/api/v1/app/partner/accounting/closings', ['kind' => 'shift', 'shift_id' => $shift->id])->assertStatus(422); // still open
+        $shift->update(['closed_at' => now()->addMinute()]);
+        $c = $this->par()->postJson('/api/v1/app/partner/accounting/closings', ['kind' => 'shift', 'shift_id' => $shift->id, 'counted_cash' => 100])
+            ->assertCreated()->json('data');
+        $this->assertSame($shift->id, $c['shift_id']);
+        $this->assertSame('سارة', $c['cashier']);
+        $this->assertEqualsWithDelta(100, $c['reconciliation']['books']['cash'], 0.001);   // only that shift's sale, not both
+        $this->assertEqualsWithDelta(0, $c['diff_cash'], 0.001);
+        $this->par()->postJson('/api/v1/app/partner/accounting/closings', ['kind' => 'shift', 'shift_id' => $shift->id])->assertStatus(422);
+        $this->assertTrue(collect($this->par()->getJson('/api/v1/app/partner/accounting/closings')->json('data.shifts'))->firstWhere('id', $shift->id)['partner_closed']);
+        $this->par()->postJson('/api/v1/app/partner/accounting/closings', ['kind' => 'shift', 'shift_id' => 999999])->assertNotFound();
     }
 }

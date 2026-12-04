@@ -75,7 +75,7 @@ class PartnerReturnsController extends Controller
             'type' => $ctx->isOwner() ? 'partner' : 'staff',
             'id' => $ctx->staff?->id ?? $request->user()?->id,
             'name' => $ctx->staff?->name ?: $request->user()?->name,
-        ]);
+        ], $this->staff->openShift($ctx)?->id);
     }
 
     // ---- shared
@@ -87,7 +87,7 @@ class PartnerReturnsController extends Controller
         return $this->trade->salePayload($sale) + ['returnable' => $this->returns->returnable($sale)];
     }
 
-    private function create(Request $request, PartnerAccount $partner, int $sale, array $actor): JsonResponse
+    private function create(Request $request, PartnerAccount $partner, int $sale, array $actor, ?int $shiftId = null): JsonResponse
     {
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1', 'max:100'],
@@ -104,6 +104,9 @@ class PartnerReturnsController extends Controller
         ]);
         $return = $this->returns->create($partner, $sale, $data['items'], $data['reason'], $data['refund_method'],
             $data['idempotency_key'] ?? null, $actor, $request->ip());
+        if ($shiftId !== null && $return->cashier_shift_id === null && $return->wasRecentlyCreated) {
+            $return->forceFill(['cashier_shift_id' => $shiftId])->save(); // the cashier shift the refund was paid from
+        }
 
         return response()->json(['data' => $this->returns->payload($return), 'message' => 'تم المرتجع بإشعار دائن '.$return->number.'.'], 201);
     }

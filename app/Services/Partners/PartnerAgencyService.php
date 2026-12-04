@@ -86,6 +86,10 @@ TXT;
             PartnerAgencyTemplate::query()->where('partner_account_id', $partner->id)->where('status', 'published')
                 ->update(['status' => 'archived']);
             $draft->update(['status' => 'published', 'published_at' => now()]);
+            app(PartnerFamilyNotifier::class)->sendMany(
+                \App\Models\PartnerFamily::query()->where('partner_account_id', $partner->id)->where('status', 'active')->pluck('id'),
+                'contract_published', 'عندك عقد وكالة جديد', 'افتحي «عقدي» واقرئيه ووقّعيه، عشان يقدر الشريك يبيع منتجاتك.'
+            );
 
             return $draft;
         });

@@ -117,6 +117,12 @@ class PartnerFinanceService
             ]);
             $ids = $this->lines($partner, $from, $to, $own, true)->pluck('partner_sale_items.id');
             PartnerSaleItem::query()->whereIn('id', $ids)->update(['partner_settlement_id' => $settlement->id]);
+            \App\Models\PartnerSettlementRequest::query()->where('partner_account_id', $partner->id)->whereIn('partner_family_id', $own)
+                ->where('status', 'pending')->update(['status' => 'settled', 'partner_settlement_id' => $settlement->id]);
+            foreach ($summary['families'] as $f) {
+                app(PartnerFamilyNotifier::class)->send($f['family_id'], 'settlement', 'وصلتك مستحقاتك: '.number_format($f['due'], 2).' ر.س',
+                    "تسوية {$settlement->number} عن {$f['qty']} قطعة. افتحي «مستحقاتي» ووقّعي إقرار الاستلام.");
+            }
 
             return $settlement;
         });
@@ -129,6 +135,9 @@ class PartnerFinanceService
             'families' => $s->families, 'sales' => (float) $s->sales_total, 'commission' => (float) $s->commission_total,
             'due' => (float) $s->family_total, 'qty' => (int) $s->items_count, 'note' => $s->note,
             'created_at' => $s->created_at?->toIso8601String(),
+            // Which families signed their receipt of this payment.
+            'acks' => \App\Models\PartnerSettlementAck::query()->where('partner_settlement_id', $s->id)->get()
+                ->map(fn ($a) => ['family_id' => $a->partner_family_id, 'signed_at' => $a->signed_at?->toIso8601String()])->values(),
         ];
     }
 
@@ -200,15 +209,89 @@ class PartnerFinanceService
             ->map(function (PartnerSettlement $s) use ($family) {
                 $mine = collect($s->families)->firstWhere('family_id', $family->id);
 
-                return $mine ? ['number' => $s->number, 'from' => $s->period_from?->toDateString(), 'to' => $s->period_to?->toDateString(),
+                $ack = $mine ? \App\Models\PartnerSettlementAck::query()->where('partner_settlement_id', $s->id)
+                    ->where('partner_family_id', $family->id)->first() : null;
+
+                return $mine ? ['id' => $s->id, 'number' => $s->number, 'from' => $s->period_from?->toDateString(), 'to' => $s->period_to?->toDateString(),
                     'due' => (float) $mine['due'], 'sales' => (float) $mine['sales'], 'commission' => (float) $mine['commission'],
-                    'qty' => (int) $mine['qty'], 'at' => $s->created_at?->toIso8601String()] : null;
+                    'qty' => (int) $mine['qty'], 'at' => $s->created_at?->toIso8601String(),
+                    'acknowledged_at' => $ack?->signed_at?->toIso8601String()] : null;
             })->filter()->values();
+        $pending = \App\Models\PartnerSettlementRequest::query()->where('partner_family_id', $family->id)->where('status', 'pending')->latest('id')->first();
 
         return [
             'unpaid' => round((float) (clone $base)->whereNull('partner_sale_items.partner_settlement_id')->sum('partner_sale_items.family_amount'), 2),
             'paid' => round((float) (clone $base)->whereNotNull('partner_sale_items.partner_settlement_id')->sum('partner_sale_items.family_amount'), 2),
             'settlements' => $settlements,
+            'pending_request' => $pending ? ['amount' => (float) $pending->amount, 'at' => $pending->created_at?->toIso8601String()] : null,
         ];
+    }
+
+    /** «طلب تسوية»: the family asks to be paid what is due now. One open request at a time. */
+    public function requestSettlement(PartnerFamily $family, ?string $note): \App\Models\PartnerSettlementRequest
+    {
+        $due = $this->familyDues($family);
+        abort_if($due['pending_request'] !== null, 409, 'عندك طلب تسوية مفتوح، الشريك يراجعه.');
+        abort_if($due['unpaid'] <= 0, 409, 'ما عندك مستحقات غير مسوّاة الحين.');
+
+        return \App\Models\PartnerSettlementRequest::query()->create([
+            'partner_account_id' => $family->partner_account_id, 'partner_family_id' => $family->id,
+            'amount' => $due['unpaid'], 'note' => $note ? trim($note) : null, 'status' => 'pending',
+        ]);
+    }
+
+    /** Open requests for the partner's finance page. */
+    public function openRequests(PartnerAccount $partner): array
+    {
+        $rows = \App\Models\PartnerSettlementRequest::query()->where('partner_account_id', $partner->id)->where('status', 'pending')->latest('id')->get();
+        $names = PartnerFamily::query()->whereIn('id', $rows->pluck('partner_family_id'))->pluck('store_name', 'id');
+
+        return $rows->map(fn ($r) => [
+            'id' => $r->id, 'family_id' => $r->partner_family_id, 'family' => $names[$r->partner_family_id] ?? '—',
+            'amount' => (float) $r->amount, 'note' => $r->note, 'at' => $r->created_at?->toIso8601String(),
+        ])->values()->all();
+    }
+
+    /** «إقرار الاستلام»: the family signs that it received its part of a settlement. */
+    public function acknowledge(PartnerFamily $family, int $settlementId, string $signature, ?string $ip): \App\Models\PartnerSettlementAck
+    {
+        $s = PartnerSettlement::query()->whereKey($settlementId)->where('partner_account_id', $family->partner_account_id)->firstOrFail();
+        $mine = collect($s->families)->firstWhere('family_id', $family->id);
+        abort_unless($mine !== null, 404);
+        if (! preg_match('#^data:image/png;base64,[A-Za-z0-9+/=]{100,}$#', $signature) || strlen($signature) > 400_000) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['signature' => ['التوقيع غير صالح. وقّعي مرة ثانية.']]);
+        }
+
+        return \App\Models\PartnerSettlementAck::query()->firstOrCreate(
+            ['partner_settlement_id' => $s->id, 'partner_family_id' => $family->id],
+            ['amount' => $mine['due'], 'signature' => $signature, 'signed_at' => now(), 'ip' => $ip],
+        );
+    }
+
+    /** Family home: products running low, stock close to expiry, and what sells best. */
+    public function insights(PartnerFamily $family): array
+    {
+        $products = PartnerFamilyProduct::query()->where('partner_family_id', $family->id)->where('is_active', true)->get();
+        $supplied = PartnerSupplyItem::query()->whereIn('partner_family_product_id', $products->pluck('id'))
+            ->where('qty_accepted', '>', 0)->pluck('partner_family_product_id')->unique();
+        $low = $products->filter(fn ($p) => $supplied->contains($p->id) && $p->stock <= 2)
+            ->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'stock' => (int) $p->stock])->values();
+        $expiring = PartnerSupplyItem::query()
+            ->whereIn('partner_family_product_id', $products->where('stock', '>', 0)->pluck('id'))
+            ->where('qty_accepted', '>', 0)->whereNotNull('expires_on')
+            ->whereDate('expires_on', '<=', now('Asia/Riyadh')->addDays(3)->toDateString())
+            ->whereDate('expires_on', '>=', now('Asia/Riyadh')->subDays(7)->toDateString())
+            ->orderBy('expires_on')->get()
+            ->map(fn ($i) => ['name' => $products->firstWhere('id', $i->partner_family_product_id)?->name, 'expires_on' => $i->expires_on?->toDateString(),
+                'qty' => (int) $i->qty_accepted, 'expired' => $i->expires_on?->isPast() && ! $i->expires_on?->isToday()])->values();
+        $best = PartnerSaleItem::query()->join('partner_sales', 'partner_sales.id', '=', 'partner_sale_items.partner_sale_id')
+            ->where('partner_sales.partner_family_id', $family->id)
+            ->where('partner_sales.created_at', '>=', now()->subDays(30))
+            ->groupBy('partner_sale_items.name')
+            ->selectRaw('partner_sale_items.name as name, SUM(qty) as qty, SUM(line_total) as sales')
+            ->orderByDesc('qty')->limit(5)->get()
+            ->map(fn ($r) => ['name' => $r->name, 'qty' => (int) $r->qty, 'sales' => round((float) $r->sales, 2)])->values();
+
+        return ['low_stock' => $low, 'expiring' => $expiring, 'best_sellers' => $best];
     }
 }

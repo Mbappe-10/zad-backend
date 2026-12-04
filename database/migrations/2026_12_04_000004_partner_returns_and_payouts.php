@@ -84,8 +84,9 @@ return new class extends Migration
             $t->timestamps();
             $t->unique(['partner_settlement_id', 'partner_family_id']);
         });
-        // Settlements made before this change were recorded as paid by the partner.
-        DB::table('partner_settlements')->update(['status' => 'paid']);
+        // Settlements made before this change have no payout evidence (no method, reference or proof).
+        // They are marked «legacy_unverified», never «paid»: only the family's signed receipt confirms them.
+        DB::table('partner_settlements')->update(['status' => 'legacy_unverified']);
 
         // The family's approval of a statement and its receipt of the money are two different signatures.
         Schema::table('partner_settlement_acks', function (Blueprint $t): void {
@@ -121,7 +122,7 @@ return new class extends Migration
         // Never throw away financial records to undo a deploy: refuse while P1 data exists.
         $inUse = DB::table('partner_returns')->exists()
             || DB::table('partner_settlement_acks')->where('kind', 'statement')->exists()
-            || DB::table('partner_settlements')->where('status', '!=', 'paid')->exists()
+            || DB::table('partner_settlements')->where('status', '!=', 'legacy_unverified')->exists()
             || DB::table('partner_finance_audits')->exists()
             || DB::table('partner_settlement_payouts')->exists();
         if ($inUse) {

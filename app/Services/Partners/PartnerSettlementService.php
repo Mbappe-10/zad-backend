@@ -194,7 +194,8 @@ class PartnerSettlementService
         $mine = $this->mine($s, $family->id);
         $payout = PartnerSettlementPayout::query()->where('partner_settlement_id', $s->id)->where('partner_family_id', $family->id)->first();
         // Settlements from before the payout step were recorded as paid by the partner.
-        abort_unless($payout !== null || ($s->status === 'paid' && ! $s->approved_at), 409, 'إقرار الاستلام بعد ما يصرف لك الشريك المبلغ فعلاً.');
+        // A legacy record has no payout evidence: the family's own signed receipt is what confirms it.
+        abort_unless($payout !== null || $s->status === 'legacy_unverified', 409, 'إقرار الاستلام بعد ما يصرف لك الشريك المبلغ فعلاً.');
         $ack = PartnerSettlementAck::query()->firstOrCreate(
             ['partner_settlement_id' => $s->id, 'partner_family_id' => $family->id, 'kind' => 'receipt'],
             ['amount' => $mine['due'], 'signature' => $signature, 'signed_at' => now(), 'ip' => $ip],
@@ -236,7 +237,7 @@ class PartnerSettlementService
         $payout = PartnerSettlementPayout::query()->where('partner_settlement_id', $s->id)->where('partner_family_id', $familyId)->first();
         $statement = $acks['statement'] ?? null;
         $receipt = $acks['receipt'] ?? null;
-        $legacy = $payout === null && $s->status === 'paid' && ! $s->approved_at;
+        $legacy = $payout === null && $s->status === 'legacy_unverified';
 
         return [
             'family_id' => $familyId, 'family' => $mine['family'] ?? null, 'due' => (float) ($mine['due'] ?? 0),
@@ -251,8 +252,9 @@ class PartnerSettlementService
                 'paid_at' => $payout->paid_at?->toIso8601String(), 'by' => $payout->executed_by_name,
                 'has_proof' => $payout->proof !== null, 'proof_sha256' => $payout->proof_sha256,
             ] + ($withDocuments ? ['proof' => $payout->proof] : []) : ($legacy ? [
-                // Paid before the payout step existed: no method, reference or proof were recorded.
-                'method' => 'legacy', 'reference' => null, 'amount' => (float) ($mine['due'] ?? 0),
+                // Recorded before the payout step existed: no method, reference or proof. Not counted as paid
+                // until the family signs its receipt.
+                'method' => 'legacy', 'verified' => $receipt !== null, 'reference' => null, 'amount' => (float) ($mine['due'] ?? 0),
                 'paid_at' => $s->created_at?->toIso8601String(), 'by' => null, 'has_proof' => false, 'proof_sha256' => null,
             ] : null),
             'receipt' => $receipt ? ['signed_at' => $receipt->signed_at?->toIso8601String(), 'ip' => $withDocuments ? $receipt->ip : null]

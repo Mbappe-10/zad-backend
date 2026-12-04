@@ -68,7 +68,7 @@ final class PartnerOnlineCommissionTest extends TestCase
         $this->assertEqualsWithDelta(15, $s->family_commission, 0.001);
         $this->assertEqualsWithDelta(85, $s->family_net, 0.001);
         $this->assertSame(0, DB::table('partner_order_terms')->count());
-        $this->assertArrayNotHasKey('partner_terms', (array) $s->calculation_snapshot);
+        $this->assertNull(((array) $s->calculation_snapshot)['partner_terms'] ?? null);
     }
 
     // ONLINE-002 / 003 / 024: 100 SAR from the partner's store → ZAD 6, partner 94; the 15% family rule is ignored.

@@ -40,6 +40,7 @@ class AppServiceProvider extends ServiceProvider
     {
         \Laravel\Sanctum\Sanctum::usePersonalAccessTokenModel(\App\Models\PersonalAccessToken::class);
         \App\Models\Order::observe(\App\Observers\OrderReceiptObserver::class);
+        \App\Models\Order::observe(\App\Observers\PartnerOrderTermsObserver::class);
 
         Storage::extend('cloudinary', function ($app, array $config): LaravelFilesystemAdapter {
             $cloudinaryUrl = trim((string) ($config['cloudinary_url'] ?? ''));

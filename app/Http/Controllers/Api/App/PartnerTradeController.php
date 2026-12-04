@@ -76,10 +76,23 @@ class PartnerTradeController extends Controller
             'items.*.accepted' => ['required', 'integer', 'min:0', 'max:100000'],
             'items.*.rejected' => ['required', 'integer', 'min:0', 'max:100000'],
             'items.*.reason' => ['nullable', 'string', 'max:200'],
+            'publish_online' => ['sometimes', 'boolean'],
         ], ['required' => 'هذا الحقل مطلوب.', 'integer' => 'رقم غير صحيح.']);
         $r = $this->trade->receive($partner, $supply, $data['items'], $request->user()->id);
+        $message = 'تم الاعتماد: المقبول دخل المخزون ويطلع في الكاشير، والأسرة توصلها النتيجة.';
+        // The stock keeper decides whether the approved product also shows in the online store.
+        if ($request->boolean('publish_online')) {
+            $ids = $r->items()->where('qty_accepted', '>', 0)->pluck('partner_family_product_id')->unique()->values()->all();
+            if ($ids !== [] && app(\App\Services\Partners\PartnerSettings::class)->financeV2Enabled()) {
+                $out = app(\App\Services\Partners\PartnerOnlineCatalogService::class)->setOnline($partner, $ids, true,
+                    ['type' => 'partner', 'id' => $request->user()->id, 'name' => $request->user()->name], $request->ip());
+                $message .= ' وانعرض في المتجر: '.count($out['published']).($out['refused'] ? ' • ما انعرض: '.implode('، ', $out['refused']) : '');
+            } elseif ($ids !== []) {
+                $message .= ' العرض في المتجر الإلكتروني يتفعّل بعد تفعيل الميزة من الإدارة.';
+            }
+        }
 
-        return response()->json(['data' => $this->trade->supplyPayload($r->load('items')), 'message' => 'تم اعتماد الاستلام، والأسرة توصلها النتيجة.']);
+        return response()->json(['data' => $this->trade->supplyPayload($r->load('items')), 'message' => $message]);
     }
 
     public function rejectSupply(Request $request, int $supply): JsonResponse

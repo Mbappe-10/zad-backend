@@ -127,7 +127,7 @@ class PartnerFamilyPortalController extends Controller
             'fl_number.regex' => 'رقم وثيقة العمل الحر غير صحيح.',
             'pin.digits' => 'الرمز 4 أرقام.',
             'pin.confirmed' => 'تأكيد الرمز ما يطابق.',
-            'consent.accepted' => 'لازم توافق على حفظ بياناتك عند الشريك.',
+            'consent.accepted' => 'لازم توافقين على حفظ بياناتك.',
             'min' => 'القيمة قصيرة.',
             'max' => 'القيمة طويلة.',
             'invite.*' => 'رابط الدعوة غير صالح.',
@@ -135,7 +135,7 @@ class PartnerFamilyPortalController extends Controller
         $invite = $this->families->resolveInvite($data['invite']);
         $family = $this->families->register($invite, $data, $request->ip());
 
-        return $this->session($request, $family, 'تم تسجيلك. الشريك يراجع طلبك ويفعّله.', 201);
+        return $this->session($request, $family, 'تم تسجيلك. '.\App\Services\Partners\PartnerFamilyService::displayName($family->partner_account_id).' يراجع طلبك ويفعّله.', 201);
     }
 
     public function login(Request $request): JsonResponse
@@ -147,7 +147,7 @@ class PartnerFamilyPortalController extends Controller
         ], ['required' => 'هذا الحقل مطلوب.', 'pin.digits' => 'الرمز 4 أرقام.']);
         $result = $this->families->login($data['phone'], $data['pin'], $data['family_id'] ?? null);
         if (is_array($result)) {
-            return response()->json(['message' => 'رقمك مسجّل عند أكثر من شريك. اختر الشريك.', 'choose' => $result], 409);
+            return response()->json(['message' => 'رقمك مسجّل عند أكثر من متجر. اختاري المتجر.', 'choose' => $result], 409);
         }
 
         return $this->session($request, $result, 'أهلاً فيك.');

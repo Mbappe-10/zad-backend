@@ -27,7 +27,7 @@ class PartnerFamilyTradeController extends Controller
     public function storeProduct(Request $request): JsonResponse
     {
         $family = $this->family($request);
-        abort_unless($family->status === 'active', 403, 'إضافة المنتجات تتفعّل بعد ما يوافق الشريك على حسابك.');
+        abort_unless($family->status === 'active', 403, 'إضافة المنتجات تتفعّل بعد ما يوافق '.\App\Services\Partners\PartnerFamilyService::displayName($family->partner_account_id).' على حسابك.');
         $p = $this->trade->saveProduct($family, $this->input($request, true), $request->file('image'), 'family');
 
         return response()->json(['data' => $this->trade->productPayload($p)], 201);
@@ -65,7 +65,43 @@ class PartnerFamilyTradeController extends Controller
         ]);
         $r = $this->trade->requestSupply($family, $data['items'], $data['note'] ?? null);
 
-        return response()->json(['data' => $this->trade->supplyPayload($r->load('items')), 'message' => 'وصل طلب التوريد للشريك.'], 201);
+        return response()->json(['data' => $this->trade->supplyPayload($r->load('items')),
+            'message' => 'وصل التوريد لـ '.\App\Services\Partners\PartnerFamilyService::displayName($family->partner_account_id).'.'], 201);
+    }
+
+    /**
+     * «توريد منتج»: one step for the family. A new product (picture, name, description, price) or one it already
+     * supplies, with the quantity and expiry; it goes to the partner's stock keeper, who approves it into stock
+     * (and, if it chooses, the store). Nothing is on sale before that approval.
+     */
+    public function supplyProduct(Request $request): JsonResponse
+    {
+        $family = $this->family($request);
+        $name = \App\Services\Partners\PartnerFamilyService::displayName($family->partner_account_id);
+        abort_unless($family->status === 'active', 403, 'التوريد يتفعّل بعد ما يوافق '.$name.' على حسابك.');
+        $existing = $request->filled('product_id')
+            ? PartnerFamilyProduct::query()->whereKey((int) $request->input('product_id'))->where('partner_family_id', $family->id)->firstOrFail()
+            : null;
+        $data = $this->input($request, $existing === null);
+        if ($existing === null && ! $request->hasFile('image')) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['image' => ['أضيفي صورة المنتج.']]);
+        }
+        $more = $request->validate([
+            'qty' => ['required', 'integer', 'min:1', 'max:10000'],
+            'expires_on' => ['nullable', 'date', 'after_or_equal:today'],
+            'note' => ['nullable', 'string', 'max:300'],
+        ], ['qty.required' => 'اكتبي الكمية.', 'qty.min' => 'الكمية لازم تكون 1 أو أكثر.',
+            'expires_on.after_or_equal' => 'تاريخ الصلاحية لازم يكون اليوم أو بعده.']);
+        $r = \Illuminate\Support\Facades\DB::transaction(function () use ($family, $data, $request, $existing, $more) {
+            $p = $this->trade->saveProduct($family, $existing ? array_filter($data, fn ($v) => $v !== null) : $data + ['is_active' => true],
+                $request->file('image'), 'family', $existing);
+
+            return $this->trade->requestSupply($family, [['product_id' => $p->id, 'qty' => (int) $more['qty'], 'expires_on' => $more['expires_on'] ?? null]],
+                $more['note'] ?? null);
+        });
+
+        return response()->json(['data' => $this->trade->supplyPayload($r->load('items')),
+            'message' => 'وصل التوريد لـ '.$name.'. ينضاف للمخزون والمتجر بعد ما يعتمده.'], 201);
     }
 
     public function sales(Request $request): JsonResponse

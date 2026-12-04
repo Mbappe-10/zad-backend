@@ -304,7 +304,7 @@ class PartnerFinanceService
     public function requestSettlement(PartnerFamily $family, ?string $note): \App\Models\PartnerSettlementRequest
     {
         $due = $this->familyDues($family);
-        abort_if($due['pending_request'] !== null, 409, 'عندك طلب تسوية مفتوح، الشريك يراجعه.');
+        abort_if($due['pending_request'] !== null, 409, 'عندك طلب تسوية مفتوح، '.PartnerFamilyService::displayName($family->partner_account_id).' يراجعه.');
         abort_if($due['unpaid'] <= 0, 409, 'ما عندك مستحقات غير مسوّاة الحين.');
         if ($due['next_request_at']) {
             abort(409, 'تقدرين تطلبين تسوية جديدة بعد '.$due['request_wait_days'].' أيام من آخر طلب أو كشف، يعني من '

@@ -1874,6 +1874,7 @@ Route::prefix('v1/app/partner-family')->group(function (): void {
         Route::post('/products/{product}', [$t, 'updateProduct'])->whereNumber('product')->middleware('throttle:60,1');
         Route::get('/supply', [$t, 'supply']);
         Route::post('/supply', [$t, 'storeSupply'])->middleware('throttle:30,1');
+        Route::post('/supply-product', [$t, 'supplyProduct'])->middleware('throttle:30,1');
         Route::get('/sales', [$t, 'sales']);
         Route::get('/dues', [$t, 'dues']);
         Route::post('/settlement-requests', [$t, 'requestSettlement'])->middleware('throttle:30,1');

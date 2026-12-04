@@ -12,12 +12,16 @@ use Illuminate\Support\Facades\Schema;
  * (restrict). Partners and families are suspended, never deleted. Sessions, invites, branches and notifications
  * keep their cascade: they are not records.
  *
- * Changes only the constraint, never the data. down() puts the cascades back.
+ * Changes only the constraint, never the data. down() puts the cascades back: it exists for a failed deploy
+ * only and must not be run in production without an approved plan, since it brings the cascade risk back.
+ *
+ * PostgreSQL: each ALTER TABLE takes a short ACCESS EXCLUSIVE lock on the child table and validates the new
+ * key by scanning it; the partner tables are small, and the whole migration runs in one transaction.
  */
 return new class extends Migration
 {
-    /** [table, column, referenced table] */
-    private const LINKS = [
+    /** [table, column, referenced table]. Public so the migration test checks every link. */
+    public const LINKS = [
         ['partner_accounts', 'productive_family_id', 'productive_families'],
         ['partner_families', 'partner_account_id', 'partner_accounts'],
         ['partner_family_audits', 'partner_account_id', 'partner_accounts'],
@@ -39,6 +43,13 @@ return new class extends Migration
         ['partner_settlement_requests', 'partner_family_id', 'partner_families'],
         ['partner_settlement_acks', 'partner_settlement_id', 'partner_settlements'],
         ['partner_settlement_acks', 'partner_family_id', 'partner_families'],
+        // Coupon usage is money given away: the record of who got which discount on which purchase stays.
+        ['partner_subscription_coupon_redemptions', 'coupon_id', 'partner_subscription_coupons'],
+        ['partner_subscription_coupon_redemptions', 'purchase_id', 'family_store_purchases'],
+        ['partner_subscription_coupon_redemptions', 'partner_account_id', 'partner_accounts'],
+        ['partner_store_coupons', 'partner_account_id', 'partner_accounts'],
+        ['partner_store_coupons', 'store_id', 'stores'],
+        ['partner_store_coupon_usages', 'coupon_id', 'partner_store_coupons'],
     ];
 
     public function up(): void

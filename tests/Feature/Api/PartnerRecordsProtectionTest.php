@@ -91,12 +91,18 @@ class PartnerRecordsProtectionTest extends TestCase
     {
         try {
             DB::transaction($delete);
-        } catch (QueryException) {
-            $this->addToAssertionCount(1);
+        } catch (QueryException $e) {
+            // Only a foreign-key refusal counts: 23503 on PostgreSQL, "FOREIGN KEY constraint failed" on SQLite.
+            $this->assertTrue(self::isForeignKeyRefusal($e), 'Refused for another reason: '.$e->getMessage());
 
             return;
         }
         $this->fail('The delete went through: financial records are not protected.');
+    }
+
+    public static function isForeignKeyRefusal(QueryException $e): bool
+    {
+        return $e->getCode() === '23503' || str_contains($e->getMessage(), 'FOREIGN KEY constraint failed');
     }
 
     private function seedRecords(): array
@@ -155,6 +161,58 @@ class PartnerRecordsProtectionTest extends TestCase
         $this->assertEqualsWithDelta($total, (float) DB::table('partner_sale_items')->sum('line_total'), 0.001);
         $this->assertSame(1, DB::table('partner_settlement_acks')->count());
         $this->assertSame(1, DB::table('partner_agency_signatures')->count());
+    }
+
+    public function test_suspending_and_soft_deleting_still_work(): void
+    {
+        $this->seedRecords();
+        $before = $this->counts();
+        // A family is suspended, never deleted.
+        $this->par()->postJson("/api/v1/app/partner/families/{$this->familyId}/suspend", ['reason' => 'مراجعة'])->assertOk();
+        $this->assertSame('suspended', DB::table('partner_families')->where('id', $this->familyId)->value('status'));
+        // The market family and store behind the partner can still be archived (soft delete).
+        $pf = \App\Models\ProductiveFamily::query()->findOrFail(PartnerAccount::query()->value('productive_family_id'));
+        \App\Models\Store::query()->where('productive_family_id', $pf->id)->firstOrFail()->delete();
+        $pf->delete();
+        $this->assertSoftDeleted('productive_families', ['id' => $pf->id]);
+        $this->assertSame($before, $this->counts());
+    }
+
+    public function test_coupon_usage_records_are_protected(): void
+    {
+        $coupon = DB::table('partner_store_coupons')->insertGetId([
+            'partner_account_id' => PartnerAccount::query()->value('id'),
+            'store_id' => \App\Models\Store::query()->where('productive_family_id', PartnerAccount::query()->value('productive_family_id'))->value('id'),
+            'code' => 'P0TEST', 'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
+        ] + self::couponDefaults());
+        DB::table('partner_store_coupon_usages')->insert([
+            'coupon_id' => $coupon, 'order_ref' => 'ORD-1', 'customer_key' => 'c1', 'subtotal_halalas' => 10000,
+            'discount_halalas' => 1000, 'status' => 'redeemed', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->assertBlocked(fn () => DB::table('partner_store_coupons')->where('id', $coupon)->delete());
+        $this->assertSame(1, DB::table('partner_store_coupon_usages')->count());
+    }
+
+    /** Columns partner_store_coupons requires besides the keys, read from the schema so the test follows it. */
+    private static function couponDefaults(): array
+    {
+        $out = [];
+        foreach (\Illuminate\Support\Facades\Schema::getColumns('partner_store_coupons') as $c) {
+            if ($c['nullable'] || $c['default'] !== null || $c['auto_increment']
+                || in_array($c['name'], ['partner_account_id', 'store_id', 'code', 'status', 'created_at', 'updated_at'], true)) {
+                continue;
+            }
+            $type = strtolower($c['type_name']);
+            $out[$c['name']] = match (true) {
+                str_contains($type, 'int'), str_contains($type, 'numeric'), str_contains($type, 'decimal') => 1,
+                str_contains($type, 'bool') => false,
+                str_contains($type, 'time'), str_contains($type, 'date') => now(),
+                str_contains($type, 'json') => '{}',
+                default => 'x',
+            };
+        }
+
+        return $out;
     }
 
     public function test_short_lived_rows_still_clean_up_with_their_family(): void

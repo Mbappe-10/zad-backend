@@ -369,6 +369,9 @@ class PartnerTradeService
             'family_id' => $s->partner_family_id, 'seller' => $s->seller, 'agent' => $s->agent,
             'subtotal' => (float) $s->subtotal, 'vat' => (float) $s->vat, 'total' => (float) $s->total,
             'payment_method' => $s->payment_method, 'cashier_name' => $s->cashier_name, 'qr' => $s->qr,
+            // The customer's copy: a public page and its 80 mm PDF (also shown as a QR on the menu screen).
+            'public_url' => $s->public_token ? app(PartnerAgencyInvoiceService::class)->publicUrl($s) : null,
+            'pdf_url' => $s->public_token ? app(PartnerAgencyInvoiceService::class)->publicUrl($s).'/pdf' : null,
             // Credit notes on this invoice (the invoice itself never changes).
             'returns' => \App\Models\PartnerReturn::query()->where('partner_sale_id', $s->id)->orderBy('id')->get(['id', 'number', 'total', 'created_at'])
                 ->map(fn ($r) => ['id' => $r->id, 'number' => $r->number, 'total' => (float) $r->total, 'at' => $r->created_at?->toIso8601String()])->values(),

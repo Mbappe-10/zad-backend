@@ -387,6 +387,11 @@ class CashierScreenService
             ->where('issued_at', '>=', now()->subSeconds(self::RECEIPT_SECONDS))
             ->when($from && Schema::hasColumn('sale_receipts', 'cashier_device_id'), fn ($q) => $q->whereIn('cashier_device_id', $from))
             ->latest('id')->first();
+        // A partner's family-goods sale (agency invoice) at this store's cashier shows its QR the same way.
+        $agency = $this->latestAgencyInvoice($device);
+        if ($agency !== null && ($receipt === null || $agency['issued_at'] > $receipt->issued_at)) {
+            return $agency['payload'];
+        }
         if ($receipt === null) {
             return null;
         }
@@ -400,6 +405,35 @@ class CashierScreenService
             'store_name' => $receipt->store_name,
             'seconds_left' => max(0, self::RECEIPT_SECONDS - (int) $receipt->issued_at->diffInSeconds(now())),
         ];
+    }
+
+    /** @return array{issued_at: \Illuminate\Support\Carbon, payload: array}|null */
+    private function latestAgencyInvoice(CashierDevice $device): ?array
+    {
+        if (! Schema::hasTable('partner_sales') || ! Schema::hasColumn('partner_sales', 'public_token')) {
+            return null;
+        }
+        $store = \App\Models\Store::query()->find($device->store_id);
+        $partnerId = $store ? \App\Models\PartnerAccount::query()->where('productive_family_id', $store->productive_family_id)->value('id') : null;
+        if (! $partnerId) {
+            return null;
+        }
+        $sale = \App\Models\PartnerSale::query()->where('partner_account_id', $partnerId)->where(fn ($q) => $q->whereNull('channel')->orWhere('channel', 'pos'))
+            ->where('created_at', '>=', now()->subSeconds(self::RECEIPT_SECONDS))->whereNotNull('public_token')->latest('id')->first();
+        if ($sale === null) {
+            return null;
+        }
+        $agent = (array) $sale->agent;
+
+        return ['issued_at' => $sale->created_at, 'payload' => [
+            'id' => 'a'.$sale->id,
+            'number' => $sale->invoice_number,
+            'total' => (float) $sale->total,
+            'method_label' => \App\Services\Partners\PartnerAgencyInvoiceService::METHODS[$sale->payment_method] ?? $sale->payment_method,
+            'url' => app(\App\Services\Partners\PartnerAgencyInvoiceService::class)->publicUrl($sale),
+            'store_name' => $agent['name'] ?? null,
+            'seconds_left' => max(0, self::RECEIPT_SECONDS - (int) $sale->created_at->diffInSeconds(now())),
+        ]];
     }
 
     /** @param \Illuminate\Support\Collection<int, array> $items */

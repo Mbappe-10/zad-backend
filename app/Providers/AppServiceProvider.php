@@ -42,6 +42,17 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\Order::observe(\App\Observers\OrderReceiptObserver::class);
         \App\Models\Order::observe(\App\Observers\PartnerOrderTermsObserver::class);
         \App\Models\Order::observe(\App\Observers\PartnerOnlineOrderObserver::class);
+        // P3: a closed month's original sales and returns refuse edits; only settlement linking may still be set.
+        foreach ([\App\Models\PartnerSale::class, \App\Models\PartnerSaleItem::class, \App\Models\PartnerReturn::class, \App\Models\PartnerReturnItem::class] as $m) {
+            $m::updating(function ($row): void {
+                $partnerId = $row->partner_account_id ?? ($row->partner_sale_id ? \Illuminate\Support\Facades\DB::table('partner_sales')->where('id', $row->partner_sale_id)->value('partner_account_id')
+                    : \Illuminate\Support\Facades\DB::table('partner_returns')->where('id', $row->partner_return_id)->value('partner_account_id'));
+                $changed = array_diff(array_keys($row->getDirty()), ['partner_settlement_id', 'updated_at', 'qr']);
+                if ($changed !== [] && $partnerId && \App\Services\Partners\PartnerClosingService::isLocked((int) $partnerId, $row->getOriginal('created_at'))) {
+                    throw new \RuntimeException('السجل ضمن شهر مقفل. التصحيح يكون بقيد تسوية موثّق.');
+                }
+            });
+        }
         \App\Models\OrderItem::observe(\App\Observers\PartnerOnlineItemObserver::class);
         // The online shop window follows every change of a family product (stock, price, state) and of contracts.
         \App\Models\PartnerFamilyProduct::saved(function (\App\Models\PartnerFamilyProduct $p): void {

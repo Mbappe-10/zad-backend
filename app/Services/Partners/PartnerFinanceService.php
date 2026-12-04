@@ -27,7 +27,7 @@ class PartnerFinanceService
      * (negative), with the values frozen when they were issued. Every report, due and settlement reads it,
      * so a return lowers sales, the partner's share and the family's due exactly as the invoice raised them.
      */
-    private function ledger(PartnerAccount $partner, ?Carbon $from, ?Carbon $to, array $familyIds, bool $unpaidOnly, bool $settleableOnly = false): \Illuminate\Database\Query\Builder
+    public function ledger(PartnerAccount $partner, ?Carbon $from, ?Carbon $to, array $familyIds, bool $unpaidOnly, bool $settleableOnly = false): \Illuminate\Database\Query\Builder
     {
         $sales = DB::table('partner_sale_items as i')->join('partner_sales as s', 's.id', '=', 'i.partner_sale_id')
             ->leftJoin('orders as o', 'o.id', '=', 's.order_id')

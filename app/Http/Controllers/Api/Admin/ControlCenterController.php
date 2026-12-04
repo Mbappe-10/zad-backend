@@ -188,6 +188,19 @@ class ControlCenterController extends Controller
             'instagramUrl' => '',
             'snapchatUrl' => '',
         ],
+        // Partner accounts (agency, online store, settlements, tax calculator, archive). See PartnerSettings.
+        'partners' => [
+            'financeV2Enabled' => false,
+            'reservationHoldMinutes' => 15,
+            'payoutVerifyAboveSar' => 2000,
+            'settlementRequestWaitDays' => 5,
+            'taxRegistrationThreshold' => 375000,
+            'taxVoluntaryThreshold' => 187500,
+            'taxAlertPercent' => 80,
+            'archiveTempDays' => 7,
+            'imageRetentionDays' => 30,
+            'archiveReminderDays' => '1,5,9',
+        ],
         'governance' => [
             'auditLogsEnabled' => true,
             'preventAuditLogDeletion' => true,
@@ -772,6 +785,7 @@ class ControlCenterController extends Controller
             'app_updates' => 'إدارة إصدارات تطبيق أندرويد وآيفون وسياسة التحديث الإجباري.',
             'social_media' => 'روابط التواصل الاجتماعي العامة في ملف زاد سينك التعريفي.',
             'governance' => 'الحوكمة والاعتمادات وسجل التغييرات.',
+            'partners' => 'حسابات الشركاء: تفعيل الوكالة والتسويات، الحجز، الحد الضريبي، الأرشفة.',
             default => 'إعدادات مركز التحكم الرئيسي.',
         };
     }
@@ -779,6 +793,7 @@ class ControlCenterController extends Controller
     private function isSensitiveSection(string $section): bool
     {
         return in_array($section, [
+            'partners',
             'platform',
             'security',
             'artificial_intelligence',

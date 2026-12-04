@@ -1816,6 +1816,20 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->g
     Route::get('/finance/wallet', [\App\Http\Controllers\Api\App\PartnerOnlineStoreController::class, 'wallet']);
 });
 
+// Partner P2 «حاسبة الضريبة والحد السنوي», P3 المطابقة والإغلاق, P4 «الأرشيف المالي والمحاسبي». Behind the finance V2 flag.
+Route::middleware(['auth:sanctum', 'throttle:api', \App\Http\Middleware\PartnerFinanceV2Gate::class])->prefix('v1/app/partner/accounting')->group(function (): void {
+    $c = \App\Http\Controllers\Api\App\PartnerAccountingController::class;
+    Route::get('/tax', [$c, 'tax'])->middleware('throttle:30,1');
+    Route::post('/tax/estimates', [$c, 'storeEstimate'])->middleware('throttle:30,1');
+    Route::get('/reconcile', [$c, 'reconcile'])->middleware('throttle:30,1');
+    Route::get('/closings', [$c, 'closings']);
+    Route::post('/closings', [$c, 'close'])->middleware('throttle:20,1');
+    Route::post('/adjustments', [$c, 'adjust'])->middleware('throttle:20,1');
+    Route::post('/statements/import', [$c, 'importStatement'])->middleware('throttle:10,1');
+    Route::get('/archive', [$c, 'archiveStatus']);
+    Route::post('/archive/download', [$c, 'archiveDownload'])->middleware('throttle:6,1');
+});
+
 // Partner «المالية والمحاسبة».
 Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner/finance')->group(function (): void {
     $c = \App\Http\Controllers\Api\App\PartnerFinanceController::class;

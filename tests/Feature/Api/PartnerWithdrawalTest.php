@@ -127,8 +127,8 @@ class PartnerWithdrawalTest extends TestCase
 
         $pdf = $this->fam()->get("/api/v1/app/partner-family/withdrawals/{$id}/receipt.pdf")->assertOk();
         $this->assertSame('%PDF', substr($pdf->getContent(), 0, 4));
-        @mkdir(storage_path('app/previews'), 0777, true);
-        file_put_contents(storage_path('app/previews/payout-receipt-cash.pdf'), $pdf->getContent());
+        @mkdir(base_path('ci-previews'), 0777, true);
+        file_put_contents(base_path('ci-previews/payout-receipt-cash.pdf'), $pdf->getContent());
         $this->assertSame('%PDF', substr($this->par()->get("/api/v1/app/partner/finance/withdrawals/{$id}/receipt.pdf")->assertOk()->getContent(), 0, 4));
 
         $this->expectException(\RuntimeException::class);                     // a completed receipt is locked

@@ -41,6 +41,17 @@ class AppServiceProvider extends ServiceProvider
         \Laravel\Sanctum\Sanctum::usePersonalAccessTokenModel(\App\Models\PersonalAccessToken::class);
         \App\Models\Order::observe(\App\Observers\OrderReceiptObserver::class);
         \App\Models\Order::observe(\App\Observers\PartnerOrderTermsObserver::class);
+        \App\Models\Order::observe(\App\Observers\PartnerOnlineOrderObserver::class);
+        \App\Models\OrderItem::observe(\App\Observers\PartnerOnlineOrderObserver::class);
+        // The online shop window follows every change of a family product (stock, price, state) and of contracts.
+        \App\Models\PartnerFamilyProduct::saved(function (\App\Models\PartnerFamilyProduct $p): void {
+            app(\App\Services\Partners\PartnerOnlineCatalogService::class)->sync($p);
+        });
+        \App\Models\PartnerAgencySignature::saved(function (\App\Models\PartnerAgencySignature $s): void {
+            foreach (\App\Models\PartnerFamilyProduct::query()->where('partner_family_id', $s->partner_family_id)->get() as $p) {
+                app(\App\Services\Partners\PartnerOnlineCatalogService::class)->sync($p);
+            }
+        });
 
         Storage::extend('cloudinary', function ($app, array $config): LaravelFilesystemAdapter {
             $cloudinaryUrl = trim((string) ($config['cloudinary_url'] ?? ''));

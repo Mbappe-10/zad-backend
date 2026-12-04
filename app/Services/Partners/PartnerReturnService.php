@@ -114,7 +114,7 @@ class PartnerReturnService
                 ]);
                 // Food that is damaged or expired never goes back on sale.
                 if ($restock > 0 && $item->partner_family_product_id) {
-                    PartnerFamilyProduct::query()->whereKey($item->partner_family_product_id)->increment('stock', $restock);
+                    PartnerFamilyProduct::query()->whereKey($item->partner_family_product_id)->first()?->increment('stock', $restock);
                 }
             }
             $seller = (array) $sale->seller;

@@ -27,10 +27,14 @@ class PartnerFinanceService
      * (negative), with the values frozen when they were issued. Every report, due and settlement reads it,
      * so a return lowers sales, the partner's share and the family's due exactly as the invoice raised them.
      */
-    private function ledger(PartnerAccount $partner, ?Carbon $from, ?Carbon $to, array $familyIds, bool $unpaidOnly): \Illuminate\Database\Query\Builder
+    private function ledger(PartnerAccount $partner, ?Carbon $from, ?Carbon $to, array $familyIds, bool $unpaidOnly, bool $settleableOnly = false): \Illuminate\Database\Query\Builder
     {
         $sales = DB::table('partner_sale_items as i')->join('partner_sales as s', 's.id', '=', 'i.partner_sale_id')
+            ->leftJoin('orders as o', 'o.id', '=', 's.order_id')
             ->where('s.partner_account_id', $partner->id)
+            // An online sale enters a family's statement only once its order was delivered.
+            ->when($settleableOnly, fn ($q) => $q->where(fn ($w) => $w->where('s.channel', 'pos')
+                ->orWhereIn('o.status', [\App\Models\Order::STATUS_DELIVERED, \App\Models\Order::STATUS_COMPLETED])))
             ->when($from, fn ($q) => $q->where('s.created_at', '>=', $from))
             ->when($to, fn ($q) => $q->where('s.created_at', '<=', $to))
             ->when($familyIds, fn ($q) => $q->whereIn('s.partner_family_id', $familyIds))
@@ -38,8 +42,10 @@ class PartnerFinanceService
             ->selectRaw("'sale' as kind, i.id as line_id, s.id as doc_id, s.invoice_number as doc_number, s.partner_family_id as family_id,
                 i.partner_family_product_id as product_id, i.name as name, i.qty as qty, i.unit_price as unit_price,
                 i.line_total as sales, i.commission_rate as rate, i.commission_amount as commission, i.family_amount as due,
-                i.partner_settlement_id as settlement_id, s.created_at as at, s.cashier_name as cashier, s.payment_method as method");
+                i.partner_settlement_id as settlement_id, s.created_at as at, s.cashier_name as cashier, s.payment_method as method,
+                s.channel as channel, i.zad_commission as zad");
         $returns = DB::table('partner_return_items as i')->join('partner_returns as r', 'r.id', '=', 'i.partner_return_id')
+            ->join('partner_sales as rs', 'rs.id', '=', 'r.partner_sale_id')
             ->where('r.partner_account_id', $partner->id)
             ->when($from, fn ($q) => $q->where('r.created_at', '>=', $from))
             ->when($to, fn ($q) => $q->where('r.created_at', '<=', $to))
@@ -48,18 +54,20 @@ class PartnerFinanceService
             ->selectRaw("'return' as kind, i.id as line_id, r.id as doc_id, r.number as doc_number, r.partner_family_id as family_id,
                 i.partner_family_product_id as product_id, i.name as name, 0 - i.qty as qty, i.unit_price as unit_price,
                 0 - i.line_total as sales, i.commission_rate as rate, 0 - i.commission_amount as commission, 0 - i.family_amount as due,
-                i.partner_settlement_id as settlement_id, r.created_at as at, r.created_by_name as cashier, r.refund_method as method");
+                i.partner_settlement_id as settlement_id, r.created_at as at, r.created_by_name as cashier, r.refund_method as method,
+                rs.channel as channel, 0 as zad");
 
         return DB::query()->fromSub($sales->unionAll($returns), 'l');
     }
 
     /** Per product (and its family): quantity, sales, the partner's share and the family's due. */
-    public function summary(PartnerAccount $partner, ?Carbon $from, ?Carbon $to, array $familyIds, bool $unpaidOnly): array
+    public function summary(PartnerAccount $partner, ?Carbon $from, ?Carbon $to, array $familyIds, bool $unpaidOnly, bool $settleableOnly = false): array
     {
-        $rows = $this->ledger($partner, $from, $to, $familyIds, $unpaidOnly)
+        $rows = $this->ledger($partner, $from, $to, $familyIds, $unpaidOnly, $settleableOnly)
             ->groupBy('family_id', 'product_id', 'name')
             ->selectRaw("family_id, product_id, name, SUM(qty) as qty, SUM(sales) as sales, SUM(commission) as commission, SUM(due) as due,
                 MIN(rate) as rate_min, MAX(rate) as rate_max, SUM(CASE WHEN kind = 'return' THEN 0 - sales ELSE 0 END) as returned,
+                SUM(CASE WHEN channel = 'online' THEN sales ELSE 0 END) as online_sales, SUM(zad) as zad,
                 COUNT(*) as line_count")
             ->get();
         $names = PartnerFamily::query()->whereIn('id', $rows->pluck('family_id')->unique())->pluck('store_name', 'id');
@@ -70,6 +78,7 @@ class PartnerFinanceService
             'rate' => (float) $r->rate_min === (float) $r->rate_max ? (float) $r->rate_min : null,
             'commission' => round((float) $r->commission, 2), 'due' => round((float) $r->due, 2),
             'returned' => round((float) $r->returned, 2), 'lines' => (int) $r->line_count,
+            'online_sales' => round((float) $r->online_sales, 2), 'zad' => round((float) $r->zad, 2),
         ])->sortBy([['family', 'asc'], ['name', 'asc']])->values();
         $families = $products->groupBy('family_id')->map(fn (Collection $g, $id) => [
             'family_id' => (int) $id, 'family' => $g->first()['family'],
@@ -85,6 +94,11 @@ class PartnerFinanceService
                 'qty' => $products->sum('qty'), 'sales' => round($products->sum('sales'), 2),
                 'commission' => round($products->sum('commission'), 2), 'due' => round($products->sum('due'), 2),
                 'returned' => round($products->sum('returned'), 2), 'lines' => $products->sum('lines'),
+                'online_sales' => round($products->sum('online_sales'), 2),
+                'pos_sales' => round($products->sum('sales') - $products->sum('online_sales'), 2),
+                // ZAD Sync's commission on online sales, owed by the partner; 0 on cashier sales.
+                'zad_commission' => round($products->sum('zad'), 2),
+                'partner_net_after_zad' => round($products->sum('commission') - $products->sum('zad'), 2),
             ],
         ];
     }
@@ -101,6 +115,7 @@ class PartnerFinanceService
             'qty' => (int) $r->qty, 'unit_price' => (float) $r->unit_price, 'total' => (float) $r->sales,
             'rate' => (float) $r->rate, 'commission' => (float) $r->commission,
             'due' => (float) $r->due, 'settled' => $r->settlement_id !== null, 'method' => $r->method,
+            'channel' => $r->channel, 'zad' => (float) $r->zad,
         ]);
     }
 
@@ -113,7 +128,7 @@ class PartnerFinanceService
 
         return DB::transaction(function () use ($partner, $from, $to, $own, $note, $actorId): PartnerSettlement {
             PartnerAccount::query()->whereKey($partner->id)->lockForUpdate()->first();
-            $summary = $this->summary($partner, $from, $to, $own, true);
+            $summary = $this->summary($partner, $from, $to, $own, true, true);
             abort_if($summary['totals']['lines'] === 0, 409, 'ما فيه مبيعات غير مسوّاة لهذي الأسر في الفترة.');
             // A return after a payment can leave a family owing: it carries to its next statement, never a negative payout.
             $negative = $summary['families']->first(fn ($f) => $f['due'] < 0);
@@ -134,7 +149,7 @@ class PartnerFinanceService
                 'note' => $note ? trim($note) : null,
                 'created_by' => $actorId,
             ]);
-            $open = $this->ledger($partner, $from, $to, $own, true)->get(['kind', 'line_id']);
+            $open = $this->ledger($partner, $from, $to, $own, true, true)->get(['kind', 'line_id']);
             PartnerSaleItem::query()->whereIn('id', $open->where('kind', 'sale')->pluck('line_id'))->update(['partner_settlement_id' => $settlement->id]);
             \App\Models\PartnerReturnItem::query()->whereIn('id', $open->where('kind', 'return')->pluck('line_id'))->update(['partner_settlement_id' => $settlement->id]);
             \App\Models\PartnerSettlementRequest::query()->where('partner_account_id', $partner->id)->whereIn('partner_family_id', $own)

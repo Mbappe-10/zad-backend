@@ -94,7 +94,7 @@ class PartnerClosingService
             throw ValidationException::withMessages(['to' => ['ما يتقفل يوم أو شهر قبل ما ينتهي.']]);
         }
 
-        return DB::transaction(function () use ($partner, $kind, $from, $to, $cash, $card, $note, $cashier, $actor): array {
+        return DB::transaction(function () use ($partner, $kind, $from, $to, $cash, $card, $note, $cashier, $actor, $shiftId): array {
             PartnerAccount::query()->whereKey($partner->id)->lockForUpdate()->first();
             $dup = $shiftId
                 ? DB::table('partner_closings')->where('partner_account_id', $partner->id)->where('cashier_shift_id', $shiftId)->exists()

@@ -195,7 +195,7 @@ class PartnerSettlementService
         $payout = PartnerSettlementPayout::query()->where('partner_settlement_id', $s->id)->where('partner_family_id', $family->id)->first();
         // Settlements from before the payout step were recorded as paid by the partner.
         // A legacy record has no payout evidence: the family's own signed receipt is what confirms it.
-        abort_unless($payout !== null || $s->status === 'legacy_unverified', 409, 'إقرار الاستلام بعد ما يصرف لك الشريك المبلغ فعلاً.');
+        abort_unless($payout !== null || $s->status === 'legacy_unverified', 409, 'إقرار الاستلام بعد ما يصرف لك '.PartnerFamilyService::displayName($family->partner_account_id).' المبلغ فعلاً.');
         $ack = PartnerSettlementAck::query()->firstOrCreate(
             ['partner_settlement_id' => $s->id, 'partner_family_id' => $family->id, 'kind' => 'receipt'],
             ['amount' => $mine['due'], 'signature' => $signature, 'signed_at' => now(), 'ip' => $ip],

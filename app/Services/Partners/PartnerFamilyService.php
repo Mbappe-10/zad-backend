@@ -67,7 +67,7 @@ class PartnerFamilyService
     {
         $invite = PartnerInvite::query()->where('token_hash', hash('sha256', $token))->where('status', 'active')->first();
         $partner = $invite ? PartnerAccount::query()->find($invite->partner_account_id) : null;
-        abort_unless($partner && $this->partnerOpen($partner), 404, 'رابط الدعوة غير صالح أو انتهى. اطلب رابط جديد من الشريك.');
+        abort_unless($partner && $this->partnerOpen($partner), 404, 'رابط الدعوة غير صالح أو انتهى. اطلبي رابط جديد'.($partner ? ' من '.self::displayName($partner) : '').'.');
 
         return $invite;
     }
@@ -75,6 +75,14 @@ class PartnerFamilyService
     public function partnerOpen(PartnerAccount $partner): bool
     {
         return $partner->status === 'active' && (bool) $partner->subscription_ends_at?->isFuture();
+    }
+
+    /** The name the family sees everywhere: the partner's own brand, never «الشريك». */
+    public static function displayName(int|PartnerAccount|null $partner): string
+    {
+        $p = $partner instanceof PartnerAccount ? $partner : ($partner ? PartnerAccount::query()->find($partner) : null);
+
+        return $p ? (string) (app(self::class)->brand($p)['name'] ?? $p->legal_name) : 'المتجر';
     }
 
     public function brand(PartnerAccount $partner): array
@@ -96,7 +104,7 @@ class PartnerFamilyService
         $phone = CashierAccountService::normalizePhone($data['phone']);
         $partnerId = $invite->partner_account_id;
         if (PartnerFamily::query()->where('partner_account_id', $partnerId)->where('phone', $phone)->exists()) {
-            throw ValidationException::withMessages(['phone' => ['هذا الجوال مسجّل عند هذا الشريك. ادخل بالجوال والرمز.']]);
+            throw ValidationException::withMessages(['phone' => ['هذا الجوال مسجّل عند '.self::displayName($partnerId).'. ادخلي بالجوال والرمز.']]);
         }
         $branchId = $data['branch_id'] ?? null;
         if ($branchId !== null && ! PartnerBranch::query()->whereKey($branchId)
@@ -223,9 +231,9 @@ class PartnerFamilyService
         }
         $this->audit($partner, $family, 'partner', $actorId, $action, ['status' => [$before, $status]], $reason, $ip);
         [$title, $body] = match ($action) {
-            'approve', 'reactivate' => ['تم تفعيل حسابك', 'تقدرين الحين تضيفين منتجاتك وترسلين توريد، وتوقّعين عقد الوكالة.'],
-            'reject' => ['الشريك رفض الطلب', $reason],
-            'suspend' => ['حسابك موقوف عند الشريك', $reason],
+            'approve', 'reactivate' => ['تم تفعيل حسابك عند '.self::displayName($partner), 'تقدرين الحين توردين منتجاتك، وتوقّعين عقد الوكالة.'],
+            'reject' => [self::displayName($partner).' اعتذر عن الطلب', $reason],
+            'suspend' => ['حسابك موقوف عند '.self::displayName($partner), $reason],
         };
         app(PartnerFamilyNotifier::class)->send($family, 'account_'.$action, $title, $body);
 

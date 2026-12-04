@@ -72,14 +72,14 @@ class PartnerTradeService
     public function cancelSupply(PartnerFamily $family, int $id): void
     {
         $request = PartnerSupplyRequest::query()->whereKey($id)->where('partner_family_id', $family->id)->firstOrFail();
-        abort_unless($request->status === 'pending', 409, 'ما ينلغي توريد استلمه الشريك أو رفضه.');
+        abort_unless($request->status === 'pending', 409, 'ما ينلغي توريد استلمه '.PartnerFamilyService::displayName($family->partner_account_id).' أو رفضه.');
         $request->update(['status' => 'cancelled']);
     }
 
     /** @param array<int, array{product_id:int, qty:int, expires_on?:string|null}> $items */
     public function requestSupply(PartnerFamily $family, array $items, ?string $note): PartnerSupplyRequest
     {
-        abort_unless($family->status === 'active', 403, 'التوريد يتفعّل بعد ما يوافق الشريك على حسابك.');
+        abort_unless($family->status === 'active', 403, 'التوريد يتفعّل بعد ما يوافق '.PartnerFamilyService::displayName($family->partner_account_id).' على حسابك.');
         $ids = collect($items)->pluck('product_id')->unique();
         $products = PartnerFamilyProduct::query()->whereIn('id', $ids)->where('partner_family_id', $family->id)->pluck('id');
         if ($products->count() !== $ids->count()) {
@@ -105,6 +105,7 @@ class PartnerTradeService
                     'expires_on' => $item['expires_on'] ?? null,
                 ]);
             }
+            $this->notifyPartnerOfSupply($family, $request);
 
             return $request;
         });
@@ -155,6 +156,29 @@ class PartnerTradeService
 
             return $request;
         });
+    }
+
+    /** The partner's stock keeper hears about a new supply at once (in-app notification to the partner's users). */
+    private function notifyPartnerOfSupply(PartnerFamily $family, PartnerSupplyRequest $request): void
+    {
+        try {
+            $pf = PartnerAccount::query()->whereKey($family->partner_account_id)->value('productive_family_id');
+            $users = \App\Models\AppProfile::query()->where('productive_family_id', $pf)->pluck('user_id');
+            $items = $request->items()->get();
+            $names = PartnerFamilyProduct::query()->whereIn('id', $items->pluck('partner_family_product_id'))->pluck('name', 'id');
+            $lines = $items->map(fn ($i) => "{$i->qty_sent} × ".($names[$i->partner_family_product_id] ?? ''))->implode('، ');
+            foreach ($users as $userId) {
+                DB::table('in_app_notifications')->insertOrIgnore([
+                    'user_id' => $userId, 'type' => 'transactional', 'locale' => 'ar',
+                    'title' => 'توريد جديد من '.$family->store_name, 'body' => mb_substr($lines.' • راجعه واعتمده من «استلام التوريد».', 0, 1000),
+                    'data' => json_encode(['partner_supply_request_id' => $request->id, 'open' => 'partner_supply'], JSON_UNESCAPED_UNICODE),
+                    'idempotency_key' => hash('sha256', 'partner-supply|'.$request->id.'|'.$userId),
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
+        } catch (\Throwable $e) {
+            report($e); // a notice never blocks the supply itself
+        }
     }
 
     public function rejectSupply(PartnerAccount $partner, int $requestId, string $reason, int $actorId): PartnerSupplyRequest

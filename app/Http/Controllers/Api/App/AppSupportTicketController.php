@@ -18,7 +18,7 @@ class AppSupportTicketController extends Controller
         $userId = (int) $request->user()->id;
         $items = PlatformRecord::query()
             ->where('resource', 'support')
-            ->where('payload->requester_user_id', $userId)
+            ->where('payload->requester_user_id', $this->userKey($userId))
             ->latest()
             ->limit(100)
             ->get()
@@ -144,7 +144,7 @@ class AppSupportTicketController extends Controller
         return PlatformRecord::query()
             ->whereKey($ticket)
             ->where('resource', 'support')
-            ->where('payload->requester_user_id', (int) $request->user()->id)
+            ->where('payload->requester_user_id', $this->userKey((int) $request->user()->id))
             ->firstOrFail();
     }
 
@@ -174,5 +174,11 @@ class AppSupportTicketController extends Controller
             'account-deletion' => 'حذف الحساب',
             default => 'دعم فني',
         };
+    }
+
+    /** PostgreSQL reads a JSON field as text (->>), so it must be compared with text; SQLite keeps the number. */
+    private function userKey(int $id): int|string
+    {
+        return \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? (string) $id : $id;
     }
 }

@@ -7,6 +7,10 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void
     {
+        // Production already has this table (created before it was recorded); just record the migration.
+        if (Schema::hasTable('order_schedule_contacts')) {
+            return;
+        }
         Schema::create('order_schedule_contacts', function (Blueprint $table) {
             $table->id();
             $table->foreignId('order_id')->constrained()->cascadeOnDelete();

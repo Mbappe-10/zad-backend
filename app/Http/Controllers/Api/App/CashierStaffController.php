@@ -165,6 +165,29 @@ class CashierStaffController extends Controller
                 'rating_note' => $member?->rating_note,
             ];
         }
+        // A partner's store: each employee's family-goods sales (agency invoices) next to its own sales.
+        $partnerId = \App\Models\PartnerAccount::query()->where('productive_family_id', $store->productive_family_id)->value('id');
+        if ($partnerId && \Illuminate\Support\Facades\Schema::hasTable('partner_sales')) {
+            $goods = \App\Models\PartnerSale::query()->where('partner_account_id', $partnerId)
+                ->where(fn ($q) => $q->whereNull('channel')->orWhere('channel', 'pos'))
+                ->whereBetween('created_at', [$from->copy()->utc(), $to->copy()->utc()])
+                ->get(['cashier_name', 'total'])->groupBy(fn ($r) => trim((string) $r->cashier_name));
+            foreach ($people as &$row) {
+                $g = $goods->pull(trim((string) $row['name']));
+                $row['family_goods_count'] = $g ? $g->count() : 0;
+                $row['family_goods_total'] = $g ? round((float) $g->sum('total'), 2) : 0.0;
+            }
+            unset($row);
+            foreach ($goods as $name => $g) {
+                $member = $staffRows->firstWhere('name', $name);
+                $people[] = ['staff_id' => $member?->id, 'name' => $name ?: 'المالكة', 'role' => $member?->role, 'sales_count' => 0, 'sales_total' => 0.0,
+                    'average_ticket' => 0, 'cash' => 0.0, 'network' => 0.0, 'other' => 0.0, 'discounts' => 0.0, 'discount_percent' => 0,
+                    'shifts' => $shiftRows->where('staff_id', $member?->id ?? -1)->count(),
+                    'cash_difference' => round((float) $shiftRows->where('staff_id', $member?->id ?? -1)->sum(fn ($sh) => (float) ($sh->summary['difference'] ?? 0)), 2),
+                    'rating' => $member?->rating, 'rating_note' => $member?->rating_note,
+                    'family_goods_count' => $g->count(), 'family_goods_total' => round((float) $g->sum('total'), 2)];
+            }
+        }
         // Automatic score out of 100: sales (50), cash accuracy (30), discount discipline (20).
         $top = max(1, max(array_column($people, 'sales_total') ?: [1]));
         foreach ($people as &$row) {

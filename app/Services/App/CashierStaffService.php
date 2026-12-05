@@ -33,12 +33,19 @@ class CashierStaffService
         'inventory' => 'متابعة المخزون والكميات',
         'reports' => 'الأرباح والتقارير',
         'approve' => 'اعتماد دفعات التغليف',
+        // Partner stores: each job opens its own page in the partner dashboard.
+        'supply' => 'استلام التوريد واعتماده',
+        'online' => 'اعتماد العرض في المتجر الأونلاين',
+        'menu' => 'إدارة المنيو وشاشات العرض',
     ];
 
     public const ROLES = [
         'cashier' => ['label' => 'كاشير', 'permissions' => ['sell']],
         'packaging' => ['label' => 'تغليف', 'permissions' => ['packaging']],
         'inventory' => ['label' => 'متابعة مخزون', 'permissions' => ['inventory']],
+        'supply_keeper' => ['label' => 'استلام توريد', 'permissions' => ['supply', 'inventory']],
+        'online_manager' => ['label' => 'مسؤول المتجر الأونلاين', 'permissions' => ['online']],
+        'menu_manager' => ['label' => 'مسؤول المنيو', 'permissions' => ['menu']],
         'supervisor' => ['label' => 'مشرفة', 'permissions' => ['sell', 'discount', 'refund', 'packaging', 'inventory', 'reports', 'approve']],
     ];
 
@@ -52,6 +59,29 @@ class CashierStaffService
     private const STAFF_SESSION_HOURS = 6;
 
     public function __construct(private readonly CashierZadService $cashier) {}
+
+    /**
+     * A partner's employee (own account, invited to the partner's store) with this permission:
+     * returns that partner, so the employee opens only the page of its job. Null when not allowed.
+     */
+    public static function partnerForStaff(?User $user, string $permission): ?\App\Models\PartnerAccount
+    {
+        if ($user === null || ! \Illuminate\Support\Facades\Schema::hasTable('cashier_staff')) {
+            return null;
+        }
+        foreach (CashierStaff::query()->where('user_id', $user->id)->where('active', true)->whereNull('removed_at')->get() as $s) {
+            if (! in_array($permission, (array) $s->permissions, true)) {
+                continue;
+            }
+            $family = Store::query()->whereKey($s->store_id)->value('productive_family_id');
+            $partner = $family ? \App\Models\PartnerAccount::query()->where('productive_family_id', $family)->first() : null;
+            if ($partner) {
+                return $partner;
+            }
+        }
+
+        return null;
+    }
 
     public function ready(): bool
     {

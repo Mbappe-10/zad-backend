@@ -128,7 +128,7 @@ class CashierScreenController extends Controller
 
     public function menu(Request $request): JsonResponse
     {
-        $store = $this->ownerStore($request);
+        $store = $this->ownerStore($request, 'menu');
         $products = Product::query()->where('store_id', $store->id)->whereNull('deleted_at')->where('status', 'active')->orderBy('id')->get();
 
         return response()->json(['data' => [
@@ -145,7 +145,7 @@ class CashierScreenController extends Controller
 
     public function saveMenu(Request $request): JsonResponse
     {
-        $store = $this->ownerStore($request);
+        $store = $this->ownerStore($request, 'menu');
         $this->requireEnabled($store);
         $data = $request->validate([
             'title' => ['sometimes', 'string', 'max:60'],
@@ -205,10 +205,12 @@ class CashierScreenController extends Controller
         abort_unless($this->screens->enabled($store), 403, 'المنيو والشاشات من مزايا كاشير زاد برو.');
     }
 
-    private function ownerStore(Request $request): Store
+    private function ownerStore(Request $request, ?string $staffPermission = null): Store
     {
         $ctx = $this->staff->resolve($request);
-        abort_unless($ctx->isOwner() && $ctx->device === null, 403, 'هذه للمالكة فقط.');
+        // The owner; or, for the menu, an employee given «إدارة المنيو» from its own account.
+        $allowed = $ctx->isOwner() || ($staffPermission !== null && $ctx->can($staffPermission));
+        abort_unless($allowed && $ctx->device === null, 403, 'هذه للمالكة فقط.');
 
         return $ctx->store;
     }

@@ -56,7 +56,7 @@ class PartnerSettlementService
         return $mine;
     }
 
-    private static function signature(string $png): void
+    public static function signature(string $png): void
     {
         if (! preg_match('#^data:image/png;base64,[A-Za-z0-9+/=]{100,}$#', $png) || strlen($png) > 400_000) {
             throw ValidationException::withMessages(['signature' => ['التوقيع غير صالح. وقّعي مرة ثانية.']]);
@@ -219,7 +219,10 @@ class PartnerSettlementService
                 'ما ينلغي كشف بدأ صرفه أو انلغى من قبل.');
             PartnerSaleItem::query()->where('partner_settlement_id', $s->id)->update(['partner_settlement_id' => null]);
             PartnerReturnItem::query()->where('partner_settlement_id', $s->id)->update(['partner_settlement_id' => null]);
-            PartnerSettlementRequest::query()->where('partner_settlement_id', $s->id)->update(['status' => 'pending', 'partner_settlement_id' => null]);
+            PartnerSettlementRequest::query()->where('partner_settlement_id', $s->id)->whereNull('number')->update(['status' => 'pending', 'partner_settlement_id' => null]);
+            // A family's withdrawal request on this statement is closed as rejected: its reserved due is free again.
+            PartnerSettlementRequest::query()->where('partner_settlement_id', $s->id)->whereNotNull('number')->whereIn('status', PartnerSettlementRequest::OPEN)
+                ->update(['status' => 'rejected', 'reject_reason' => mb_substr(trim($reason), 0, 300), 'reviewed_by_name' => $actor['name'] ?? null, 'reviewed_at' => now()]);
             $before = ['status' => $s->status];
             $s->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_reason' => mb_substr(trim($reason), 0, 300)]);
             $this->audit->log($partner->id, 'settlement.cancelled', $actor, 'partner_settlement', $s->id, $before, ['status' => 'cancelled'], $reason, $ip);

@@ -203,3 +203,9 @@ Artisan::command('partners:release-stale-reservations {--minutes=}', function ()
     $this->info("released {$n} orders");
 })->purpose('Release partner online reservations of unpaid orders past the hold time');
 \Illuminate\Support\Facades\Schedule::command('partners:release-stale-reservations')->everyFiveMinutes()->withoutOverlapping();
+
+// Temporary IBAN certificates: erased once the request is decided; retried here if an erase failed.
+Artisan::command('partners:purge-iban-certificates', function (): void {
+    $this->info('erased '.app(\App\Services\Partners\PartnerWithdrawalService::class)->purgeDue());
+})->purpose('Erase decided withdrawal IBAN certificates');
+Schedule::command('partners:purge-iban-certificates')->hourly()->withoutOverlapping();

@@ -19,6 +19,13 @@ class PublicSaleReceiptController extends Controller
             $receipt->forceFill(['opened_at' => now()])->save();
         }
 
+        // Case C: a partner's own products use the partner's approved invoice layout (direct families are untouched).
+        if ($partner = \App\Services\Partners\PartnerAgencyInvoiceService::partnerFor($receipt)) {
+            $inv = app(\App\Services\Partners\PartnerAgencyInvoiceService::class);
+
+            return response($inv->html($inv->fromReceipt($receipt, $partner)))->header('X-Robots-Tag', 'noindex');
+        }
+
         $thermal = app(\App\Services\App\ReceiptStyleService::class)->thermalFor($receipt);
         if ($thermal) {
             return response()->view('receipts.thermal', [
@@ -40,6 +47,12 @@ class PublicSaleReceiptController extends Controller
     public function pdf(string $token): Response
     {
         $receipt = $this->find($token);
+        if ($partner = \App\Services\Partners\PartnerAgencyInvoiceService::partnerFor($receipt)) {
+            $inv = app(\App\Services\Partners\PartnerAgencyInvoiceService::class);
+
+            return response($inv->pdf($inv->fromReceipt($receipt, $partner)), 200, ['Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'inline; filename="'.$this->receipts->filename($receipt).'"', 'X-Robots-Tag' => 'noindex']);
+        }
 
         return response($this->receipts->pdf($receipt), 200, [
             'Content-Type' => 'application/pdf',

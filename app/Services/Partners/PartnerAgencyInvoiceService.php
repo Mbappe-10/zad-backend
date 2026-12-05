@@ -104,8 +104,8 @@ class PartnerAgencyInvoiceService
             'partner' => $set,
             'issued_local' => $d['issued']?->copy()->timezone('Asia/Riyadh'),
             'method_label' => self::METHODS[$method] ?? ($method ?: '—'),
-            // Family-goods sales record the exact amount collected: paid = total, nothing left, no change.
-            'paid' => $total, 'net' => $total, 'change' => 0.0,
+            // Tendered cash and change are not recorded by the cashier, so they are not printed (never invented).
+            'paid' => $d['paid'] ?? null, 'net' => $d['net'] ?? null, 'change' => $d['change'] ?? null,
             'cash' => $method === 'cash' ? $total : null,
             'card' => in_array($method, ['card', 'mada'], true) ? $total : null,
             'count' => array_sum(array_column($d['items'], 'qty')),

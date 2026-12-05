@@ -66,9 +66,9 @@
     <tr><td>الخصم</td><td class="n">{{ $money($d['discount']) }}</td></tr>
     @if($d['vat'] !== null)<tr><td>ضريبة القيمة المضافة (15%)</td><td class="n">{{ $money($d['vat']) }}</td></tr>@endif
     <tr class="grand"><td>الإجمالي النهائي</td><td class="n">{{ $money($d['total']) }} SAR</td></tr>
-    <tr><td>الإجمالي المدفوع</td><td class="n">{{ $money($d['paid']) }}</td></tr>
-    <tr><td>الصافي</td><td class="n">{{ $money($d['net']) }}</td></tr>
-    <tr><td>الباقي</td><td class="n">{{ $money($d['change']) }}</td></tr>
+    @if($d['paid'] !== null)<tr><td>الإجمالي المدفوع</td><td class="n">{{ $money($d['paid']) }}</td></tr>@endif
+    @if($d['net'] !== null)<tr><td>الصافي</td><td class="n">{{ $money($d['net']) }}</td></tr>@endif
+    @if($d['change'] !== null)<tr><td>الباقي</td><td class="n">{{ $money($d['change']) }}</td></tr>@endif
     @if($d['cash'] !== null)<tr><td>المدفوع نقداً</td><td class="n">{{ $money($d['cash']) }}</td></tr>@endif
     @if($d['card'] !== null)<tr><td>المدفوع بالشبكة</td><td class="n">{{ $money($d['card']) }}</td></tr>@endif
     <tr><td>عدد القطع</td><td class="n">{{ $d['count'] }}</td></tr>

@@ -1759,6 +1759,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->g
     $c = \App\Http\Controllers\Api\App\PartnerAppController::class;
     Route::post('/register', [$c, 'register'])->middleware('throttle:10,1');
     Route::get('/me', [$c, 'me']);
+    Route::put('/dashboard-theme', [$c, 'theme'])->middleware('throttle:20,1');
     Route::patch('/commission', [$c, 'updateCommission'])->middleware('throttle:10,1');
     Route::post('/subscription/quote', [$c, 'quote'])->middleware('throttle:20,1');
     Route::get('/store-coupons', [$c, 'coupons']);

@@ -193,7 +193,7 @@ class PartnerWithdrawalController extends Controller
         return ['name' => $s['name'], 'logo' => $s['logo'], 'legal_name' => $p->legal_name, 'cr_number' => $p->cr_number, 'phone' => $p->invoice_phone,
             'address' => $p->invoice_address, 'thanks' => $p->invoice_thanks, 'refund_policy' => $p->invoice_refund_policy,
             'families' => \App\Models\PartnerFamily::query()->where('partner_account_id', $p->id)->orderBy('store_name')
-                ->get(['id', 'store_name', 'owner_name', 'fl_number', 'tax_status', 'vat_number'])
+                ->get(['id', 'partner_account_id', 'store_name', 'owner_name', 'fl_number', 'tax_status', 'vat_number'])
                 // Read-only review: the seller data and the signed agency contract printed on that family's invoices.
                 ->map(fn ($f) => $f->toArray() + ['contract_number' => app(\App\Services\Partners\PartnerTradeService::class)->contractFor($f)?->contract_number])
                 ->all()];

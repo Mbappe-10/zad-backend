@@ -28,4 +28,12 @@ class PartnerSupportTicketTest extends TestCase
         $this->par()->getJson('/api/v1/app/support/tickets')->assertOk();
         $this->assertNotSame('', (string) $this->par()->getJson('/api/v1/app/partner/me')->assertOk()->json('data.support_whatsapp'));
     }
+
+    public function test_partner_owner_picks_one_of_eight_dashboard_themes(): void
+    {
+        $this->assertSame('navy', $this->par()->getJson('/api/v1/app/partner/me')->json('data.dashboard_theme'));
+        $this->par()->putJson('/api/v1/app/partner/dashboard-theme', ['theme' => 'rose'])->assertOk();
+        $this->assertSame('rose', $this->par()->getJson('/api/v1/app/partner/me')->json('data.dashboard_theme'));
+        $this->par()->putJson('/api/v1/app/partner/dashboard-theme', ['theme' => 'neon'])->assertStatus(422);
+    }
 }

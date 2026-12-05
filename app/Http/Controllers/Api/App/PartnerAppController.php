@@ -83,6 +83,18 @@ class PartnerAppController extends Controller
         ], 201);
     }
 
+    public const THEMES = ['navy', 'emerald', 'coffee', 'night', 'royal', 'rose', 'ocean', 'sand'];
+
+    /** The dashboard look; the owner chooses, it applies to the partner's dashboard only. */
+    public function theme(Request $request): JsonResponse
+    {
+        $partner = $this->partner($request);
+        $d = $request->validate(['theme' => ['required', 'in:'.implode(',', self::THEMES)]]);
+        $partner->forceFill(['dashboard_theme' => $d['theme']])->save();
+
+        return response()->json(['data' => ['dashboard_theme' => $partner->dashboard_theme], 'message' => 'انحفظ مظهر لوحة التحكم.']);
+    }
+
     public function me(Request $request): JsonResponse
     {
         $partner = $this->partner($request);
@@ -93,6 +105,7 @@ class PartnerAppController extends Controller
         return response()->json(['data' => $this->partners->summary($partner->fresh()) + [
             // ZAD Sync support on WhatsApp, for the partner and its staff (never shown in the family portal).
             'support_whatsapp' => \App\Services\App\CashierGrowthService::supportWhatsapp(),
+            'dashboard_theme' => $partner->dashboard_theme ?? 'navy',
             'latest_purchase' => $latest ? [
                 'id' => $latest->id, 'status' => $latest->status, 'amount_halalas' => $latest->amount_halalas,
                 'original_amount_halalas' => $latest->original_amount_halalas, 'discount_halalas' => $latest->discount_halalas,

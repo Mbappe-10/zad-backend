@@ -87,12 +87,20 @@ class PartnerAgencyInvoiceTest extends TestCase
         $this->par()->putJson('/api/v1/app/partner/finance/invoice-settings', ['cr_number' => '7012345678', 'thanks' => 'شكراً لتسوقكم من متجر الاختبار',
             'refund_policy' => 'الاسترجاع خلال ٣ أيام مع الفاتورة.', 'phone' => '0550000000', 'address' => 'مكة المكرمة'])->assertOk();
         $this->par()->getJson('/api/v1/app/partner/finance/invoice-settings')->assertOk()->assertJsonPath('data.cr_number', '7012345678')
-            ->assertJsonPath('data.families.0.tax_status', 'unregistered');
+            ->assertJsonPath('data.families.0.tax_status', 'unregistered')
+            ->assertJsonPath('data.families.0.contract_number', fn ($v) => is_string($v) && $v !== '');
         $sale = $this->sale($this->product('معمول بالتمر الفاخر محشي فستق حلبي وزن نصف كيلو', 40, 5));
         $html = $this->get('/a/'.basename($sale['public_url']))->assertOk()->getContent();
         $this->assertStringContainsString('7012345678', $html);
         $this->assertStringContainsString('الاسترجاع خلال ٣ أيام مع الفاتورة.', $html);
         $this->assertDatabaseHas('partner_finance_audits', ['action' => 'invoice.settings_changed']);
+        // Another partner can never touch this partner's family.
+        $this->app['auth']->forgetGuards();
+        $this->withHeaders(['Authorization' => '']);
+        $this->registerPartnerViaGoogle('p2@example.com', ['legal_name' => 'مؤسسة ثانية', 'store_name' => 'ثاني', 'owner_name' => 'سارة',
+            'phone' => '0551230002', 'pin' => '1111', 'pin_confirmation' => '1111'])->assertCreated();
+        $this->putJson("/api/v1/app/partner/finance/families/{$this->familyId}/tax-status", ['tax_status' => 'review'])->assertNotFound();
+        $this->assertSame('unregistered', DB::table('partner_families')->where('id', $this->familyId)->value('tax_status'));
     }
 
     public function test_multi_family_basket_summary_has_one_qr_and_matching_totals(): void

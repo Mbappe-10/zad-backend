@@ -28,6 +28,16 @@ Route::get('/c/{token}', [\App\Http\Controllers\Api\Receipts\PublicSaleReceiptCo
 Route::get('/r/{token}/pdf', [\App\Http\Controllers\Api\Receipts\PublicSaleReceiptController::class, 'pdf'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:20,1');
 
+// Agency invoices of a partner (sold for a family): the link / QR the customer opens, and its 80 mm PDF.
+Route::get('/a/{token}', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
+Route::get('/a/{token}/order', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'order'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
+Route::get('/a/{token}/order/pdf', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'orderPdf'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
+Route::get('/a/{token}/pdf', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'pdf'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1');
+
 // Pager replacement and the digital loyalty card (customer-facing, token is the key).
 Route::get('/o/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'order'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');

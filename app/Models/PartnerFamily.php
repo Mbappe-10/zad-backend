@@ -11,7 +11,7 @@ class PartnerFamily extends Model
     protected $fillable = [
         'partner_account_id', 'partner_branch_id', 'partner_invite_id', 'owner_name', 'store_name', 'phone',
         'national_id', 'national_id_last4', 'fl_number', 'city', 'status', 'status_reason', 'pin_hash',
-        'consent_at', 'consent_ip', 'approved_at', 'last_login_at', 'vat_number',
+        'consent_at', 'consent_ip', 'approved_at', 'last_login_at', 'vat_number', 'tax_status',
     ];
 
     protected $hidden = ['national_id', 'pin_hash'];

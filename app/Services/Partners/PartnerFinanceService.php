@@ -120,17 +120,33 @@ class PartnerFinanceService
     }
 
     /** Pays the chosen families everything unpaid in the period. Lines get the settlement, so never twice. */
-    public function settle(PartnerAccount $partner, ?Carbon $from, ?Carbon $to, array $familyIds, ?string $note, int $actorId): PartnerSettlement
+    public function settle(PartnerAccount $partner, ?Carbon $from, ?Carbon $to, array $familyIds, ?string $note, int $actorId, bool $notifyFamilies = true): PartnerSettlement
     {
         abort_if($familyIds === [], 422, 'اختر أسرة واحدة على الأقل.');
         $own = PartnerFamily::query()->where('partner_account_id', $partner->id)->whereIn('id', $familyIds)->pluck('id')->all();
         abort_if(count($own) !== count(array_unique($familyIds)), 404, 'أسرة غير موجودة.');
 
-        return DB::transaction(function () use ($partner, $from, $to, $own, $note, $actorId): PartnerSettlement {
+        return DB::transaction(function () use ($partner, $from, $to, $own, $note, $actorId, $notifyFamilies): PartnerSettlement {
             PartnerAccount::query()->whereKey($partner->id)->lockForUpdate()->first();
             $summary = $this->summary($partner, $from, $to, $own, true, true);
             abort_if($summary['totals']['lines'] === 0, 409, 'ما فيه مبيعات غير مسوّاة لهذي الأسر في الفترة.');
             // A return after a payment can leave a family owing: it carries to its next statement, never a negative payout.
+            // Withdrawals the family already took are netted here, once; an open request blocks the statement.
+            foreach ($own as $fid) {
+                if (PartnerWithdrawalService::hasOpen($fid)) {
+                    abort(409, 'فيه طلب سحب مفتوح لأسرة من الأسر. اعتمده أو ارفضه أول.');
+                }
+            }
+            $summary['families'] = $summary['families']->map(function ($f) {
+                $w = PartnerWithdrawalService::unabsorbed((int) $f['family_id']);
+                if ($w > 0) {
+                    $f['withdrawn'] = round($w, 2);
+                    $f['due'] = round($f['due'] - $w, 2);
+                }
+
+                return $f;
+            });
+            $summary['totals']['due'] = round($summary['families']->sum('due'), 2);
             $negative = $summary['families']->first(fn ($f) => $f['due'] < 0);
             if ($negative !== null) {
                 abort(409, "صافي «{$negative['family']}» سالب بسبب مرتجعات بعد صرف سابق. يُرحّل لتسويتها القادمة بعد مبيعات جديدة.");
@@ -154,12 +170,14 @@ class PartnerFinanceService
             \App\Models\PartnerReturnItem::query()->whereIn('id', $open->where('kind', 'return')->pluck('line_id'))->update(['partner_settlement_id' => $settlement->id]);
             \App\Models\PartnerSettlementRequest::query()->where('partner_account_id', $partner->id)->whereIn('partner_family_id', $own)
                 ->where('status', 'pending')->update(['status' => 'settled', 'partner_settlement_id' => $settlement->id]);
-            foreach ($summary['families'] as $f) {
+            \App\Models\PartnerSettlementRequest::query()->whereIn('partner_family_id', $own)->whereNotNull('number')->whereNull('absorbed_settlement_id')
+                ->whereIn('status', ['paid_awaiting_ack', 'completed'])->update(['absorbed_settlement_id' => $settlement->id]);
+            foreach ($notifyFamilies ? $summary['families'] : [] as $f) {
                 app(PartnerFamilyNotifier::class)->send($f['family_id'], 'settlement', 'كشف مستحقات جديد: '.number_format($f['due'], 2).' ر.س',
                     "الكشف {$settlement->number} عن {$f['qty']} قطعة. افتحي «مستحقاتي» وراجعيه ووافقي عليه أو اعترضي.");
             }
             app(PartnerFinanceAuditor::class)->log($partner->id, 'settlement.statement_created',
-                ['type' => 'partner', 'id' => $actorId, 'name' => \App\Models\User::query()->whereKey($actorId)->value('name')],
+                ['type' => $actorId ? 'partner' : 'family', 'id' => $actorId ?: null, 'name' => $actorId ? \App\Models\User::query()->whereKey($actorId)->value('name') : 'طلب سحب من الأسرة'],
                 'partner_settlement', $settlement->id, null,
                 ['number' => $settlement->number, 'due' => $summary['totals']['due'], 'families' => $own]);
 
@@ -243,7 +261,9 @@ class PartnerFinanceService
     public function familyDues(PartnerFamily $family): array
     {
         $partner = PartnerAccount::query()->findOrFail($family->partner_account_id);
-        $open = (float) $this->ledger($partner, null, null, [$family->id], true)->sum('due');
+        $open = (float) $this->ledger($partner, null, null, [$family->id], true)->sum('due')
+            - (float) \App\Models\PartnerSettlementRequest::query()->where('partner_family_id', $family->id)->whereNotNull('number')
+                ->whereNull('absorbed_settlement_id')->whereIn('status', PartnerWithdrawalService::HOLDING)->sum('amount');
         $workflow = app(PartnerSettlementService::class);
         $settlements = PartnerSettlement::query()->where('partner_account_id', $family->partner_account_id)->latest('id')->limit(200)->get()
             ->filter(fn (PartnerSettlement $s) => collect($s->families)->contains('family_id', $family->id))
@@ -279,7 +299,7 @@ class PartnerFinanceService
     private function nextRequestAt(PartnerFamily $family): ?Carbon
     {
         $lastRequest = \App\Models\PartnerSettlementRequest::query()->where('partner_family_id', $family->id)
-            ->where('status', '!=', 'cancelled')->max('created_at');
+            ->whereNotIn('status', ['cancelled', 'rejected'])->max('created_at');
         $lastStatement = PartnerSettlement::query()->where('partner_account_id', $family->partner_account_id)
             ->where('status', '!=', 'cancelled')->latest('id')->limit(200)->get()
             ->filter(fn ($s) => collect($s->families)->contains('family_id', $family->id))->max('created_at');

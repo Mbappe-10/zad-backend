@@ -120,18 +120,23 @@ class PartnerTradeTest extends TestCase
         $this->assertSame(3, PartnerFamilyProduct::query()->find($a)->stock);
     }
 
-    public function test_vat_and_zatca_qr_only_when_the_family_has_a_vat_number(): void
+    public function test_vat_and_zatca_qr_only_when_the_partner_marks_the_family_registered(): void
     {
         $pid = $this->stocked('a', 115);
         $familyId = PartnerFamily::query()->where('phone', '0559998877')->value('id');
         $this->asFamily('a')->patchJson('/api/v1/app/partner-family/me', ['vat_number' => '300000000000003'])->assertOk();
-        $sale = $this->asPartner()->postJson('/api/v1/app/partner/sales', [
+        $sell = fn () => $this->asPartner()->postJson('/api/v1/app/partner/sales', [
             'family_id' => $familyId, 'items' => [['product_id' => $pid, 'qty' => 1]], 'payment_method' => 'cash',
         ])->assertCreated()->json('data');
+        $this->assertSame(0.0, (float) $sell()['vat']);                         // a number alone is not enough
+        $this->asPartner()->putJson("/api/v1/app/partner/finance/families/{$familyId}/tax-status", ['tax_status' => 'registered'])->assertStatus(422);
+        $this->asPartner()->putJson("/api/v1/app/partner/finance/families/{$familyId}/tax-status", ['tax_status' => 'registered', 'vat_number' => '300000000000003'])->assertOk();
+        $sale = $sell();
         $this->assertSame(15.0, (float) $sale['vat']);
         $this->assertSame(100.0, (float) $sale['subtotal']);
-        $this->assertNotEmpty($sale['qr']);
         $this->assertStringContainsString('300000000000003', base64_decode($sale['qr']));
+        $this->asPartner()->putJson("/api/v1/app/partner/finance/families/{$familyId}/tax-status", ['tax_status' => 'review'])->assertOk();
+        $this->assertSame(0.0, (float) $sell()['vat']);                         // under review: no VAT until the owner confirms
     }
 
     public function test_sale_needs_a_signed_contract_and_another_partner_sees_nothing(): void

@@ -91,6 +91,8 @@ class PartnerAppController extends Controller
             ->where('plan_code', PartnerAccountService::PLAN_CODE)->latest('id')->first();
 
         return response()->json(['data' => $this->partners->summary($partner->fresh()) + [
+            // ZAD Sync support on WhatsApp, for the partner and its staff (never shown in the family portal).
+            'support_whatsapp' => \App\Services\App\CashierGrowthService::supportWhatsapp(),
             'latest_purchase' => $latest ? [
                 'id' => $latest->id, 'status' => $latest->status, 'amount_halalas' => $latest->amount_halalas,
                 'original_amount_halalas' => $latest->original_amount_halalas, 'discount_halalas' => $latest->discount_halalas,

@@ -26,5 +26,6 @@ class PartnerSupportTicketTest extends TestCase
         fwrite(STDERR, "SUPPORT-DIAG ".$r->getStatusCode().' '.substr((string) $r->getContent(), 0, 1500)."\n");
         $r->assertCreated();
         $this->par()->getJson('/api/v1/app/support/tickets')->assertOk();
+        $this->assertNotSame('', (string) $this->par()->getJson('/api/v1/app/partner/me')->assertOk()->json('data.support_whatsapp'));
     }
 }

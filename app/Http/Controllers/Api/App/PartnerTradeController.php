@@ -58,7 +58,7 @@ class PartnerTradeController extends Controller
 
     public function supply(Request $request): JsonResponse
     {
-        $partner = $this->partner($request);
+        $partner = $this->partner($request, 'supply');
         $status = $request->query('status');
         $rows = PartnerSupplyRequest::query()->with('items')->where('partner_account_id', $partner->id)
             ->when(in_array($status, ['pending', 'received', 'rejected'], true), fn ($q) => $q->where('status', $status))
@@ -69,7 +69,7 @@ class PartnerTradeController extends Controller
 
     public function receive(Request $request, int $supply): JsonResponse
     {
-        $partner = $this->partner($request);
+        $partner = $this->partner($request, 'supply');
         $data = $request->validate([
             'items' => ['required', 'array', 'min:1', 'max:200'],
             'items.*.id' => ['required', 'integer'],
@@ -81,7 +81,10 @@ class PartnerTradeController extends Controller
         $r = $this->trade->receive($partner, $supply, $data['items'], $request->user()->id);
         $message = 'تم الاعتماد: المقبول دخل المخزون ويطلع في الكاشير، والأسرة توصلها النتيجة.';
         // The stock keeper decides whether the approved product also shows in the online store.
-        if ($request->boolean('publish_online')) {
+        // Publishing online is its own job: the owner, or an employee allowed to approve the online store.
+        $canPublish = $this->partners->forUser($request->user()) !== null
+            || \App\Services\App\CashierStaffService::partnerForStaff($request->user(), 'online')?->id === $partner->id;
+        if ($request->boolean('publish_online') && $canPublish) {
             $ids = $r->items()->where('qty_accepted', '>', 0)->pluck('partner_family_product_id')->unique()->values()->all();
             if ($ids !== [] && app(\App\Services\Partners\PartnerSettings::class)->financeV2Enabled()) {
                 $out = app(\App\Services\Partners\PartnerOnlineCatalogService::class)->setOnline($partner, $ids, true,
@@ -97,7 +100,7 @@ class PartnerTradeController extends Controller
 
     public function rejectSupply(Request $request, int $supply): JsonResponse
     {
-        $partner = $this->partner($request);
+        $partner = $this->partner($request, 'supply');
         $data = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:300']], ['reason.required' => 'اكتب سبب الرفض.']);
         $r = $this->trade->rejectSupply($partner, $supply, $data['reason'], $request->user()->id);
 
@@ -182,9 +185,10 @@ class PartnerTradeController extends Controller
         ]);
     }
 
-    private function partner(Request $request): PartnerAccount
+    private function partner(Request $request, ?string $staffPermission = null): PartnerAccount
     {
-        $partner = $this->partners->forUser($request->user());
+        $partner = $this->partners->forUser($request->user())
+            ?? ($staffPermission ? \App\Services\App\CashierStaffService::partnerForStaff($request->user(), $staffPermission) : null);
         abort_unless($partner !== null, 403, 'هذه الصفحة لحسابات الشركاء فقط.');
         abort_if($partner->status === 'suspended', 403, 'حساب الشريك موقوف من إدارة زاد سينك.');
 

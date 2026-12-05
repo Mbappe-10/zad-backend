@@ -22,7 +22,7 @@ class PartnerOnlineStoreController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $partner = $this->partner($request);
+        $partner = $this->partner($request, 'online');
         $f = $request->validate(['family_id' => ['nullable', 'integer'], 'q' => ['nullable', 'string', 'max:80'],
             'filter' => ['nullable', 'in:all,published,eligible,expiring,out']]);
 
@@ -49,7 +49,7 @@ class PartnerOnlineStoreController extends Controller
 
     private function set(Request $request, bool $publish): JsonResponse
     {
-        $partner = $this->partner($request);
+        $partner = $this->partner($request, 'online');
         $ids = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:500'], 'ids.*' => ['integer']])['ids'];
         $out = $this->catalog->setOnline($partner, $ids, $publish, $this->actor($request), $request->ip());
         $msg = $publish ? 'انعرض '.count($out['published']).' منتج.' : 'انخفى '.count($out['hidden']).' منتج من المتجر الإلكتروني (المخزون والكاشير ما تأثروا).';
@@ -98,15 +98,18 @@ class PartnerOnlineStoreController extends Controller
     /** Public picture of a family product published online (stored as a data URL on the product). */
     public function image(int $product): Response
     {
-        $p = PartnerFamilyProduct::query()->whereKey($product)->where('online_status', 'published')->first(['image']);
+        // Shown wherever the product is on sale: the online store, and the partner's cashier and menu.
+        $p = PartnerFamilyProduct::query()->whereKey($product)
+            ->where(fn ($q) => $q->where('online_status', 'published')->orWhere('is_active', true))->first(['image']);
         abort_unless($p && is_string($p->image) && preg_match('#^data:(image/(png|jpeg|webp));base64,(.+)$#', $p->image, $m), 404);
 
         return response((string) base64_decode($m[3]), 200, ['Content-Type' => $m[1], 'Cache-Control' => 'public, max-age=3600']);
     }
 
-    private function partner(Request $request): PartnerAccount
+    private function partner(Request $request, ?string $staffPermission = null): PartnerAccount
     {
-        $partner = $this->partners->forUser($request->user());
+        $partner = $this->partners->forUser($request->user())
+            ?? ($staffPermission ? \App\Services\App\CashierStaffService::partnerForStaff($request->user(), $staffPermission) : null);
         abort_unless($partner !== null, 403, 'هذه الصفحة لحسابات الشركاء فقط.');
         abort_if($partner->status === 'suspended', 403, 'حساب الشريك موقوف من إدارة زاد سينك.');
 

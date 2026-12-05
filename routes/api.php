@@ -1655,6 +1655,9 @@ foreach (\Illuminate\Support\Facades\Route::getRoutes() as $zadRoute) {
  */
 $zadCashierShared = function (): void {
     $c = \App\Http\Controllers\Api\App\FamilyCashierController::class;
+    // The menu screens: the owner, or an employee with «إدارة المنيو» from its own account (devices never).
+    Route::get('/menu', [\App\Http\Controllers\Api\App\CashierScreenController::class, 'menu']);
+    Route::put('/menu', [\App\Http\Controllers\Api\App\CashierScreenController::class, 'saveMenu'])->middleware('throttle:30,1');
     // A partner's cashier sells its families' products (one agency invoice per family).
     Route::get('/family-goods', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'index']);
     Route::post('/family-goods/sales', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'sell'])->middleware('throttle:120,1');

@@ -98,9 +98,7 @@ class PartnerOnlineStoreController extends Controller
     /** Public picture of a family product published online (stored as a data URL on the product). */
     public function image(int $product): Response
     {
-        // Shown wherever the product is on sale: the online store, and the partner's cashier and menu.
-        $p = PartnerFamilyProduct::query()->whereKey($product)
-            ->where(fn ($q) => $q->where('online_status', 'published')->orWhere('is_active', true))->first(['image']);
+        $p = PartnerFamilyProduct::query()->whereKey($product)->where('online_status', 'published')->first(['image']);
         abort_unless($p && is_string($p->image) && preg_match('#^data:(image/(png|jpeg|webp));base64,(.+)$#', $p->image, $m), 404);
 
         return response((string) base64_decode($m[3]), 200, ['Content-Type' => $m[1], 'Cache-Control' => 'public, max-age=3600']);

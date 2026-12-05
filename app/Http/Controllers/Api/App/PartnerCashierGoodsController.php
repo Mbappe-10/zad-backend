@@ -37,7 +37,8 @@ class PartnerCashierGoodsController extends Controller
                 'family' => ['id' => $f->id, 'store_name' => $f->store_name, 'fl_number' => $f->fl_number],
                 'contract_number' => $contract?->contract_number,
                 'can_sell' => $contract !== null,
-                'products' => $products->map(fn ($p) => $this->trade->productPayload($p, false))->values(),
+                // With the picture: the cashier is signed in, so unpublished products' images stay private.
+                'products' => $products->map(fn ($p) => $this->trade->productPayload($p, true))->values(),
             ];
         }
 

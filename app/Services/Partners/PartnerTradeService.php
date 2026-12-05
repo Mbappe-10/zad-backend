@@ -63,8 +63,6 @@ class PartnerTradeService
             'price' => (float) $p->price, 'stock' => (int) $p->stock, 'is_active' => (bool) $p->is_active,
             'commission_rate' => $p->commission_rate !== null ? (float) $p->commission_rate : null,
             'created_by' => $p->created_by,
-            // A light link for the cashier and menu (the image itself is not inlined in lists).
-            'image_url' => $p->image ? url('/api/v1/app/partner-products/'.$p->id.'/image') : null,
         ] + ($withImage ? ['image' => $p->image] : []);
     }
 

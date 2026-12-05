@@ -54,10 +54,10 @@ class PartnerStaffAccessTest extends TestCase
         $this->getJson('/api/v1/app/partner/online-products')->assertForbidden();
     }
 
-    public function test_cashier_family_goods_carry_an_image_link(): void
+    public function test_cashier_family_goods_carry_the_picture(): void
     {
         $this->product('كيكة', 40, 5);
         $row = $this->par()->getJson('/api/v1/app/family/cashier/family-goods')->assertOk()->json('data.0.products.0');
-        $this->assertArrayHasKey('image_url', $row);
+        $this->assertArrayHasKey('image', $row);
     }
 }

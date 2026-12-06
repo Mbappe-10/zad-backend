@@ -1191,6 +1191,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         |--------------------------------------------------------------------------
         */
 
+        // «العروض التجارية» (platform owner only; enforced in the controller).
+        Route::get('/business-presentations', [\App\Http\Controllers\Api\Admin\BusinessPresentationController::class, 'index']);
+        Route::post('/business-presentations', [\App\Http\Controllers\Api\Admin\BusinessPresentationController::class, 'store'])->middleware('throttle:30,1');
+        Route::post('/business-presentations/{presentation}/revoke', [\App\Http\Controllers\Api\Admin\BusinessPresentationController::class, 'revoke'])->whereNumber('presentation');
+        Route::get('/business-presentations/decks/{deck}', [\App\Http\Controllers\Api\Admin\BusinessPresentationController::class, 'preview'])->where('deck', 'investor|partner|cashier');
+
         Route::get('/policy-center', [PolicyCenterController::class, 'index'])
             ->name('api.admin.policy-center.index');
 

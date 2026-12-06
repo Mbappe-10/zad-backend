@@ -56,3 +56,7 @@ Route::get('/s/{token}', [\App\Http\Controllers\Api\Receipts\PublicSelfOrderCont
 Route::get('/s/{token}/o/{order}', [\App\Http\Controllers\Api\Receipts\PublicSelfOrderController::class, 'show'])
     ->where(['token' => '[A-Za-z0-9]{16,40}', 'order' => '[A-Za-z0-9]{40}'])->middleware('throttle:self-order-read');
 
+
+// «العروض التجارية»: a private presentation link (owner-created, expiring, revocable).
+Route::get('/p/{token}', [\App\Http\Controllers\Api\Presentations\PublicPresentationController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{8,64}')->middleware('throttle:60,1');

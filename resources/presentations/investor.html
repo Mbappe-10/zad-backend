@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>زاد سينك | عرض المستثمرين</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;600;700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#0B1F3A;--navy2:#102B4E;--ink:#071528;--or:#F26A21;--gold:#D9A441;--cream:#F6F1E7;--mut:#8DA0BC;--line:rgba(255,255,255,.09)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;overflow-x:clip}
+body{overflow-x:clip}
+body{background:var(--ink);color:#fff;font-family:"IBM Plex Sans Arabic",sans-serif;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+h1,h2,h3,.num{font-family:"Readex Pro",sans-serif}
+.num{font-variant-numeric:tabular-nums}
+a{color:inherit}
+/* ambient */
+.aura{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.aura i{position:absolute;border-radius:50%;filter:blur(90px);opacity:.35;animation:float 18s ease-in-out infinite}
+.aura i:nth-child(1){width:520px;height:520px;background:var(--or);top:-180px;right:-160px}
+.aura i:nth-child(2){width:460px;height:460px;background:#1E4C8A;bottom:-160px;left:-140px;animation-delay:-6s}
+.aura i:nth-child(3){width:300px;height:300px;background:var(--gold);top:45%;left:40%;opacity:.12;animation-delay:-12s}
+@keyframes float{50%{transform:translate(40px,60px) scale(1.15)}}
+.grain{position:fixed;inset:-50%;z-index:1;pointer-events:none;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");animation:grain 1s steps(4) infinite}
+@keyframes grain{25%{transform:translate(-3%,2%)}50%{transform:translate(2%,-3%)}75%{transform:translate(-2%,-2%)}}
+main{position:relative;z-index:2}
+/* loader */
+#loader{position:fixed;inset:0;z-index:99;background:var(--ink);display:grid;place-items:center;transition:opacity .8s,visibility .8s}
+#loader.done{opacity:0;visibility:hidden}
+.lmark{display:flex;flex-direction:column;align-items:center;gap:18px}
+.lmark svg{width:92px;height:92px}
+.lmark .ring{stroke-dasharray:280;stroke-dashoffset:280;animation:draw 1.4s cubic-bezier(.7,0,.2,1) forwards}
+.lmark .z{opacity:0;animation:fade .5s .9s forwards}
+.lmark b{font-family:"Readex Pro";font-size:22px;letter-spacing:.5px;opacity:0;animation:up .6s 1.1s forwards}
+.lbar{width:140px;height:2px;background:var(--line);overflow:hidden;border-radius:2px}
+.lbar span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--or));animation:load 1.8s ease forwards}
+@keyframes draw{to{stroke-dashoffset:0}}@keyframes fade{to{opacity:1}}@keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}@keyframes load{to{width:100%}}
+/* chrome */
+.prog{position:fixed;top:0;right:0;height:3px;width:0;background:linear-gradient(90deg,var(--gold),var(--or));z-index:50;box-shadow:0 0 12px var(--or)}
+header.top{position:fixed;top:0;inset-inline:0;z-index:40;display:flex;align-items:center;justify-content:space-between;padding:14px clamp(16px,4vw,48px);padding-top:max(14px,env(safe-area-inset-top));transition:background .4s,backdrop-filter .4s}
+header.top.solid{background:rgba(7,21,40,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-family:"Readex Pro";font-weight:600}
+.brand .dot{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--or),var(--gold));display:grid;place-items:center;font-size:15px;color:var(--ink);font-weight:700}
+.conf{font-size:11px;color:var(--mut);border:1px solid var(--line);padding:5px 10px;border-radius:99px;letter-spacing:.3px}
+nav.dots{position:fixed;left:clamp(10px,2vw,28px);top:50%;transform:translateY(-50%);z-index:40;display:flex;flex-direction:column;gap:12px}
+nav.dots a{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.22);position:relative;transition:.3s}
+nav.dots a.on{background:var(--or);transform:scale(1.5);box-shadow:0 0 10px var(--or)}
+nav.dots a span{position:absolute;left:18px;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:11px;color:var(--mut);opacity:0;transition:.3s;pointer-events:none}
+nav.dots a:hover span,nav.dots a.on span{opacity:1}
+@media(max-width:760px){nav.dots{display:none}}
+/* sections */
+section{min-height:100vh;padding:clamp(90px,12vh,140px) clamp(18px,6vw,90px) 80px;position:relative;display:flex;flex-direction:column;justify-content:center;max-width:1240px;margin:auto}
+.eyebrow{display:inline-flex;align-items:center;gap:10px;color:var(--gold);font-size:13px;font-weight:500;letter-spacing:.4px;margin-bottom:18px}
+.eyebrow::before{content:"";width:28px;height:1px;background:var(--gold)}
+h2{font-size:clamp(30px,5.2vw,60px);line-height:1.18;font-weight:700;letter-spacing:-.5px;max-width:900px}
+h2 em{font-style:normal;background:linear-gradient(90deg,var(--gold),var(--or));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{color:#C4D0E2;font-size:clamp(15px,1.6vw,19px);line-height:1.9;max-width:680px;margin-top:20px;font-weight:300}
+/* reveal */
+.rv{opacity:0;transform:translateY(34px);transition:opacity 1s cubic-bezier(.2,.7,.1,1),transform 1s cubic-bezier(.2,.7,.1,1);transition-delay:calc(var(--d,0)*90ms)}
+.rv.in{opacity:1;transform:none}
+.split .w{display:inline-block;overflow:hidden;vertical-align:bottom}
+.split .w>span{display:inline-block;transform:translateY(105%);transition:transform 1s cubic-bezier(.2,.8,.1,1);transition-delay:calc(var(--i)*55ms)}
+.split.in .w>span{transform:none}
+/* hero */
+#hero{text-align:center;align-items:center}
+.hero-tag{font-size:13px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:7px 16px;margin-bottom:28px;background:rgba(255,255,255,.03)}
+.hero-tag b{color:var(--or);font-weight:600}
+#hero h1{font-size:clamp(38px,7.6vw,96px);line-height:1.08;font-weight:700;letter-spacing:-1.5px;max-width:1050px}
+#hero h1 em{font-style:normal;background:linear-gradient(100deg,var(--gold) 10%,var(--or) 60%,var(--gold));background-size:200%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 6s linear infinite}
+@keyframes shine{to{background-position:200%}}
+#hero .lead{margin-inline:auto;text-align:center}
+.founder{margin-top:38px;display:flex;align-items:center;gap:14px;justify-content:center}
+.founder .av{width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,var(--navy2),#24508c);border:1px solid rgba(217,164,65,.5);display:grid;place-items:center;font-family:"Readex Pro";color:var(--gold)}
+.founder small{display:block;color:var(--mut);font-size:12px}
+.scrollcue{position:absolute;bottom:34px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--mut);font-size:11px}
+.scrollcue i{width:22px;height:36px;border:1.5px solid rgba(255,255,255,.3);border-radius:12px;position:relative}
+.scrollcue i::after{content:"";position:absolute;top:6px;left:50%;width:3px;height:7px;margin-left:-1.5px;background:var(--or);border-radius:2px;animation:wheel 1.8s infinite}
+@keyframes wheel{to{transform:translateY(12px);opacity:0}}
+.orbit{position:absolute;inset:0;overflow:hidden;pointer-events:none;display:grid;place-items:center;z-index:-1}
+.orbit svg{width:min(900px,140vw);opacity:.5;animation:spin 80s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* vision cards */
+.grid{display:grid;gap:18px;margin-top:48px}
+.g3{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.card{background:linear-gradient(160deg,rgba(255,255,255,.06),rgba(255,255,255,.015));border:1px solid var(--line);border-radius:22px;padding:26px;position:relative;overflow:hidden;transition:transform .5s,border-color .5s}
+.card::before{content:"";position:absolute;inset:0;background:radial-gradient(400px circle at var(--mx,50%) var(--my,0%),rgba(242,106,33,.16),transparent 45%);opacity:0;transition:opacity .4s}
+.card:hover{transform:translateY(-6px);border-color:rgba(242,106,33,.35)}
+.card:hover::before{opacity:1}
+.card .ic{width:46px;height:46px;border-radius:13px;display:grid;place-items:center;font-size:22px;background:rgba(242,106,33,.12);border:1px solid rgba(242,106,33,.25);margin-bottom:18px}
+.card h3{font-size:19px;font-weight:600;margin-bottom:8px}
+.card p{color:#AEBBD0;font-size:14.5px;line-height:1.8}
+.vision-quote{margin-top:46px;padding:30px clamp(20px,4vw,44px);border-radius:24px;border:1px solid rgba(217,164,65,.3);background:linear-gradient(120deg,rgba(217,164,65,.08),transparent);font-family:"Readex Pro";font-size:clamp(18px,2.4vw,26px);line-height:1.7;position:relative}
+.vision-quote::before{content:"”";position:absolute;top:-30px;right:24px;font-size:110px;color:var(--gold);opacity:.4;line-height:1}
+/* problem */
+.prob{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:44px}
+.pi{display:flex;gap:16px;align-items:flex-start;padding:22px;border-radius:18px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+.pi .x{flex:none;width:36px;height:36px;border-radius:10px;background:rgba(255,80,80,.1);color:#FF8A7A;display:grid;place-items:center;font-weight:700}
+.pi h3{font-size:16.5px;margin-bottom:6px}.pi p{color:#9FB0C8;font-size:14px;line-height:1.75}
+/* solution */
+.sol{display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:center;margin-top:40px}
+@media(max-width:860px){.sol{grid-template-columns:1fr}}
+.steps{display:flex;flex-direction:column;gap:10px}
+.step{display:flex;gap:16px;align-items:center;padding:16px 18px;border-radius:16px;border:1px solid transparent;cursor:pointer;transition:.4s;position:relative;overflow:hidden}
+.step .n{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-family:"Readex Pro";font-size:14px;color:var(--mut);transition:.4s}
+.step h3{font-size:16px;font-weight:600}.step p{font-size:13.5px;color:var(--mut);margin-top:2px}
+.step.on{background:rgba(255,255,255,.05);border-color:rgba(242,106,33,.35)}
+.step.on .n{background:var(--or);border-color:var(--or);color:#fff}
+.step .bar{position:absolute;bottom:0;right:0;height:2px;width:0;background:var(--or)}
+.step.on .bar{animation:fill 4s linear forwards}
+@keyframes fill{to{width:100%}}
+.phone{width:min(300px,78vw);aspect-ratio:9/19;margin:auto;border-radius:44px;padding:11px;background:linear-gradient(145deg,#2a3f5f,#0d1a2e);box-shadow:0 50px 100px -30px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.08),inset 0 0 0 2px rgba(255,255,255,.05);position:relative;animation:bob 6s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-12px) rotate(-1deg)}}
+.phone::before{content:"";position:absolute;top:20px;left:50%;transform:translateX(-50%);width:84px;height:24px;background:#000;border-radius:20px;z-index:5}
+.screen{width:100%;height:100%;border-radius:34px;background:var(--cream);overflow:hidden;position:relative;color:var(--navy)}
+.scr{position:absolute;inset:0;padding:56px 16px 16px;opacity:0;transform:scale(.96) translateY(12px);transition:.6s cubic-bezier(.2,.7,.1,1)}
+.scr.on{opacity:1;transform:none}
+.scr .hd{font-family:"Readex Pro";font-weight:700;font-size:17px;margin-bottom:4px}
+.scr .sb{font-size:11.5px;color:#6b7a90;margin-bottom:14px}
+.it{background:#fff;border-radius:14px;padding:11px;display:flex;gap:10px;align-items:center;margin-bottom:9px;box-shadow:0 4px 14px rgba(16,43,78,.07)}
+.it .im{width:42px;height:42px;border-radius:11px;flex:none;display:grid;place-items:center;font-size:20px}
+.it b{font-size:13px;display:block}.it small{font-size:11px;color:#7c8aa0}
+.it .pr{margin-inline-start:auto;font-family:"Readex Pro";font-weight:600;font-size:13px;color:var(--or)}
+.pill{display:inline-block;font-size:10.5px;padding:3px 9px;border-radius:99px;background:rgba(242,106,33,.12);color:var(--or);font-weight:600}
+.btn-p{margin-top:12px;background:var(--navy2);color:#fff;text-align:center;padding:12px;border-radius:13px;font-weight:600;font-size:13px}
+.big{font-family:"Readex Pro";font-size:34px;font-weight:700;color:var(--navy2)}
+/* how we make money: flywheel */
+.money{display:grid;grid-template-columns:1.1fr 1fr;gap:40px;align-items:center;margin-top:30px}
+@media(max-width:900px){.money{grid-template-columns:1fr}}
+.wheel{position:relative;width:min(470px,88vw);aspect-ratio:1;margin:auto}
+.wheel svg.rot{position:absolute;inset:0;animation:spin 40s linear infinite}
+.hub{position:absolute;inset:32%;border-radius:50%;background:radial-gradient(circle at 30% 30%,#1b3d6b,var(--navy));border:1px solid rgba(217,164,65,.4);display:grid;place-items:center;text-align:center;box-shadow:0 0 60px rgba(242,106,33,.25)}
+.hub b{font-family:"Readex Pro";font-size:clamp(15px,2.2vw,20px)}.hub small{display:block;color:var(--gold);font-size:11px;margin-top:4px}
+.gear{position:absolute;width:24%;aspect-ratio:1;border-radius:50%;transform:translate(50%,-50%);display:grid;place-items:center;text-align:center;background:rgba(16,43,78,.9);border:1px solid var(--line);cursor:pointer;transition:.4s;backdrop-filter:blur(6px);padding:6px}
+.gear span{font-size:clamp(18px,3vw,24px)}.gear small{font-size:clamp(9px,1.3vw,11px);line-height:1.3;color:#cbd6e6;margin-top:2px}
+.gear.on,.gear:hover{background:var(--or);border-color:var(--or);transform:translate(50%,-50%) scale(1.12);box-shadow:0 0 30px rgba(242,106,33,.6)}
+.gear.on small{color:#fff}
+.mdetail{padding:30px;border-radius:24px;background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid var(--line);min-height:300px}
+.mdetail .tag{font-size:12px;color:var(--gold)}
+.mdetail h3{font-size:clamp(22px,3vw,30px);margin:8px 0 12px}
+.mdetail p{color:#B8C5D8;line-height:1.85;font-size:15px}
+.mdetail .kv{display:flex;gap:26px;margin-top:22px;flex-wrap:wrap}
+.mdetail .kv div b{display:block;font-family:"Readex Pro";font-size:28px;color:var(--or)}
+.mdetail .kv div small{color:var(--mut);font-size:12px}
+.fade-swap{animation:swap .5s ease}
+@keyframes swap{from{opacity:0;transform:translateY(10px)}}
+/* traction */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:44px}
+.kpi{padding:24px 20px;border-radius:20px;background:rgba(255,255,255,.04);border:1px solid var(--line);position:relative;overflow:hidden}
+.kpi b{font-family:"Readex Pro";font-size:clamp(28px,3.6vw,40px);font-weight:700;display:block;line-height:1.1}
+.kpi small{color:var(--mut);font-size:13px;display:block;margin-top:8px}
+.kpi.hl{border-color:rgba(242,106,33,.4);background:linear-gradient(160deg,rgba(242,106,33,.14),rgba(255,255,255,.02))}
+.kpi.na{border-style:dashed;opacity:.65}
+.kpi .spark{position:absolute;bottom:0;left:0;right:0;height:38px;opacity:.5}
+.vids{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:22px;align-items:end;height:190px}
+.vid{border-radius:14px 14px 4px 4px;background:linear-gradient(180deg,var(--or),rgba(242,106,33,.25));height:0;transition:height 1.6s cubic-bezier(.2,.8,.1,1);position:relative}
+.vid span{position:absolute;top:-28px;left:0;right:0;text-align:center;font-family:"Readex Pro";font-size:14px;font-weight:600}
+.vid em{position:absolute;bottom:-24px;left:0;right:0;text-align:center;font-size:11px;color:var(--mut);font-style:normal}
+.src{font-size:11.5px;color:var(--mut);margin-top:38px}
+/* network */
+.net{width:100%;max-width:760px;margin:40px auto 0}
+.net .link{stroke:rgba(217,164,65,.35);stroke-width:1.2;stroke-dasharray:4 6;animation:dash 3s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-40}}
+.net .pulse{fill:var(--or);filter:drop-shadow(0 0 6px var(--or))}
+/* why now / moat */
+.moat{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:44px;counter-reset:m}
+.moat .card{padding-top:58px}
+.moat .card::after{counter-increment:m;content:"0" counter(m);position:absolute;top:20px;right:26px;font-family:"Readex Pro";font-size:14px;color:var(--gold)}
+/* calculator */
+.calc{display:grid;grid-template-columns:1.2fr 1fr;gap:28px;margin-top:40px}
+@media(max-width:900px){.calc{grid-template-columns:1fr}}
+.sliders{display:grid;gap:18px;padding:28px;border-radius:24px;background:rgba(255,255,255,.035);border:1px solid var(--line)}
+.sl label{display:flex;justify-content:space-between;font-size:13.5px;color:#C4D0E2;margin-bottom:9px}
+.sl label b{font-family:"Readex Pro";color:#fff}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:4px;background:linear-gradient(to left,var(--or) var(--p,50%),rgba(255,255,255,.12) var(--p,50%));outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:4px solid var(--or);box-shadow:0 0 0 6px rgba(242,106,33,.18);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid var(--or)}
+.out{padding:30px;border-radius:24px;background:linear-gradient(160deg,#16365f,var(--navy));border:1px solid rgba(217,164,65,.35);display:flex;flex-direction:column;gap:18px;position:relative;overflow:hidden}
+.out .yr{font-family:"Readex Pro";font-size:clamp(36px,5vw,54px);font-weight:700;background:linear-gradient(90deg,var(--gold),var(--or));-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1.1}
+.out .mo{font-size:14px;color:#C4D0E2}
+.mix{display:flex;height:12px;border-radius:8px;overflow:hidden;gap:2px}
+.mix i{transition:width .6s}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:12.5px;color:#C4D0E2}
+.legend span{display:flex;align-items:center;gap:7px}.legend span::before{content:"";width:9px;height:9px;border-radius:3px;background:var(--c)}
+.note{font-size:11.5px;color:var(--mut);margin-top:14px}
+/* J curve */
+.jc{margin-top:40px;padding:28px;border-radius:24px;background:rgba(255,255,255,.03);border:1px solid var(--line)}
+.jc svg{width:100%;height:auto;overflow:visible}
+.jc .path{stroke-dasharray:1400;stroke-dashoffset:1400;transition:stroke-dashoffset 3s cubic-bezier(.5,0,.2,1)}
+.jc.in .path{stroke-dashoffset:0}
+.jc .ph{opacity:0;transition:opacity .8s}
+.jc.in .ph{opacity:1}
+.jc.in .ph:nth-of-type(2){transition-delay:1s}.jc.in .ph:nth-of-type(3){transition-delay:1.8s}.jc.in .ph:nth-of-type(4){transition-delay:2.6s}
+/* roadmap */
+.road{position:relative;margin-top:50px;display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+@media(max-width:860px){.road{grid-template-columns:1fr}}
+.road::before{content:"";position:absolute;top:22px;right:0;left:0;height:2px;background:linear-gradient(90deg,transparent,var(--line))}
+@media(max-width:860px){.road::before{display:none}}
+.ms .dt{width:44px;height:44px;border-radius:50%;background:var(--ink);border:2px solid var(--line);display:grid;place-items:center;font-family:"Readex Pro";font-size:13px;margin-bottom:16px;position:relative;z-index:1}
+.ms.now .dt{border-color:var(--or);background:var(--or);box-shadow:0 0 0 8px rgba(242,106,33,.15),0 0 24px var(--or);animation:beat 2s infinite}
+@keyframes beat{50%{box-shadow:0 0 0 14px rgba(242,106,33,0),0 0 24px var(--or)}}
+.ms h3{font-size:17px;margin-bottom:6px}.ms .when{font-size:12px;color:var(--gold);margin-bottom:8px;display:block}
+.ms p{font-size:13.5px;color:#9FB0C8;line-height:1.75}
+/* ask */
+#ask{text-align:center;align-items:center}
+.ask-box{margin-top:36px;padding:clamp(28px,5vw,54px);border-radius:32px;background:radial-gradient(circle at 50% 0%,rgba(242,106,33,.25),transparent 60%),linear-gradient(160deg,#14335a,var(--navy));border:1px solid rgba(217,164,65,.4);max-width:880px;width:100%;position:relative;overflow:hidden}
+.ask-box .uses{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:28px;text-align:right}
+.ask-box .uses div{padding:16px;border-radius:16px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:13.5px}
+.ask-box .uses b{display:block;font-family:"Readex Pro";color:var(--gold);font-size:14px;margin-bottom:4px}
+.cta{display:inline-flex;align-items:center;gap:10px;margin-top:32px;padding:16px 32px;border-radius:99px;background:linear-gradient(90deg,var(--or),#ff8a3d);color:#fff;font-weight:600;font-size:16px;text-decoration:none;box-shadow:0 14px 40px -10px rgba(242,106,33,.7);transition:.3s;position:relative;overflow:hidden}
+.cta::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.4) 50%,transparent 70%);transform:translateX(100%);animation:sweep 3s infinite}
+@keyframes sweep{60%,100%{transform:translateX(-100%)}}
+.cta:hover{transform:translateY(-3px) scale(1.03)}
+footer{text-align:center;padding:40px 20px 60px;color:var(--mut);font-size:12px;position:relative;z-index:2}
+.marquee{overflow:hidden;border-block:1px solid var(--line);padding:16px 0;margin:10px 0;position:relative;z-index:2;mask-image:linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent)}
+.marquee div{display:flex;gap:46px;white-space:nowrap;animation:mq 30s linear infinite;width:max-content;font-family:"Readex Pro";font-size:clamp(16px,2vw,22px);color:rgba(255,255,255,.4)}
+.marquee b{color:var(--or);font-weight:400}
+@keyframes mq{to{transform:translateX(50%)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv,.split .w>span{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div id="loader"><div class="lmark">
+<svg viewBox="0 0 100 100"><circle class="ring" cx="50" cy="50" r="44" fill="none" stroke="url(#lg)" stroke-width="3" stroke-linecap="round"/><defs><linearGradient id="lg"><stop offset="0" stop-color="#D9A441"/><stop offset="1" stop-color="#F26A21"/></linearGradient></defs><text class="z" x="50" y="62" text-anchor="middle" font-family="Readex Pro" font-weight="700" font-size="34" fill="#fff">ز</text></svg>
+<b>زاد سينك</b><div class="lbar"><span></span></div></div></div>
+
+<div class="aura"><i></i><i></i><i></i></div><div class="grain"></div>
+<div class="prog" id="prog"></div>
+<header class="top" id="top"><div class="brand"><span class="dot">ز</span>زاد سينك</div><span class="conf">عرض خاص للمستثمرين · سري</span></header>
+<nav class="dots" id="dots"></nav>
+
+<main>
+<!-- HERO -->
+<section id="hero" data-t="البداية">
+<div class="orbit"><svg viewBox="0 0 400 400"><g fill="none" stroke="rgba(217,164,65,.18)"><circle cx="200" cy="200" r="120"/><circle cx="200" cy="200" r="170" stroke-dasharray="2 8"/><circle cx="200" cy="200" r="196" stroke="rgba(242,106,33,.12)"/></g><g fill="#F26A21"><circle cx="320" cy="200" r="3"/><circle cx="200" cy="30" r="2.5" fill="#D9A441"/><circle cx="62" cy="290" r="3"/></g></svg></div>
+<div class="hero-tag rv">مكة المكرمة · <b>2026</b> · منصة سعودية</div>
+<h1 class="split" data-split>نبني <em>نظام التشغيل</em> لاقتصاد البيوت السعودية</h1>
+<p class="lead rv" style="--d:4">متجر، وكاشير، وتوصيل، ومحفظة، وفاتورة نظامية… في منصة واحدة تحوّل الأسرة المنتجة والمحل الصغير إلى مشروع يُقاس ويُموَّل وينمو.</p>
+<div class="founder rv" style="--d:6"><div class="av">م</div><div style="text-align:right"><b>مؤيد الهوساوي</b><small>المؤسس والرئيس التنفيذي</small></div></div>
+<div class="scrollcue"><i></i>اسحب للأسفل</div>
+</section>
+
+<div class="marquee"><div id="mq"></div></div>
+
+<!-- VISION -->
+<section id="vision" data-t="الرؤية">
+<span class="eyebrow rv">الرؤية والرسالة</span>
+<h2 class="split" data-split>كل بيت يطبخ، <em>يستحق</em> أن يكون شركة</h2>
+<div class="vision-quote rv" style="--d:2">رؤيتنا: أن تكون زاد سينك البنية التحتية التي يمر عبرها كل ريال يُكسب من مطبخ بيت أو محل حي في المملكة — من الطلب إلى الفاتورة إلى المحفظة.</div>
+<div class="grid g3">
+<div class="card rv" style="--d:1"><div class="ic">🎯</div><h3>الرسالة</h3><p>نمكّن الأسر والمحلات الصغيرة من البيع بنظام احترافي، بتكلفة تبدأ من صفر، بدون أجهزة ولا تعقيد.</p></div>
+<div class="card rv" style="--d:2"><div class="ic">🧭</div><h3>الموقع</h3><p>لسنا تطبيق توصيل. نحن طبقة التشغيل التي تحت المتجر: بيع، مخزون، موظفين، ضريبة، ومدفوعات.</p></div>
+<div class="card rv" style="--d:3"><div class="ic">🌱</div><h3>الأثر</h3><p>دخل منظم لآلاف البيوت، وبيانات مبيعات حقيقية تفتح لهم باب التمويل والنمو لأول مرة.</p></div>
+</div>
+</section>
+
+<!-- PROBLEM -->
+<section id="problem" data-t="المشكلة">
+<span class="eyebrow rv">المشكلة</span>
+<h2 class="split" data-split>سوق ضخم يعمل <em>في الظل</em></h2>
+<p class="lead rv" style="--d:2">آلاف الأسر والمحلات تبيع كل يوم… لكن بلا نظام، بلا أرقام، وبلا أثر يُبنى عليه.</p>
+<div class="prob">
+<div class="pi rv" style="--d:1"><div class="x">✕</div><div><h3>الطلبات في الواتساب</h3><p>رسائل ضائعة، حسابات يدوية، وعميل ينتظر رد.</p></div></div>
+<div class="pi rv" style="--d:2"><div class="x">✕</div><div><h3>بيع نقدي بلا فواتير</h3><p>لا سجل، لا ضريبة منظمة، ولا تاريخ مبيعات يُقنع ممول.</p></div></div>
+<div class="pi rv" style="--d:3"><div class="x">✕</div><div><h3>أنظمة الكاشير غالية</h3><p>أجهزة واشتراكات ثقيلة لا تناسب محل حي صغير.</p></div></div>
+<div class="pi rv" style="--d:4"><div class="x">✕</div><div><h3>العميل ما يلقى أكل البيت</h3><p>المنتجات موجودة، لكن متفرقة وغير قابلة للاكتشاف.</p></div></div>
+</div>
+</section>
+
+<!-- SOLUTION -->
+<section id="solution" data-t="الحل">
+<span class="eyebrow rv">الحل</span>
+<h2 class="split" data-split>رحلة واحدة. <em>خمسة أطراف.</em> صفر فوضى.</h2>
+<div class="sol">
+<div class="steps" id="steps"></div>
+<div class="rv" style="--d:2"><div class="phone"><div class="screen" id="screen"></div></div></div>
+</div>
+</section>
+
+<!-- MONEY -->
+<section id="money" data-t="الربح">
+<span class="eyebrow rv">نموذج الدخل</span>
+<h2 class="split" data-split>نعرف بالضبط <em>من أين يأتي الريال</em></h2>
+<p class="lead rv" style="--d:2">خمسة محركات دخل تدور حول بعضها: كل محرك يغذي الآخر. اضغط أي محرك.</p>
+<div class="money">
+<div class="wheel rv" style="--d:2" id="wheel">
+<svg class="rot" viewBox="0 0 200 200"><circle cx="100" cy="100" r="78" fill="none" stroke="rgba(217,164,65,.3)" stroke-dasharray="3 7"/><circle cx="100" cy="100" r="94" fill="none" stroke="rgba(242,106,33,.15)"/><circle cx="178" cy="100" r="3" fill="#F26A21"/><circle cx="22" cy="100" r="2" fill="#D9A441"/></svg>
+<div class="hub"><div><b>محرك النمو</b><small>كل طلب = بيانات + دخل</small></div></div>
+</div>
+<div class="mdetail rv" style="--d:3" id="mdetail"></div>
+</div>
+</section>
+
+<!-- TRACTION -->
+<section id="traction" data-t="الإثبات">
+<span class="eyebrow rv">الإثبات</span>
+<h2 class="split" data-split>أرقام حقيقية، <em>وليست وعود</em></h2>
+<p class="lead rv" style="--d:2">بميزانية تسويق رمزية، وصلنا لعشرات الآلاف في مكة — وبتكلفة زيارة من الأقل في السوق.</p>
+<div class="kpis" id="kpis"></div>
+<div class="rv" style="margin-top:46px"><div style="font-size:14px;color:#C4D0E2">أعلى المقاطع مشاهدة على تيك توك</div><div class="vids" id="vids"></div></div>
+<p class="src rv">المصدر: حساب إعلانات تيك توك الرسمي لزاد سينك. الخانات المنقطة تُحدَّث من لوحة التحكم.</p>
+</section>
+
+<!-- NETWORK -->
+<section id="network" data-t="الشبكة">
+<span class="eyebrow rv">نموذج الشريك</span>
+<h2 class="split" data-split>محل في كل حي… <em>وحوله عشرات البيوت</em></h2>
+<p class="lead rv" style="--d:2">الشريك (بقالة، كوفي، محل حلويات) يصير نقطة بيع واستلام لمنتجات الأسر حوله. هو يكسب، الأسرة تكسب، وزاد تأخذ 6% من المبيعات الإلكترونية فقط — بدون أي عمولة على كاشيره.</p>
+<svg class="net rv" style="--d:3" viewBox="0 0 760 360" id="net"></svg>
+</section>
+
+<!-- MOAT -->
+<section id="moat" data-t="لماذا نحن">
+<span class="eyebrow rv">لماذا الآن، ولماذا نحن</span>
+<h2 class="split" data-split>ميزة يصعب <em>نسخها</em></h2>
+<div class="moat">
+<div class="card rv" style="--d:1"><h3>نظام متكامل، لا تطبيق</h3><p>متجر + كاشير + موظفين + حضور + مرتجعات + محفظة + فواتير، كلها مترابطة. المنافس يحتاج سنوات ليجمعها.</p></div>
+<div class="card rv" style="--d:2"><h3>جاهزية فوترة إلكترونية</h3><p>مبني على متطلبات الفوترة السعودية، مع فصل واضح بين الأسرة غير المسجلة والمنشأة الضريبية.</p></div>
+<div class="card rv" style="--d:3"><h3>أثر الشبكة المحلية</h3><p>كل شريك يجلب أسراً، وكل أسرة تجلب عملاء. الحي الذي نفوز به يصعب أن نخسره.</p></div>
+<div class="card rv" style="--d:4"><h3>تكلفة استحواذ منخفضة</h3><p>محتوى حقيقي من البيوت يجذب المشاهدات عضوياً، بتكلفة زيارة بالهللات.</p></div>
+</div>
+</section>
+
+<!-- UPSIDE -->
+<section id="upside" data-t="الفرصة">
+<span class="eyebrow rv">حاسبة الفرصة</span>
+<h2 class="split" data-split>حرّك الأرقام… <em>وشاهد الشركة تكبر</em></h2>
+<div class="calc">
+<div class="sliders rv" id="sliders"></div>
+<div class="out rv" style="--d:2">
+<div><div class="mo">الدخل السنوي المتوقع لزاد سينك</div><div class="yr num" id="yr">0</div><div class="mo" id="mo"></div></div>
+<div class="mix" id="mix"></div>
+<div class="legend" id="legend"></div>
+<p class="note">محاكاة توضيحية بافتراضات يحددها المستخدم، وليست توقعاً أو وعداً بعائد.</p>
+</div>
+</div>
+</section>
+
+<!-- PATIENCE -->
+<section id="patience" data-t="العائد">
+<span class="eyebrow rv">منحنى الاستثمار</span>
+<h2 class="split" data-split>صبر في البداية… <em>ثم عائد يتراكم</em></h2>
+<p class="lead rv" style="--d:2">منصات البنية التحتية لا تربح من أول يوم. تبني الشبكة أولاً، ثم يتضاعف الدخل مع كل حي ينضم — لأن تكلفة خدمة المتجر الإضافي تقترب من الصفر.</p>
+<div class="jc rv" id="jc"><svg viewBox="0 0 800 300">
+<defs><linearGradient id="jg" x1="0" x2="1"><stop offset="0" stop-color="#D9A441"/><stop offset="1" stop-color="#F26A21"/></linearGradient><linearGradient id="ja" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(242,106,33,.3)"/><stop offset="1" stop-color="rgba(242,106,33,0)"/></linearGradient></defs>
+<line x1="20" y1="170" x2="780" y2="170" stroke="rgba(255,255,255,.15)" stroke-dasharray="4 6"/>
+<path class="path" d="M780,160 C700,200 640,240 560,236 C480,232 440,180 380,130 C300,64 160,40 20,18" fill="none" stroke="url(#jg)" stroke-width="4" stroke-linecap="round"/>
+<g class="ph"><circle cx="640" cy="228" r="6" fill="#F26A21"/><text x="640" y="268" text-anchor="middle" fill="#C4D0E2" font-size="14" font-family="IBM Plex Sans Arabic">بناء المنصة والشبكة</text></g>
+<g class="ph"><circle cx="420" cy="162" r="6" fill="#F26A21"/><text x="420" y="200" text-anchor="middle" fill="#C4D0E2" font-size="14" font-family="IBM Plex Sans Arabic">نقطة التعادل</text></g>
+<g class="ph"><circle cx="160" cy="40" r="7" fill="#D9A441"/><text x="160" y="80" text-anchor="middle" fill="#fff" font-size="15" font-weight="600" font-family="Readex Pro">التوسع والعائد المركّب</text></g>
+<text x="770" y="160" text-anchor="end" fill="#8DA0BC" font-size="12" font-family="IBM Plex Sans Arabic">اليوم</text>
+<text x="30" y="300" fill="#8DA0BC" font-size="12" font-family="IBM Plex Sans Arabic">الزمن ←</text>
+</svg></div>
+</section>
+
+<!-- ROADMAP -->
+<section id="roadmap" data-t="الخطة">
+<span class="eyebrow rv">خارطة الطريق</span>
+<h2 class="split" data-split>من مكة… <em>إلى كل حي في المملكة</em></h2>
+<div class="road">
+<div class="ms now rv" style="--d:1"><div class="dt">1</div><span class="when">الآن</span><h3>إثبات النموذج في مكة</h3><p>المنصة تعمل: متجر، كاشير، شركاء، محافظ، وإعلانات بأقل تكلفة.</p></div>
+<div class="ms rv" style="--d:2"><div class="dt">2</div><span class="when">المرحلة التالية</span><h3>شريك في كل حي</h3><p>شبكة محلات تستقبل منتجات الأسر وتبيعها بالكاشير.</p></div>
+<div class="ms rv" style="--d:3"><div class="dt">3</div><span class="when">بعدها</span><h3>الدفع بالبطاقة والتمويل</h3><p>قبول البطاقات من الجوال، وبيانات مبيعات تفتح التمويل الصغير.</p></div>
+<div class="ms rv" style="--d:4"><div class="dt">4</div><span class="when">التوسع</span><h3>جدة، الطائف، ثم المملكة</h3><p>نسخ نموذج الحي الناجح مدينة بعد مدينة.</p></div>
+</div>
+</section>
+
+<!-- ASK -->
+<section id="ask" data-t="الشراكة">
+<span class="eyebrow rv">الدعوة</span>
+<h2 class="split" data-split>انضم إلينا <em>في بداية القصة</em></h2>
+<div class="ask-box rv" style="--d:2">
+<p class="lead" style="margin:0 auto;text-align:center">نبحث عن شريك استثماري يؤمن بالأثر طويل المدى، ويشاركنا بناء البنية التحتية لاقتصاد البيوت.</p>
+<div class="uses">
+<div><b>النمو والتسويق</b>الاستحواذ على الأسر والشركاء حي بحي.</div>
+<div><b>المنتج والتقنية</b>الدفع بالبطاقة، الفوترة، وتطبيقات أصلية.</div>
+<div><b>الفريق</b>مبيعات ميدانية ودعم ونجاح العملاء.</div>
+</div>
+<a class="cta" href="https://zad-sync-sa.onrender.com" target="_blank" rel="noopener">شاهد المنصة الحية ←</a>
+</div>
+</section>
+</main>
+<footer>© 2026 زاد سينك · مكة المكرمة · هذا العرض سري ومخصص للمستثمرين</footer>
+
+<script>
+const DATA={adsSpend:192.2,adsImpressions:72055,adsLandingViews:1386,adsCampaigns:3,
+ topVideos:[{v:29700,t:"مقطع ١"},{v:19700,t:"مقطع ٢"},{v:13800,t:"مقطع ٣"},{v:12300,t:"مقطع ٤"}],
+ cashierLaunch:59.80,cashierPrice:79,partnerCommission:6,
+ orders:null,gmv:null,families:null,partners:null,revenue:null};
+const $=s=>document.querySelector(s),fmt=n=>Math.round(n).toLocaleString('en-US');
+
+// loader
+addEventListener('load',()=>setTimeout(()=>{$('#loader').classList.add('done');document.body.classList.add('ready')},1900));
+
+// split words
+document.querySelectorAll('[data-split]').forEach(el=>{let i=0;
+ const walk=n=>{[...n.childNodes].forEach(c=>{if(c.nodeType===3){const f=document.createDocumentFragment();
+  c.textContent.split(/(\s+)/).forEach(w=>{if(!w.trim()){f.append(w);return}const o=document.createElement('span');o.className='w';const s=document.createElement('span');s.textContent=w;s.style.setProperty('--i',i++);o.append(s);f.append(o)});c.replaceWith(f)}else walk(c)})};walk(el)});
+
+// reveal + counters
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');e.target.querySelectorAll?.('[data-count]').forEach(count);io.unobserve(e.target)}}),{threshold:.18});
+function count(el){if(el.dataset.done)return;el.dataset.done=1;const to=+el.dataset.count,dec=+(el.dataset.dec||0),t0=performance.now();
+ const tick=t=>{const p=Math.min((t-t0)/1800,1),e=1-Math.pow(1-p,4);el.textContent=(el.dataset.pre||'')+(dec?(to*e).toFixed(dec):fmt(to*e))+(el.dataset.suf||'');if(p<1)requestAnimationFrame(tick)};requestAnimationFrame(tick)}
+
+// dots + progress + header
+const secs=[...document.querySelectorAll('section')];
+$('#dots').innerHTML=secs.map(s=>`<a href="#${s.id}"><span>${s.dataset.t}</span></a>`).join('');
+const dots=[...document.querySelectorAll('#dots a')];
+addEventListener('scroll',()=>{const h=document.documentElement;$('#prog').style.width=(h.scrollTop/(h.scrollHeight-innerHeight)*100)+'%';$('#top').classList.toggle('solid',h.scrollTop>40);
+ let k=0;secs.forEach((s,i)=>{if(s.getBoundingClientRect().top<innerHeight*.5)k=i});dots.forEach((d,i)=>d.classList.toggle('on',i===k))},{passive:true});
+
+// card spotlight
+document.addEventListener('pointermove',e=>{const c=e.target.closest('.card');if(!c)return;const r=c.getBoundingClientRect();c.style.setProperty('--mx',(e.clientX-r.left)+'px');c.style.setProperty('--my',(e.clientY-r.top)+'px')});
+
+// marquee
+const mqi=['متجر إلكتروني','كاشير برو','شركاء الأحياء','محافظ رقمية','فوترة نظامية','موظفين وصلاحيات','توصيل','تقارير مبيعات','مرتجعات','بطاقة ولاء'];
+$('#mq').innerHTML=[...mqi,...mqi].map(x=>`<span><b>✦</b> ${x}</span>`).join('');
+
+// solution phone
+const STEPS=[
+ {h:"العميل يطلب",p:"يكتشف أكل البيوت ويطلب بضغطة",s:`<div class="hd">أكل بيت قريب منك</div><div class="sb">مكة · حي العزيزية</div>
+ <div class="it"><div class="im" style="background:#FDE8DA">🍰</div><div><b>كيكة التمر</b><small>بيت الحلا</small></div><div class="pr">45 ر.س</div></div>
+ <div class="it"><div class="im" style="background:#E5F0E0">🥒</div><div><b>مخلل منزلي</b><small>طولين</small></div><div class="pr">25 ر.س</div></div>
+ <div class="it"><div class="im" style="background:#FFF2D6">🧃</div><div><b>قمر الدين</b><small>متجر جديد</small></div><div class="pr">18 ر.س</div></div><div class="btn-p">أضف للسلة</div>`},
+ {h:"الأسرة تجهّز",p:"الطلب يصل منظماً مع الفاتورة",s:`<div class="hd">طلب جديد 🔔</div><div class="sb">#1042 · قبل دقيقة</div>
+ <div class="it"><div class="im" style="background:#FDE8DA">🍰</div><div><b>كيكة التمر ×2</b><small>توصيل 6 م</small></div><span class="pill">قيد التجهيز</span></div>
+ <div class="it" style="display:block"><small>إجمالي الطلب</small><div class="big">90 ر.س</div></div><div class="btn-p">جاهز للاستلام</div>`},
+ {h:"الكاشير يبيع",p:"الشريك يبيع منتجات الأسر في محله",s:`<div class="hd">كاشير برو</div><div class="sb">بقالة الحي · وردية مساء</div>
+ <div class="it"><div class="im" style="background:#E5F0E0">🥒</div><div><b>مخلل منزلي</b><small>منتج أسرة</small></div><div class="pr">25</div></div>
+ <div class="it"><div class="im" style="background:#E8EEF7">🥤</div><div><b>عصير طازج</b><small>منتج المحل</small></div><div class="pr">12</div></div>
+ <div class="btn-p" style="background:#F26A21">دفع · 37 ر.س</div>`},
+ {h:"المندوب يوصّل",p:"تتبع واضح حتى الباب",s:`<div class="hd">في الطريق 🛵</div><div class="sb">الوصول خلال 12 دقيقة</div>
+ <div style="height:170px;border-radius:16px;background:linear-gradient(135deg,#dfe7f1,#f3efe6);position:relative;overflow:hidden"><svg viewBox="0 0 200 170" style="width:100%;height:100%"><path d="M20 150 C60 120 80 140 110 90 S170 40 180 20" stroke="#F26A21" stroke-width="3" fill="none" stroke-dasharray="6 5"/><circle cx="180" cy="20" r="8" fill="#102B4E"/><circle cx="110" cy="90" r="7" fill="#F26A21"><animate attributeName="r" values="7;10;7" dur="1.4s" repeatCount="indefinite"/></circle></svg></div>
+ <div class="btn-p">تواصل مع المندوب</div>`},
+ {h:"الكل يستلم حقه",p:"المحفظة تتسوى تلقائياً",s:`<div class="hd">المحفظة</div><div class="sb">رصيد متاح للسحب</div>
+ <div class="it" style="display:block"><small>الرصيد</small><div class="big">2,480 ر.س</div><span class="pill">+90 طلب #1042</span></div>
+ <div class="it"><div class="im" style="background:#E5F0E0">✓</div><div><b>فاتورة نظامية</b><small>صدرت تلقائياً</small></div></div><div class="btn-p">طلب سحب</div>`}];
+$('#steps').innerHTML=STEPS.map((s,i)=>`<div class="step rv" style="--d:${i+1}" data-i="${i}"><div class="n">${i+1}</div><div><h3>${s.h}</h3><p>${s.p}</p></div><i class="bar"></i></div>`).join('');
+$('#screen').innerHTML=STEPS.map(s=>`<div class="scr">${s.s}</div>`).join('');
+let si=0,st;const stepEls=[...document.querySelectorAll('.step')],scrs=[...document.querySelectorAll('.scr')];
+function showStep(i){si=i;stepEls.forEach((e,k)=>{e.classList.toggle('on',k===i);const b=e.querySelector('.bar');b.style.animation='none';b.offsetWidth;b.style.animation=''});scrs.forEach((e,k)=>e.classList.toggle('on',k===i));clearTimeout(st);st=setTimeout(()=>showStep((si+1)%STEPS.length),4000)}
+stepEls.forEach(e=>e.onclick=()=>showStep(+e.dataset.i));showStep(0);
+
+// money wheel
+const GEARS=[
+ {i:"🛒",t:"عمولة الطلبات",tag:"دخل لكل طلب",d:"نسبة صغيرة من كل طلب إلكتروني يمر عبر المتجر. تكبر تلقائياً مع كل أسرة وعميل جديد.",kv:[["%","نسبة من كل طلب"],["∞","تتضاعف مع الشبكة"]]},
+ {i:"🧾",t:"كاشير برو",tag:"اشتراك شهري متكرر",d:"نظام كاشير كامل من الجوال بدون أجهزة: موظفين، حضور، مرتجعات، وتقارير. دخل ثابت ومتوقع كل شهر.",kv:[[DATA.cashierLaunch+"","ر.س سعر الإطلاق"],[DATA.cashierPrice+"","ر.س السعر الأساسي"]]},
+ {i:"⭐",t:"باقات المتاجر",tag:"ترقية المتجر",d:"باقات مميزة للأسر والمتاجر: ظهور أعلى، أدوات أكثر، وحدود أوسع.",kv:[["2","مستويات باقات"],["↑","ترقية مع النمو"]]},
+ {i:"🤝",t:"الشركاء",tag:"عمولة الشبكة",d:"6% من مبيعات الشريك الإلكترونية فقط، وصفر على مبيعات كاشيره. نموذج عادل يجعل الشريك يرغب بالبقاء.",kv:[[DATA.partnerCommission+"%","من المبيعات الإلكترونية"],["0%","على مبيعات الكاشير"]]},
+ {i:"📣",t:"التسويق والظهور",tag:"إعلانات داخل المنصة",d:"المتاجر تدفع لتظهر أمام عملاء الحي. نملك الجمهور ونملك المحتوى، وتكلفة الوصول لدينا بالهللات.",kv:[[(DATA.adsSpend/DATA.adsLandingViews).toFixed(2),"ر.س تكلفة الزيارة"],[fmt(DATA.adsImpressions),"ظهور"]]}];
+const W=$('#wheel');GEARS.forEach((g,i)=>{const a=-Math.PI/2+i*2*Math.PI/GEARS.length,r=42;const el=document.createElement('div');el.className='gear';el.style.top=(50+r*Math.sin(a))+'%';el.style.right=(50+r*Math.cos(a))+'%';el.innerHTML=`<div><span>${g.i}</span><small style="display:block">${g.t}</small></div>`;el.onclick=()=>{gi=i;showGear();clearInterval(gt)};W.append(el)});
+const gearEls=[...W.querySelectorAll('.gear')];let gi=0;
+function showGear(){const g=GEARS[gi];gearEls.forEach((e,k)=>e.classList.toggle('on',k===gi));const m=$('#mdetail');m.innerHTML=`<div class="fade-swap"><span class="tag">${g.tag}</span><h3>${g.i} ${g.t}</h3><p>${g.d}</p><div class="kv">${g.kv.map(k=>`<div><b>${k[0]}</b><small>${k[1]}</small></div>`).join('')}</div></div>`}
+showGear();const gt=setInterval(()=>{gi=(gi+1)%GEARS.length;showGear()},4500);
+
+// KPIs
+const K=[
+ {v:DATA.adsImpressions,l:"ظهور إعلاني في مكة",hl:1},
+ {v:DATA.adsLandingViews,l:"زيارة للمنصة"},
+ {v:DATA.adsSpend/DATA.adsLandingViews,dec:2,suf:" ر.س",l:"تكلفة الزيارة الواحدة",hl:1},
+ {v:DATA.adsSpend,dec:0,suf:" ر.س",l:"إجمالي الصرف الإعلاني"},
+ {v:DATA.orders,l:"طلب مكتمل"},{v:DATA.gmv,suf:" ر.س",l:"قيمة المبيعات عبر المنصة"},
+ {v:DATA.families,l:"أسرة ومتجر مسجل"},{v:DATA.partners,l:"شريك"},{v:DATA.revenue,suf:" ر.س",l:"دخل زاد حتى الآن"}];
+$('#kpis').innerHTML=K.map((k,i)=>k.v==null?`<div class="kpi na rv" style="--d:${i}"><b>—</b><small>${k.l}</small></div>`:
+ `<div class="kpi ${k.hl?'hl':''} rv" style="--d:${i}"><b class="num" data-count="${k.v}" data-dec="${k.dec||0}" data-suf="${k.suf||''}">0</b><small>${k.l}</small><svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none"><path d="M0 28 L20 24 L40 26 L60 15 L80 12 L100 3" fill="none" stroke="#F26A21" stroke-width="1.5"/></svg></div>`).join('');
+const mx=Math.max(...DATA.topVideos.map(v=>v.v));
+$('#vids').innerHTML=DATA.topVideos.map(v=>`<div class="vid" data-h="${v.v/mx*100}"><span>${(v.v/1000).toFixed(1)}K</span><em>${v.t}</em></div>`).join('');
+new IntersectionObserver((es,o)=>es.forEach(e=>{if(e.isIntersecting){document.querySelectorAll('.vid').forEach((v,i)=>setTimeout(()=>v.style.height=v.dataset.h+'%',i*150));o.disconnect()}}),{threshold:.3}).observe($('#vids'));
+
+// network svg
+(function(){const s=$('#net'),cx=380,cy=180;let h='';const fam=[];
+ for(let i=0;i<14;i++){const a=i/14*Math.PI*2,r=i%2?150:118;fam.push([cx+r*Math.cos(a)*1.55,cy+r*Math.sin(a)])}
+ fam.forEach(([x,y],i)=>{h+=`<line class="link" x1="${cx}" y1="${cy}" x2="${x}" y2="${y}"/><circle class="pulse" r="3"><animateMotion dur="${2.4+i%5*.4}s" repeatCount="indefinite" path="M${x},${y} L${cx},${cy}"/></circle>`});
+ fam.forEach(([x,y],i)=>{h+=`<g><circle cx="${x}" cy="${y}" r="17" fill="#102B4E" stroke="rgba(217,164,65,.5)"/><text x="${x}" y="${y+6}" text-anchor="middle" font-size="16">${['🏠','🍰','🥒','🧁','🍲','🧃'][i%6]}</text></g>`});
+ h+=`<circle cx="${cx}" cy="${cy}" r="58" fill="rgba(242,106,33,.12)"><animate attributeName="r" values="52;70;52" dur="3s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.3;1" dur="3s" repeatCount="indefinite"/></circle><circle cx="${cx}" cy="${cy}" r="44" fill="#F26A21"/><text x="${cx}" y="${cy-2}" text-anchor="middle" font-size="22">🏪</text><text x="${cx}" y="${cy+22}" text-anchor="middle" fill="#fff" font-size="12" font-family="Readex Pro" font-weight="600">الشريك</text>`;
+ s.innerHTML=h})();
+
+// calculator
+const SL=[
+ {k:'ord',l:'طلبات إلكترونية شهرياً',min:500,max:100000,step:500,v:8000,f:v=>fmt(v)},
+ {k:'aov',l:'متوسط قيمة الطلب',min:20,max:200,step:5,v:70,f:v=>v+' ر.س'},
+ {k:'take',l:'عمولة زاد على الطلب',min:2,max:15,step:.5,v:6,f:v=>v+'%'},
+ {k:'csh',l:'مشتركين كاشير برو',min:0,max:5000,step:25,v:300,f:v=>fmt(v)},
+ {k:'plan',l:'متاجر بباقة مدفوعة',min:0,max:5000,step:25,v:400,f:v=>fmt(v)},
+ {k:'pp',l:'سعر الباقة الشهري',min:19,max:199,step:5,v:49,f:v=>v+' ر.س'},
+ {k:'par',l:'عدد الشركاء',min:0,max:2000,step:10,v:120,f:v=>fmt(v)},
+ {k:'pgmv',l:'مبيعات الشريك الإلكترونية شهرياً',min:1000,max:100000,step:1000,v:15000,f:v=>fmt(v)+' ر.س'}];
+const V={};$('#sliders').innerHTML=SL.map(s=>{V[s.k]=s.v;return`<div class="sl"><label>${s.l}<b id="l_${s.k}">${s.f(s.v)}</b></label><input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.v}" data-k="${s.k}"></div>`}).join('');
+const COL=['#F26A21','#D9A441','#5B8DEF','#3FBF9F'];let cur=0;
+function calc(){const a=V.ord*V.aov*V.take/100,b=V.csh*DATA.cashierPrice,c=V.plan*V.pp,d=V.par*V.pgmv*DATA.partnerCommission/100,m=a+b+c+d,y=m*12;
+ $('#mo').textContent='≈ '+fmt(m)+' ر.س شهرياً';
+ const from=cur,t0=performance.now();cur=y;const tk=t=>{const p=Math.min((t-t0)/600,1);$('#yr').textContent=fmt(from+(y-from)*p)+' ر.س';if(p<1)requestAnimationFrame(tk)};requestAnimationFrame(tk);
+ const parts=[['عمولة الطلبات',a],['كاشير برو',b],['الباقات',c],['الشركاء',d]];
+ $('#mix').innerHTML=parts.map((p,i)=>`<i style="width:${m?p[1]/m*100:0}%;background:${COL[i]}"></i>`).join('');
+ $('#legend').innerHTML=parts.map((p,i)=>`<span style="--c:${COL[i]}">${p[0]} · ${m?Math.round(p[1]/m*100):0}%</span>`).join('')}
+document.querySelectorAll('#sliders input').forEach(r=>{const up=()=>{V[r.dataset.k]=+r.value;r.style.setProperty('--p',((r.value-r.min)/(r.max-r.min)*100)+'%');$('#l_'+r.dataset.k).textContent=SL.find(s=>s.k===r.dataset.k).f(+r.value);calc()};r.oninput=up;up()});
+
+document.querySelectorAll('.rv,[data-split],.kpi,#jc').forEach(e=>io.observe(e));
+</script>
+</body>
+</html>

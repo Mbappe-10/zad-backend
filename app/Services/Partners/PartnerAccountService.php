@@ -105,6 +105,11 @@ class PartnerAccountService
                 'active_mode' => 'productive_family',
             ])->save();
             $store->setRelation('productiveFamily', $family);
+            // Like any store on ZAD Sync: the wallet exists from the start (balance zero).
+            \App\Models\Wallet::query()->firstOrCreate(
+                ['owner_type' => ProductiveFamily::class, 'owner_id' => $family->id, 'currency' => 'SAR'],
+                ['available_balance' => 0, 'pending_balance' => 0, 'is_frozen' => false],
+            );
             $this->staff->ownerRow($store)->forceFill(['name' => $owner, 'pin_hash' => Hash::make($data['pin'])])->save();
             $partner = PartnerAccount::query()->create([
                 'productive_family_id' => $family->id,

@@ -783,6 +783,15 @@ class RolePortalController extends Controller
 
     private function wallet(array $context): ?Wallet
     {
+        // A store's wallet (direct family or partner store) is ready from day one, at zero, so withdrawals work
+        // as soon as there is a balance. Other roles keep the old behaviour (created on their first settlement).
+        if ($context['owner_type'] === ProductiveFamily::class) {
+            return Wallet::query()->firstOrCreate(
+                ['owner_type' => ProductiveFamily::class, 'owner_id' => $context['owner_id'], 'currency' => 'SAR'],
+                ['available_balance' => 0, 'pending_balance' => 0, 'is_frozen' => false],
+            );
+        }
+
         return Wallet::query()
             ->where('owner_type', $context['owner_type'])
             ->where('owner_id', $context['owner_id'])

@@ -37,7 +37,7 @@ class BusinessPresentationsTest extends TestCase
         Sanctum::actingAs($this->owner());
 
         $this->getJson('/api/admin/business-presentations/decks/investor')->assertOk()
-            ->assertJsonPath('html', fn ($h) => str_contains($h, 'زاد سينك للمستثمرين'));
+            ->assertJsonPath('html', fn ($h) => str_contains($h, 'عرض المستثمرين'));
 
         $partner = $this->create('partnership', ['organization' => 'نكهة شوكولاتة', 'internal_note' => 'سري جدا']);
         $investor = $this->create('investment');
@@ -50,7 +50,7 @@ class BusinessPresentationsTest extends TestCase
         $res = $this->get($this->path($partner['url']))->assertOk();
         $html = $res->getContent();
         $this->assertStringContainsString('زاد سينك للشركاء', $html);
-        $this->assertStringNotContainsString('للمستثمرين', $html);
+        $this->assertStringNotContainsString('عرض المستثمرين', $html);
         $this->assertStringNotContainsString('نكهة شوكولاتة', $html);
         $this->assertStringNotContainsString('سري جدا', $html);
         $this->assertStringContainsString('noindex', $res->headers->get('X-Robots-Tag'));

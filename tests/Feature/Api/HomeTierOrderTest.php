@@ -37,8 +37,9 @@ class HomeTierOrderTest extends TestCase
         $this->assertEqualsCanonicalizing([$gold, $silver, $free], array_column($products, 'id'));
 
         $tiers = array_column($products, 'tier', 'id');
-        $this->assertSame(['gold' => 'gold', 'silver' => 'silver', 'free' => 'free'],
-            [$gold => $tiers[$gold], $silver => $tiers[$silver], $free => $tiers[$free]]);
+        $this->assertSame('gold', $tiers[$gold]);
+        $this->assertSame('silver', $tiers[$silver]);
+        $this->assertSame('free', $tiers[$free]);
     }
 
     public function test_gold_and_free_take_turns_on_top_every_two_seconds(): void

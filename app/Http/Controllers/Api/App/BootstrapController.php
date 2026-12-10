@@ -296,7 +296,7 @@ $settings = AppSetting::query()
             }
             unset($entry);
             // Every product is kept and given an equal chance at the top; the tier is only a label.
-            $window = (int) floor(time() / self::HOME_ROTATION_SECONDS);
+            $window = (int) floor(now()->getTimestamp() / self::HOME_ROTATION_SECONDS);
             foreach ($payload['featured_products'] as &$entry) {
                 $entry['tier'] = in_array($entry['store']['plan'] ?? null, ['gold', 'silver'], true) ? $entry['store']['plan'] : 'free';
                 $entry['_rotation'] = crc32($entry['id'].':'.$window);

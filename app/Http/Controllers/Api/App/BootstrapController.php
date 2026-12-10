@@ -24,12 +24,8 @@ class BootstrapController extends Controller
     /** Most products the home feed sends, so every shop's dishes can show, not just the newest few. */
     private const HOME_PRODUCT_LIMIT = 200;
 
-    /**
-     * Home rotation weights: a lower weight pulls the product toward the top.
-     * Gold is pulled up most often, silver next, free last, but every product
-     * gets its turn on top as the rotation window changes.
-     */
-    private const HOME_TIER_WEIGHT = ['gold' => 0.4, 'silver' => 0.7];
+    /** The app rotates the home grid every 2 seconds; this is the same rotation's starting order. */
+    private const HOME_ROTATION_SECONDS = 2;
 
     public function __invoke(): JsonResponse
     {
@@ -299,13 +295,11 @@ $settings = AppSetting::query()
                 }
             }
             unset($entry);
-            // Home ordering: every product is shown. Each product gets a rotating score that changes
-            // every 10 minutes; gold, silver and free are weighted so higher tiers reach the top more often.
-            $window = (int) floor(time() / 600);
+            // Every product is kept and given an equal chance at the top; the tier is only a label.
+            $window = (int) floor(time() / self::HOME_ROTATION_SECONDS);
             foreach ($payload['featured_products'] as &$entry) {
                 $entry['tier'] = in_array($entry['store']['plan'] ?? null, ['gold', 'silver'], true) ? $entry['store']['plan'] : 'free';
-                $weight = self::HOME_TIER_WEIGHT[$entry['tier']] ?? 1.0;
-                $entry['_rotation'] = (crc32($entry['id'].':'.$window) / 4294967295) * $weight;
+                $entry['_rotation'] = crc32($entry['id'].':'.$window);
             }
             unset($entry);
             usort($payload['featured_products'], fn ($a, $b) => $a['_rotation'] <=> $b['_rotation']);

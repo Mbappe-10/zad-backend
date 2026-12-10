@@ -27,14 +27,35 @@ class HomeTierOrderTest extends TestCase
             'status' => 'active', 'is_available' => true, 'updated_at' => now()->subMinutes(match ($plan) { 'gold' => 30, 'silver' => 20, default => 1 })]);
     }
 
-    public function test_gold_then_silver_then_free_even_when_free_is_newer(): void
+    public function test_every_product_is_shown_with_its_tier(): void
     {
         $free = $this->store('FREE', null);
         $silver = $this->store('SILVER', 'silver');
         $gold = $this->store('GOLD', 'gold');
 
         $products = $this->getJson('/api/v1/app/bootstrap')->assertOk()->json('featured_products');
-        $this->assertSame([$gold, $silver, $free], array_column($products, 'id'));
-        $this->assertSame(['gold', 'silver', 'free'], array_column($products, 'tier'));
+        $this->assertEqualsCanonicalizing([$gold, $silver, $free], array_column($products, 'id'));
+
+        $tiers = array_column($products, 'tier', 'id');
+        $this->assertSame(['gold' => 'gold', 'silver' => 'silver', 'free' => 'free'],
+            [$gold => $tiers[$gold], $silver => $tiers[$silver], $free => $tiers[$free]]);
+    }
+
+    public function test_gold_rises_to_the_top_in_some_windows_while_free_takes_turns_too(): void
+    {
+        $free = $this->store('FREE', null);
+        $gold = $this->store('GOLD', 'gold');
+
+        $topIds = [];
+        for ($window = 0; $window < 60; $window++) {
+            \Illuminate\Support\Facades\Cache::flush();
+            \Carbon\Carbon::setTestNow(now()->startOfDay()->addSeconds($window * 600));
+            $products = $this->getJson('/api/v1/app/bootstrap')->assertOk()->json('featured_products');
+            $topIds[] = $products[0]['id'];
+        }
+        \Carbon\Carbon::setTestNow();
+
+        $this->assertContains($gold, $topIds);
+        $this->assertContains($free, $topIds);
     }
 }

@@ -21,6 +21,16 @@ use Throwable;
 
 class BootstrapController extends Controller
 {
+    /** Most products the home feed sends, so every shop's dishes can show, not just the newest few. */
+    private const HOME_PRODUCT_LIMIT = 200;
+
+    /**
+     * Home rotation weights: a lower weight pulls the product toward the top.
+     * Gold is pulled up most often, silver next, free last, but every product
+     * gets its turn on top as the rotation window changes.
+     */
+    private const HOME_TIER_WEIGHT = ['gold' => 0.4, 'silver' => 0.7];
+
     public function __invoke(): JsonResponse
     {
         $payload = Cache::remember(
@@ -130,7 +140,7 @@ $settings = AppSetting::query()
             ->whereNotNull('stores.name_ar')
             ->where('stores.name_ar', '<>', '')
             ->orderByDesc('products.updated_at')
-            ->limit(40)
+            ->limit(self::HOME_PRODUCT_LIMIT)
             ->get([
                 'products.id',
                 'products.store_id',
@@ -289,16 +299,20 @@ $settings = AppSetting::query()
                 }
             }
             unset($entry);
-            // Home ordering: gold stores' products first, then silver, then free.
-            // Inside each tier the order rotates every 10 minutes, so every store gets its turn on top.
+            // Home ordering: every product is shown. Each product gets a rotating score that changes
+            // every 10 minutes; gold, silver and free are weighted so higher tiers reach the top more often.
             $window = (int) floor(time() / 600);
-            $rank = ['gold' => 0, 'silver' => 1];
             foreach ($payload['featured_products'] as &$entry) {
                 $entry['tier'] = in_array($entry['store']['plan'] ?? null, ['gold', 'silver'], true) ? $entry['store']['plan'] : 'free';
+                $weight = self::HOME_TIER_WEIGHT[$entry['tier']] ?? 1.0;
+                $entry['_rotation'] = (crc32($entry['id'].':'.$window) / 4294967295) * $weight;
             }
             unset($entry);
-            usort($payload['featured_products'], fn ($a, $b) => [($rank[$a['tier']] ?? 2), crc32($a['id'].':'.$window)]
-                <=> [($rank[$b['tier']] ?? 2), crc32($b['id'].':'.$window)]);
+            usort($payload['featured_products'], fn ($a, $b) => $a['_rotation'] <=> $b['_rotation']);
+            foreach ($payload['featured_products'] as &$entry) {
+                unset($entry['_rotation']);
+            }
+            unset($entry);
         }
 
         return response()->json($payload);

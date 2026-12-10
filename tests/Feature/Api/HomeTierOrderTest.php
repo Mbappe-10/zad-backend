@@ -41,7 +41,7 @@ class HomeTierOrderTest extends TestCase
             [$gold => $tiers[$gold], $silver => $tiers[$silver], $free => $tiers[$free]]);
     }
 
-    public function test_gold_rises_to_the_top_in_some_windows_while_free_takes_turns_too(): void
+    public function test_gold_and_free_take_turns_on_top_every_two_seconds(): void
     {
         $free = $this->store('FREE', null);
         $gold = $this->store('GOLD', 'gold');
@@ -49,7 +49,7 @@ class HomeTierOrderTest extends TestCase
         $topIds = [];
         for ($window = 0; $window < 60; $window++) {
             \Illuminate\Support\Facades\Cache::flush();
-            \Carbon\Carbon::setTestNow(now()->startOfDay()->addSeconds($window * 600));
+            \Carbon\Carbon::setTestNow(now()->startOfDay()->addSeconds($window * 2));
             $products = $this->getJson('/api/v1/app/bootstrap')->assertOk()->json('featured_products');
             $topIds[] = $products[0]['id'];
         }

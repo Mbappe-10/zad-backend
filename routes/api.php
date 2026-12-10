@@ -248,6 +248,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/admin/cashier-zad/subscribers', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'subscribers']);
     Route::get('/admin/cashier-zad/accounts', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'accounts'])->middleware('throttle:60,1');
     Route::post('/admin/cashier-zad/accounts/{store}/reset-pin', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'resetPin'])->whereNumber('store')->middleware('throttle:20,1');
+    Route::get('/admin/cashier-zad/accounts/{store}/menu-link', [\App\Http\Controllers\Api\Admin\CashierStoreAccessController::class, 'menuLink'])->whereNumber('store')->middleware('throttle:60,1');
+    Route::post('/admin/cashier-zad/accounts/{store}/screen-link', [\App\Http\Controllers\Api\Admin\CashierStoreAccessController::class, 'screenLink'])->whereNumber('store')->middleware('throttle:20,1');
     Route::post('/admin/cashier-zad/grants', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'grant'])->middleware('throttle:20,1');
     Route::post('/admin/cashier-zad/grants/{grant}/revoke', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'revoke'])->whereNumber('grant')->middleware('throttle:20,1');
     Route::get('/admin/family-store-plans', [FamilyStoreSubscriptionController::class, 'plans']);

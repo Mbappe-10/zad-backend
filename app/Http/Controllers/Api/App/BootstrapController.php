@@ -26,6 +26,8 @@ class BootstrapController extends Controller
 
     /** The app rotates the home grid every 2 seconds; this is the same rotation's starting order. */
     private const HOME_ROTATION_SECONDS = 2;
+    private const HOME_STORE_CANDIDATES = 200;
+    private const HOME_FREE_STORE_LIMIT = 12;
 
     public function __invoke(): JsonResponse
     {
@@ -78,46 +80,7 @@ $settings = AppSetting::query()
 
         $showOnlyOpenStores = $gate->enabled('stores', 'showOnlyOpenStores', true);
         $minStoreRating = $gate->number('stores', 'minimumRatingForVisibility', 0);
-        $stores = ! $gate->enabled('stores', 'enabled', true) ? [] : DB::table('stores')
-            ->whereNull('deleted_at')
-            ->where('status', 'active')
-            ->when($showOnlyOpenStores, fn ($q) => $q->where('is_open', true))
-            ->when($minStoreRating > 0, fn ($q) => $q->where('rating', '>=', $minStoreRating))
-            ->orderByDesc('rating')
-            ->orderByDesc('rating_count')
-            ->limit(12)
-            ->get([
-                'id',
-                'productive_family_id',
-                'name_ar',
-                'name_en',
-                'slug',
-                'description_ar',
-                'description_en',
-                'logo_path',
-                'cover_path',
-                'rating',
-                'rating_count',
-                'working_hours',
-            ])
-            ->map(function (object $store): array {
-                return [
-                    'id' => $store->id,
-                    'productive_family_id' => $store->productive_family_id,
-                    'name_ar' => $store->name_ar,
-                    'name_en' => $store->name_en,
-                    'slug' => $store->slug,
-                    'description_ar' => $store->description_ar,
-                    'description_en' => $store->description_en,
-                    'logo_url' => $this->publicUrl($store->logo_path),
-                    'cover_url' => $this->publicUrl($store->cover_path),
-                    'rating' => (float) $store->rating,
-                    'rating_count' => (int) $store->rating_count,
-                    'working_hours' => $this->decodeJson($store->working_hours),
-                    'is_open' => true,
-                ];
-            })
-            ->values()->all();
+        $stores = $gate->enabled('stores', 'enabled', true) ? $this->featuredStores($gate, $showOnlyOpenStores, $minStoreRating) : [];
 
         /*
          * كل منتج في زاد سينك تابع لمتجر أسرة منتجة حقيقي.
@@ -318,6 +281,68 @@ $settings = AppSetting::query()
      * الداشبورد يحفظ الإعلانات والكوبونات والعروض داخل platform_records.
      * لا نرسل الميزانية أو التكلفة أو بيانات التدقيق إلى تطبيق العميل.
      */
+
+    /**
+     * Gold and silver stores are never cut by the rating order, so a paid store is always listed.
+     * Free stores fill the rest, up to HOME_FREE_STORE_LIMIT.
+     */
+    private function featuredStores(\App\Services\App\PlatformOperationGate $gate, bool $showOnlyOpenStores, float $minStoreRating): array
+    {
+        $rows = DB::table('stores')
+            ->whereNull('deleted_at')
+            ->where('status', 'active')
+            ->when($showOnlyOpenStores, fn ($q) => $q->where('is_open', true))
+            ->when($minStoreRating > 0, fn ($q) => $q->where('rating', '>=', $minStoreRating))
+            ->orderByDesc('rating')
+            ->orderByDesc('rating_count')
+            ->limit(self::HOME_STORE_CANDIDATES)
+            ->get([
+                'id',
+                'productive_family_id',
+                'name_ar',
+                'name_en',
+                'slug',
+                'description_ar',
+                'description_en',
+                'logo_path',
+                'cover_path',
+                'rating',
+                'rating_count',
+                'working_hours',
+            ]);
+
+        $families = Store::query()->with('productiveFamily')->whereIn('id', $rows->pluck('id'))->get()->keyBy('id');
+        $service = app(FamilyStorefrontService::class);
+        $rank = fn (object $row): int => match ($service->catalogEntitlement($families->get($row->id)?->productiveFamily)['plan'] ?? 'free') {
+            'gold' => 0,
+            'silver' => 1,
+            default => 2,
+        };
+
+        $ranks = $rows->mapWithKeys(fn (object $row): array => [$row->id => $rank($row)]);
+        $ordered = $rows->sortBy(fn (object $row): array => [$ranks[$row->id], -(float) $row->rating, -(int) $row->rating_count])->values();
+        $paid = $ordered->filter(fn (object $row): bool => $ranks[$row->id] < 2);
+        $free = $ordered->filter(fn (object $row): bool => $ranks[$row->id] === 2)->take(self::HOME_FREE_STORE_LIMIT);
+
+        return $paid->concat($free)->map(function (object $store): array {
+            return [
+                'id' => $store->id,
+                'productive_family_id' => $store->productive_family_id,
+                'name_ar' => $store->name_ar,
+                'name_en' => $store->name_en,
+                'slug' => $store->slug,
+                'description_ar' => $store->description_ar,
+                'description_en' => $store->description_en,
+                'logo_url' => $this->publicUrl($store->logo_path),
+                'cover_url' => $this->publicUrl($store->cover_path),
+                'rating' => (float) $store->rating,
+                'rating_count' => (int) $store->rating_count,
+                'working_hours' => $this->decodeJson($store->working_hours),
+                'is_open' => true,
+            ];
+        })->values()->all();
+    }
+
     private function homeBanners(): array
     {
         return PlatformRecord::query()

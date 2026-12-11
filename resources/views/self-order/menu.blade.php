@@ -24,19 +24,21 @@
   main{max-width:560px;margin:0 auto}
   h2{font-size:14px;font-weight:900;color:var(--acc);margin:22px 18px 6px;display:flex;align-items:center;gap:8px;scroll-margin-top:60px}
   h2::after{content:"";flex:1;height:1px;background:var(--line)}
-  .item{display:flex;gap:12px;align-items:center;padding:12px 14px;margin:0 8px;border-radius:22px;transition:background .3s,box-shadow .3s;animation:rise .6s cubic-bezier(.2,.9,.3,1) both}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0 12px}
+  .item{position:relative;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 0 0 1px var(--line);transition:transform .35s cubic-bezier(.2,.9,.3,1.2),box-shadow .35s;animation:rise .6s cubic-bezier(.2,.9,.3,1) both}
   @keyframes rise{from{opacity:0;transform:translateY(18px)}}
-  .item.in{background:#fff;box-shadow:0 10px 24px -10px var(--glow),0 0 0 1px var(--line)}
-  .ph{position:relative;flex:none}
-  .ph img,.ph .no{width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid var(--line);background:#fff;display:block;transition:transform .5s cubic-bezier(.3,1.5,.5,1),border-color .3s}
-  .item.in .ph img,.item.in .ph .no{transform:rotate(-14deg) scale(1.06);border-color:var(--acc)}
-  .ph em{position:absolute;top:-4px;left:-4px;min-width:23px;height:23px;border-radius:12px;background:var(--acc);color:var(--on);font-style:normal;font-size:12px;font-weight:900;display:grid;place-items:center;padding:0 5px;transform:scale(0);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
+  .item.in{box-shadow:0 14px 26px -12px var(--glow),0 0 0 2px var(--acc)}
+  .ph{position:relative;aspect-ratio:1/1;background:#fff;display:grid;place-items:center;overflow:hidden}
+  .ph img{width:100%;height:100%;object-fit:contain;display:block;transition:transform .6s cubic-bezier(.2,.9,.3,1)}
+  .item:hover .ph img{transform:scale(1.05)}
+  .ph .no{width:100%;height:100%;background:var(--line)}
+  .band{position:absolute;inset-inline:0;bottom:0;background:#fffffff2;padding:8px 12px 9px;display:flex;align-items:baseline;justify-content:space-between;gap:6px;border-top-left-radius:14px;border-top-right-radius:14px;box-shadow:0 -6px 14px -10px #0004}
+  .band b{font-size:14px;font-weight:900;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .ph em{position:absolute;top:8px;left:8px;min-width:23px;height:23px;border-radius:12px;background:var(--acc);color:var(--on);font-style:normal;font-size:12px;font-weight:900;display:grid;place-items:center;padding:0 5px;transform:scale(0);transition:transform .35s cubic-bezier(.3,1.6,.5,1)}
   .item.in .ph em{transform:scale(1)}
-  .info{flex:1}
-  .info b{display:block;font-size:16px;font-weight:900;line-height:1.3}
-  .info small{color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.45;font-size:13px;margin-top:2px}
-  .price{color:var(--acc);font-weight:900;margin-top:4px;white-space:nowrap}
-  .add{height:38px;padding:0 16px;border-radius:14px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--on);font-weight:900;font-size:14px;box-shadow:0 6px 14px -4px var(--glow);position:relative;overflow:hidden;flex:none}
+  .price{color:var(--acc);font-weight:900;white-space:nowrap;font-size:13px}
+  .ctl{position:absolute;left:8px;bottom:56px;z-index:2}
+  .add{height:38px;padding:0 14px;border-radius:14px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--on);font-weight:900;font-size:14px;box-shadow:0 8px 16px -6px var(--glow);position:relative;overflow:hidden;flex:none}
   .stp{display:flex;align-items:center;gap:4px;background:#fff;border-radius:14px;padding:3px;box-shadow:0 0 0 1px var(--line);flex:none}
   .stp button{width:34px;height:34px;border-radius:11px;font-size:20px;font-weight:900;display:grid;place-items:center;position:relative;overflow:hidden;transition:transform .12s}
   .stp button:active,.add:active{transform:scale(.9)}
@@ -89,14 +91,15 @@
 @forelse($menu['categories'] as $i => $cat)
 <section id="c{{ $i }}">
   <h2>{{ $cat['name'] }}</h2>
+  <div class="grid">
   @foreach($cat['products'] as $k => $p)
   <div class="item" style="animation-delay:{{ min($k, 6) * 60 }}ms" data-id="{{ $p['id'] }}" data-name="{{ $p['name'] }}" data-price="{{ $p['price'] }}" data-img="{{ $p['image_url'] ?? '' }}">
     <div class="ph">@if($p['image_url'])<img src="{{ $p['image_url'] }}" alt="" loading="lazy">@else<div class="no"></div>@endif<em></em></div>
-    <div class="info"><b>{{ $p['name'] }}</b>@if($p['description'])<small>{{ $p['description'] }}</small>@endif
-      <div class="price">{{ rtrim(rtrim(number_format($p['price'], 2, '.', ''), '0'), '.') }} ر.س</div></div>
     <div class="ctl"></div>
+    <div class="band"><b>{{ $p['name'] }}</b><span class="price">{{ rtrim(rtrim(number_format($p['price'], 2, '.', ''), '0'), '.') }} ر.س</span></div>
   </div>
   @endforeach
+  </div>
 </section>
 @empty
 <div class="empty">المنيو فاضي الحين، اطلب من الكاشير مباشرة.</div>

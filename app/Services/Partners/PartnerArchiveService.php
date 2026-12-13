@@ -284,15 +284,22 @@ class PartnerArchiveService
         }
     }
 
+    /** Database times are UTC; clients get ISO-8601 so they can show Riyadh time. */
+    private function iso(mixed $v): ?string
+    {
+        return $v === null || $v === '' ? null : Carbon::parse((string) $v, 'UTC')->toIso8601String();
+    }
+
     public function jobPayload(object $j): array
     {
         return [
             'id' => $j->id, 'scope' => $j->scope, 'from' => $j->from, 'to' => $j->to, 'auto' => (bool) $j->auto,
             'status' => $j->status, 'progress' => (int) $j->progress, 'stage' => $j->stage, 'file_name' => $j->file_name,
             'files' => (int) $j->files, 'bytes' => (int) $j->bytes, 'sha256' => $j->sha256,
-            'requested_by' => $j->requested_by_name, 'created_at' => $j->created_at, 'finished_at' => $j->finished_at,
-            'expires_at' => $j->expires_at, 'download_count' => (int) $j->download_count,
-            'first_downloaded_at' => $j->first_downloaded_at, 'last_downloaded_by' => $j->last_downloaded_by,
+            'requested_by' => $j->requested_by_name, 'created_at' => $this->iso($j->created_at), 'finished_at' => $this->iso($j->finished_at),
+            'expires_at' => $this->iso($j->expires_at), 'download_count' => (int) $j->download_count,
+            'first_downloaded_at' => $this->iso($j->first_downloaded_at), 'last_downloaded_at' => $this->iso($j->last_downloaded_at ?? null),
+            'last_downloaded_by' => $j->last_downloaded_by,
             'error' => $j->status === 'failed' ? 'تعذر تجهيز الأرشيف. اطلبه مرة ثانية، ولو تكرر تواصل مع الدعم.' : null,
         ];
     }

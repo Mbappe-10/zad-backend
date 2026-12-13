@@ -60,11 +60,11 @@ final class StorefrontShapes
         );
     }
 
-    /** @return list<array{id: string, name: string, accent: string, accent2: string}> */
+    /** Every color with its full palette, so the family's preview paints exactly what the customer sees. */
     public static function colorList(): array
     {
         return array_map(
-            fn (string $id, array $c) => ['id' => $id, 'name' => $c['name'], 'accent' => $c['accent'], 'accent2' => $c['accent2']],
+            fn (string $id, array $c) => ['id' => $id, ...$c],
             array_keys(self::COLORS),
             self::COLORS,
         );

@@ -228,12 +228,20 @@ class FamilyStorefrontService
             ? ($stored['accent_color'] ?? self::THEME_ACCENT[$theme] ?? self::THEME_ACCENT['default'])
             : self::THEME_ACCENT['default'];
 
+        // A saved shape and color replace the theme's look; both are checked against the approved catalog.
+        $shape = ! empty($abilities['themes']) && \App\Support\StorefrontShapes::isShape($stored['shape'] ?? null) ? $stored['shape'] : null;
+        $palette = ! empty($abilities['themes']) && \App\Support\StorefrontShapes::isColor($stored['color'] ?? null)
+            ? \App\Support\StorefrontShapes::COLORS[$stored['color']]
+            : null;
+
         return [
             'banner_url' => ! empty($abilities['banner']) ? $this->url($store->cover_path) : null,
             'theme' => $theme,
-            'accent_color' => $accent,
+            'accent_color' => $palette['accent'] ?? $accent,
             'font' => $font,
             'product_card' => $card,
+            'shape' => $shape,
+            'color' => $palette === null ? null : ['id' => $stored['color'], 'bg' => $palette['bg'], 'surf' => $palette['surf'], 'ink' => $palette['ink'], 'mut' => $palette['mut'], 'accent' => $palette['accent'], 'accent2' => $palette['accent2'], 'line' => $palette['line']],
         ];
     }
 

@@ -17,26 +17,34 @@
 <div class="paper">
 <div class="c">
     <div class="b" style="font-size:{{ $pdf ? '16pt' : '24px' }}">{{ $p['name'] }}</div>
-    <div class="b" style="font-size:{{ $pdf ? '11pt' : '17px' }}">إيصال مجمّع</div>
+    <div class="b" style="font-size:{{ $pdf ? '11pt' : '17px' }}">إيصال العميل</div>
     <div>رقم: <b dir="ltr">{{ $m->number }}</b></div>
     <div class="mu">{{ $at->format('Y-m-d H:i') }}@if($m->cashier_name) • الكاشير: {{ $m->cashier_name }}@endif</div>
     @if($m->customer_name)<div class="mu">العميل: {{ $m->customer_name }}</div>@endif
 </div>
-<div class="warn c">هذا إيصال للعميل وليس فاتورة ضريبية. لكل أسرة فاتورتها الرسمية المستقلة أدناه.</div>
+@php $vat = $sales->sum(fn ($s) => (float) $s->vat); @endphp
 <table>
+    <tr class="inv"><td class="b">المنتج</td><td class="n b">المبلغ</td></tr>
 @foreach($sales as $s)
-    <tr class="inv"><td colspan="2"><a href="{{ $invoices->publicUrl($s) }}"><b>{{ ((array) $s->seller)['store_name'] ?? '' }}</b> — <span dir="ltr">{{ $s->invoice_number }}</span></a></td></tr>
     @foreach($s->items as $i)
-        <tr class="it"><td>{{ (int) $i->qty }} × {{ $i->name }}</td><td class="n">{{ $money($i->line_total) }}</td></tr>
+        <tr class="it"><td>{{ (int) $i->qty }} × {{ $i->name }} <span class="mu">({{ $money($i->unit_price) }})</span></td><td class="n">{{ $money($i->line_total) }}</td></tr>
     @endforeach
-    <tr class="it"><td class="b">مجموع الفاتورة @if((float) $s->vat > 0)(شامل ضريبة {{ $money($s->vat) }})@endif</td><td class="n b">{{ $money($s->total) }}</td></tr>
 @endforeach
-    <tr class="inv"><td class="b" style="font-size:{{ $pdf ? '12pt' : '19px' }}">الإجمالي ({{ $sales->count() }} فواتير)</td>
+    <tr class="inv"><td class="b" style="font-size:{{ $pdf ? '12pt' : '19px' }}">الإجمالي</td>
         <td class="n b" style="font-size:{{ $pdf ? '12pt' : '19px' }}">{{ $money($m->total) }} SAR</td></tr>
+    @if($vat > 0)<tr class="it"><td class="mu">شامل ضريبة القيمة المضافة</td><td class="n mu">{{ $money($vat) }}</td></tr>@endif
+    <tr class="it"><td class="mu">طريقة الدفع</td><td class="n mu">{{ ['cash' => 'كاش', 'card' => 'شبكة', 'transfer' => 'تحويل', 'apple_pay' => 'Apple Pay'][$m->payment_method] ?? 'أخرى' }}</td></tr>
 </table>
 <div class="c" style="margin-top:{{ $pdf ? '3mm' : '12px' }}">
     @if($pdf)<barcode code="{{ $url }}" type="QR" size="1.5" error="M" disableborder="1" />@else{!! $qr !!}@endif
-    <div class="b" style="font-size:{{ $pdf ? '8.5pt' : '13px' }}">امسح لفتح الإيصال وفواتير الأسر</div>
+    <div class="b" style="font-size:{{ $pdf ? '8.5pt' : '13px' }}">امسح لفتح الإيصال</div>
+</div>
+<div class="warn" style="font-size:{{ $pdf ? '7.5pt' : '12px' }}">
+    <div class="b">مرجع الفواتير الرسمية</div>
+    <div>إيصال واحد لعميل واحد وليس فاتورة ضريبية؛ المنتجات تخص أكثر من أسرة، ولكل أسرة فاتورتها الرسمية:</div>
+    @foreach($sales as $s)
+        <div><a href="{{ $invoices->publicUrl($s) }}">{{ ((array) $s->seller)['store_name'] ?? '' }} — <span dir="ltr">{{ $s->invoice_number }}</span> — {{ $money($s->total) }}</a></div>
+    @endforeach
 </div>
 @if(! empty($p['policy']))<div class="c mu" style="margin-top:2mm;font-size:{{ $pdf ? '7.5pt' : '12px' }}">{{ $p['policy'] }}</div>@endif
 <div class="c mu" style="margin-top:2mm;font-size:{{ $pdf ? '7.5pt' : '12px' }}">Powered by ZAD Sync</div>

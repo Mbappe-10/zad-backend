@@ -140,7 +140,10 @@ final class PartnerArchiveCashierSalesTest extends TestCase
         $this->assertSame(2, PartnerSale::query()->whereNotNull('merged_receipt_id')->count());
 
         $token = DB::table('partner_merged_receipts')->value('public_token');
-        $this->get('/mr/'.$token)->assertOk()->assertSee('ليس فاتورة ضريبية');
+        // The customer gets one receipt: every product in one list and one total; the families' invoices only as reference.
+        $this->assertSame(['كيكة', 'بسبوسة'], array_column($m['lines'], 'name'));
+        $this->get('/mr/'.$token)->assertOk()->assertSee('ليس فاتورة ضريبية')->assertSee('إيصال العميل')
+            ->assertSeeInOrder(['كيكة', 'بسبوسة', 'الإجمالي', '160.00', 'مرجع الفواتير الرسمية']);
         $this->get('/mr/'.$token.'/pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
 
         // Looked up again later by its number (another employee, the paper lost).

@@ -83,7 +83,7 @@ class PartnerCashierGoodsController extends Controller
         $payload = $this->trade->salePayload($sale);
 
         return response()->json(['data' => $payload + $this->sales->customerExtras($ctx->store, $data['customer_phone'] ?? null, (float) $sale->total,
-            $sale->invoice_number, (string) $payload['public_url'], $data['customer_name'] ?? null, $this->sales->shopName($partner)), 'message' => 'تمت الفاتورة.'], 201);
+            $sale->invoice_number, (string) $payload['pdf_url'], $data['customer_name'] ?? null, $this->sales->shopName($partner)), 'message' => 'تمت الفاتورة.'], 201);
     }
 
     /** «دمج لعميل واحد»: products from several families, one official invoice per family, one receipt for the customer. */
@@ -108,7 +108,7 @@ class PartnerCashierGoodsController extends Controller
         $payload = $this->sales->mergedPayload($partner, $r['merged'], false);
 
         return response()->json(['data' => $payload + $this->sales->customerExtras($ctx->store, $data['customer_phone'] ?? null, (float) $r['merged']->total,
-            $r['merged']->number, $payload['public_url'], $data['customer_name'] ?? null, $this->sales->shopName($partner)),
+            $r['merged']->number, $payload['pdf_url'], $data['customer_name'] ?? null, $this->sales->shopName($partner)),
             'message' => 'تم البيع: '.count($payload['invoices']).' فواتير للأسر وإيصال مجمّع للعميل.'], 201);
     }
 

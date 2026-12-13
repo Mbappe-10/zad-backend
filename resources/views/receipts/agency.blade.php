@@ -92,11 +92,6 @@
     <div class="b" style="font-size:{{ $pdf ? '8.5pt' : '13px' }}">{{ $d['qr_tax'] ? 'رمز الفاتورة الإلكترونية' : 'كود التحقق من الفاتورة' }}</div>
 </div>
 <div class="c mu" style="margin-top:{{ $mm(8, 2) }};font-size:{{ $pdf ? '7.5pt' : '12px' }}">Powered by ZAD Sync</div>
-@if(! $pdf)
-    <div class="acts">
-        <a href="{{ $d['pdf_url'] }}">تنزيل PDF</a>
-        <a class="w" href="https://wa.me/?text={{ rawurlencode('فاتورتي من '.$p['name'].' رقم '.$d['number'].': '.$d['url']) }}">واتساب</a>
-    </div>
-@endif
+{{-- The customer sees the invoice only: no buttons. The WhatsApp message links straight to the PDF. --}}
 </div>
 @if(! $pdf)</body></html>@endif

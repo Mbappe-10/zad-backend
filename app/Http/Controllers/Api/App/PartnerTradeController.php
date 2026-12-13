@@ -153,7 +153,7 @@ class PartnerTradeController extends Controller
         $sales = app(\App\Services\Partners\PartnerCashierSalesService::class);
 
         return response()->json(['data' => $payload + $sales->customerExtras($this->partnerStore($partner), $data['customer_phone'] ?? null, (float) $sale->total,
-            $sale->invoice_number, (string) $payload['public_url'], $data['customer_name'] ?? null, $sales->shopName($partner)), 'message' => 'تمت الفاتورة.'], 201);
+            $sale->invoice_number, (string) $payload['pdf_url'], $data['customer_name'] ?? null, $sales->shopName($partner)), 'message' => 'تمت الفاتورة.'], 201);
     }
 
     // The same «دمج لعميل واحد», «فاتورة شركة» and «ملفات المراجعة» as the cashier, for the partner's own account.
@@ -172,7 +172,7 @@ class PartnerTradeController extends Controller
         $payload = $sales->mergedPayload($partner, $r['merged'], false);
 
         return response()->json(['data' => $payload + $sales->customerExtras($store, $data['customer_phone'] ?? null, (float) $r['merged']->total,
-            $r['merged']->number, $payload['public_url'], $data['customer_name'] ?? null, $sales->shopName($partner)),
+            $r['merged']->number, $payload['pdf_url'], $data['customer_name'] ?? null, $sales->shopName($partner)),
             'message' => 'تم البيع: '.count($payload['invoices']).' فواتير للأسر وإيصال مجمّع للعميل.'], 201);
     }
 

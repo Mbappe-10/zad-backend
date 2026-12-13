@@ -137,6 +137,9 @@ final class PartnerArchiveCashierSalesTest extends TestCase
         $this->assertCount(2, $m['invoices']);
         $this->assertEqualsWithDelta(160, $m['total'], 0.001);
         $this->assertStringContainsString('wa.me/966551112233', $m['whatsapp']['url']);
+        // The customer gets the PDF itself, not a page with buttons.
+        $this->assertStringContainsString(rawurlencode('/mr/'), $m['whatsapp']['url']);
+        $this->assertStringContainsString(rawurlencode('/pdf'), $m['whatsapp']['url']);
         $this->assertSame(2, PartnerSale::query()->whereNotNull('merged_receipt_id')->count());
 
         $token = DB::table('partner_merged_receipts')->value('public_token');
@@ -238,7 +241,9 @@ final class PartnerArchiveCashierSalesTest extends TestCase
         $this->assertSame('مؤسسة النور', $data['customer_name']);
         $sale = PartnerSale::query()->firstOrFail();
         $this->assertSame('966551112233', $sale->customer_phone);
-        $this->get('/a/'.$sale->public_token)->assertOk()->assertSee('مؤسسة النور')->assertSee('311111111100003');
+        $this->assertStringContainsString(rawurlencode('/a/'.$sale->public_token.'/pdf'), $data['whatsapp']['url']);
+        $this->get('/a/'.$sale->public_token)->assertOk()->assertSee('مؤسسة النور')->assertSee('311111111100003')
+            ->assertDontSee('تنزيل PDF')->assertDontSee('wa.me');
         $this->par()->postJson('/api/v1/app/partner/sales', [
             'family_id' => $this->familyId, 'items' => [['product_id' => $cake, 'qty' => 1]], 'payment_method' => 'cash',
             'customer_vat_number' => '123',

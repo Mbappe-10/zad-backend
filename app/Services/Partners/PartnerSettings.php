@@ -22,6 +22,8 @@ class PartnerSettings
         'taxVoluntaryThreshold' => 187500,
         'taxAlertPercent' => 80,
         'archiveTempDays' => 7,
+        // How long a prepared archive ZIP stays downloadable before the file (never the records) is deleted.
+        'archiveFileRetentionDays' => 183,
         'imageRetentionDays' => 30,
         'archiveReminderDays' => '1,5,9',
     ];

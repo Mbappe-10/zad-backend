@@ -48,6 +48,8 @@
     <tr><td>تاريخ البيع</td><td class="n">{{ $at?->format('Y/m/d') }}</td></tr>
     <tr><td>وقت البيع</td><td class="n">{{ $at?->format('H:i') }}</td></tr>
     @if($d['cashier'])<tr><td>الكاشير</td><td style="text-align:left" class="b">{{ $d['cashier'] }}</td></tr>@endif
+    @if(!empty($d['buyer']))<tr><td>العميل</td><td style="text-align:left" class="b">{{ $d['buyer'] }}</td></tr>@endif
+    @if(!empty($d['buyer_vat']))<tr><td>الرقم الضريبي للعميل</td><td style="text-align:left" class="b" dir="ltr">{{ $d['buyer_vat'] }}</td></tr>@endif
     @if($d['branch'])<tr><td>الفرع</td><td style="text-align:left" class="b">{{ $d['branch'] }}</td></tr>@endif
     <tr><td>طريقة الدفع</td><td style="text-align:left" class="b">{{ $d['method_label'] }}</td></tr>
 </table>

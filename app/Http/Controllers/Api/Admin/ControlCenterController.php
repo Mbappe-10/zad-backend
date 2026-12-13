@@ -198,6 +198,7 @@ class ControlCenterController extends Controller
             'taxVoluntaryThreshold' => 187500,
             'taxAlertPercent' => 80,
             'archiveTempDays' => 7,
+            'archiveFileRetentionDays' => 183,
             'imageRetentionDays' => 30,
             'archiveReminderDays' => '1,5,9',
         ],

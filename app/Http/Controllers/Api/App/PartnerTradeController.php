@@ -128,7 +128,12 @@ class PartnerTradeController extends Controller
             ];
         }
 
-        return response()->json(['data' => $out]);
+        $store = $this->partnerStore($partner);
+
+        return response()->json(['data' => $out, 'meta' => [
+            'company_invoice' => ! empty($store?->vat_number), 'partner_vat_number' => $store?->vat_number ?: null,
+            'merged_return_minutes' => (int) ($partner->merged_return_minutes ?? 20),
+        ]]);
     }
 
     public function sell(Request $request): JsonResponse
@@ -140,10 +145,107 @@ class PartnerTradeController extends Controller
             'items.*.product_id' => ['required', 'integer'],
             'items.*.qty' => ['required', 'integer', 'min:1', 'max:10000'],
             'payment_method' => ['required', 'in:cash,card,transfer,apple_pay,other'],
-        ], ['required' => 'هذا الحقل مطلوب.', 'payment_method.in' => 'طريقة الدفع غير صحيحة.']);
-        $sale = $this->trade->sell($partner, (int) $data['family_id'], $data['items'], $data['payment_method'], $request->user());
+        ] + PartnerCashierGoodsController::CUSTOMER_RULES, ['required' => 'هذا الحقل مطلوب.', 'payment_method.in' => 'طريقة الدفع غير صحيحة.']
+            + PartnerCashierGoodsController::CUSTOMER_MESSAGES);
+        $sale = $this->trade->sell($partner, (int) $data['family_id'], $data['items'], $data['payment_method'], $request->user(), null,
+            array_intersect_key($data, PartnerCashierGoodsController::CUSTOMER_RULES));
+        $payload = $this->trade->salePayload($sale);
+        $sales = app(\App\Services\Partners\PartnerCashierSalesService::class);
 
-        return response()->json(['data' => $this->trade->salePayload($sale), 'message' => 'تمت الفاتورة.'], 201);
+        return response()->json(['data' => $payload + $sales->customerExtras($this->partnerStore($partner), $data['customer_phone'] ?? null, (float) $sale->total,
+            $sale->invoice_number, (string) $payload['public_url'], $data['customer_name'] ?? null, $sales->shopName($partner)), 'message' => 'تمت الفاتورة.'], 201);
+    }
+
+    // The same «دمج لعميل واحد», «فاتورة شركة» and «ملفات المراجعة» as the cashier, for the partner's own account.
+
+    public function sellMerged(Request $request): JsonResponse
+    {
+        $partner = $this->partner($request);
+        $data = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:200'], 'items.*.product_id' => ['required', 'integer'],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:10000'], 'payment_method' => ['required', 'in:cash,card,transfer,apple_pay,other'],
+        ] + PartnerCashierGoodsController::CUSTOMER_RULES, PartnerCashierGoodsController::CUSTOMER_MESSAGES);
+        $sales = app(\App\Services\Partners\PartnerCashierSalesService::class);
+        $store = $this->partnerStore($partner);
+        $r = $sales->sellMerged($partner, $store, $data['items'], $data['payment_method'], $request->user(), null,
+            array_intersect_key($data, PartnerCashierGoodsController::CUSTOMER_RULES));
+        $payload = $sales->mergedPayload($partner, $r['merged'], false);
+
+        return response()->json(['data' => $payload + $sales->customerExtras($store, $data['customer_phone'] ?? null, (float) $r['merged']->total,
+            $r['merged']->number, $payload['public_url'], $data['customer_name'] ?? null, $sales->shopName($partner)),
+            'message' => 'تم البيع: '.count($payload['invoices']).' فواتير للأسر وإيصال مجمّع للعميل.'], 201);
+    }
+
+    public function sellCompany(Request $request): JsonResponse
+    {
+        $partner = $this->partner($request);
+        $store = $this->partnerStore($partner);
+        abort_if($store === null, 404, 'ما لقينا متجر الشريك.');
+        $data = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:200'], 'items.*.product_id' => ['required', 'integer'],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:10000'], 'payment_method' => ['required', 'in:cash,card,transfer,apple_pay,other'],
+            'customer_name' => ['required', 'string', 'min:2', 'max:120'], 'customer_vat_number' => ['nullable', 'regex:/^3\d{13}3$/'],
+            'customer_phone' => ['nullable', 'string', 'max:20'], 'customer_street' => ['nullable', 'string', 'max:120'],
+            'customer_building' => ['nullable', 'string', 'max:10'], 'customer_district' => ['nullable', 'string', 'max:120'],
+            'customer_city' => ['nullable', 'string', 'max:80'], 'customer_postal' => ['nullable', 'string', 'max:10'],
+        ], ['customer_name.required' => 'اكتب اسم الشركة أو المؤسسة.'] + PartnerCashierGoodsController::CUSTOMER_MESSAGES);
+        $r = app(\App\Services\Partners\PartnerCashierSalesService::class)->sellCompany($partner, $store, $data['items'], $data['payment_method'],
+            $request->user(), null, $data, []);
+        $receipts = app(\App\Services\SaleReceiptService::class);
+        $growth = app(\App\Services\App\CashierGrowthService::class);
+        $loyalty = $growth->ready() ? $growth->applySale($store, $r['receipt'], null) : null;
+        $payload = $receipts->payload($r['receipt']);
+
+        return response()->json(['data' => $payload + ['loyalty' => $loyalty, 'order' => null,
+            'whatsapp' => $growth->whatsappMessage($store, $r['receipt'], $payload['url'], $loyalty),
+            'family_invoices' => $r['sales']->map(fn ($s) => ['id' => $s->id, 'invoice_number' => $s->invoice_number, 'family' => ((array) $s->seller)['store_name'] ?? ''])->values()],
+            'message' => 'صدرت فاتورة الشركة باسمك ورقمك الضريبي.'], 201);
+    }
+
+    public function mergedIndex(Request $request): JsonResponse
+    {
+        $partner = $this->partner($request);
+        $sales = app(\App\Services\Partners\PartnerCashierSalesService::class);
+        $q = trim((string) $request->query('q', ''));
+        $rows = \Illuminate\Support\Facades\DB::table('partner_merged_receipts')->where('partner_account_id', $partner->id)
+            ->when($q !== '', fn ($x) => $x->where('number', 'like', '%'.strtoupper($q).'%'))->orderByDesc('id')->limit(100)->get();
+
+        return response()->json(['data' => $rows->map(fn ($m) => ['id' => $m->id, 'number' => $m->number, 'total' => (float) $m->total,
+            'cashier_name' => $m->cashier_name, 'customer_name' => $m->customer_name, 'invoices' => count(json_decode((string) $m->sale_ids, true) ?: []),
+            'created_at' => \Illuminate\Support\Carbon::parse($m->created_at)->toIso8601String(),
+            'can_return' => now()->lessThanOrEqualTo($sales->returnDeadline($partner, $m))])->values()]);
+    }
+
+    public function mergedShow(Request $request, string $key): JsonResponse
+    {
+        $partner = $this->partner($request);
+        $sales = app(\App\Services\Partners\PartnerCashierSalesService::class);
+
+        return response()->json(['data' => $sales->mergedPayload($partner, $sales->findMerged($partner, $key))]);
+    }
+
+    public function mergedReturn(Request $request, int $merged): JsonResponse
+    {
+        $partner = $this->partner($request);
+        $data = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:200'], 'items.*.sale_item_id' => ['required', 'integer'],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:10000'], 'items.*.condition' => ['required', 'in:resellable,damaged,expired'],
+            'reason' => ['required', 'string', 'min:3', 'max:300'], 'refund_method' => ['required', 'in:cash,card,transfer,apple_pay,other'],
+            'idempotency_key' => ['nullable', 'string', 'max:40'],
+        ], ['reason.required' => 'اكتب سبب المرتجع.', 'items.*.condition.in' => 'حدد حالة المنتج.']);
+        $sales = app(\App\Services\Partners\PartnerCashierSalesService::class);
+        $m = $sales->findMerged($partner, (string) $merged);
+        $notes = $sales->returnMerged($partner, $m, $data['items'], $data['reason'], $data['refund_method'], $data['idempotency_key'] ?? null,
+            ['type' => 'partner', 'id' => $request->user()?->id, 'name' => $request->user()?->name], $request->ip());
+        $returns = app(\App\Services\Partners\PartnerReturnService::class);
+
+        return response()->json(['data' => ['credit_notes' => array_map(fn ($n) => $returns->payload($n), $notes), 'merged' => $sales->mergedPayload($partner, $m)],
+            'message' => 'تم المرتجع: '.count($notes).' إشعار دائن على فواتير الأسر.'], 201);
+    }
+
+    private function partnerStore(PartnerAccount $partner): ?\App\Models\Store
+    {
+        return $partner->productive_family_id ? \App\Models\Store::query()->where('productive_family_id', $partner->productive_family_id)->first() : null;
     }
 
     public function sales(Request $request): JsonResponse

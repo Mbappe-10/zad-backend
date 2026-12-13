@@ -61,6 +61,7 @@ class PartnerAgencyInvoiceService
             'before_tax' => $vatOn ? (float) $sale->subtotal : $total, 'discount' => 0.0, 'vat' => $vatOn ? (float) $sale->vat : null, 'total' => $total,
             'qr' => $vatOn && $sale->qr ? $sale->qr : $url, 'qr_tax' => $vatOn && $sale->qr,
             'url' => $url, 'pdf_url' => $url.'/pdf',
+            'buyer' => $sale->customer_name ?? null, 'buyer_vat' => $sale->customer_vat_number ?? null,
         ]);
     }
 

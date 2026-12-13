@@ -228,14 +228,17 @@ class PartnerTradeService
      *
      * @param array<int, array{product_id:int, qty:int}> $lines
      */
-    public function sell(PartnerAccount $partner, int $familyId, array $lines, string $method, ?\App\Models\User $cashier, ?string $cashierName = null): PartnerSale
+    /**
+     * @param array $extra customer_phone, customer_name, customer_vat_number, sale_kind, merged_receipt_id (frozen on the invoice)
+     */
+    public function sell(PartnerAccount $partner, int $familyId, array $lines, string $method, ?\App\Models\User $cashier, ?string $cashierName = null, array $extra = []): PartnerSale
     {
         $family = PartnerFamily::query()->whereKey($familyId)->where('partner_account_id', $partner->id)->firstOrFail();
         abort_unless($family->status === 'active', 409, 'الأسرة مو فعّالة، ما يصير البيع باسمها.');
         $contract = $this->contractFor($family);
         abort_unless($contract !== null, 409, 'الأسرة ما وقّعت عقد الوكالة الحالي. البيع باسمها يتفعّل بعد توقيعها.');
 
-        $sale = DB::transaction(function () use ($partner, $family, $lines, $method, $cashier, $cashierName, $contract): PartnerSale {
+        $sale = DB::transaction(function () use ($partner, $family, $lines, $method, $cashier, $cashierName, $contract, $extra): PartnerSale {
             // One sale at a time per partner keeps invoice numbers gapless and unique.
             PartnerAccount::query()->whereKey($partner->id)->lockForUpdate()->first();
             $ids = collect($lines)->pluck('product_id')->unique()->values();
@@ -268,7 +271,7 @@ class PartnerTradeService
 
             return $this->issue($partner, $family, $contract->contract_number, $family->tax_status === 'registered' ? $family->vat_number : null, $rows,
                 ['payment_method' => $method, 'cashier_name' => $cashierName ?? $cashier?->name, 'cashier_user_id' => $cashier?->id,
-                    'channel' => 'pos'], true);
+                    'channel' => 'pos'] + $extra, true);
         });
         app(PartnerFamilyNotifier::class)->send($family, 'sale', 'انباع لك: '.$sale->items->map(fn ($i) => "{$i->qty} × {$i->name}")->implode('، '),
             'بقيمة '.number_format((float) $sale->total, 2).' ر.س • فاتورة '.$sale->invoice_number);
@@ -319,7 +322,7 @@ class PartnerTradeService
             'channel' => $meta['channel'] ?? 'pos',
             'order_id' => $meta['order_id'] ?? null,
             'payment_reference' => $meta['payment_reference'] ?? null,
-        ]);
+        ] + $this->customerFields($meta));
         foreach ($rows as $r) {
             $p = $r['product'];
             $lineH = (int) round($r['unit_price'] * $r['qty'] * 100);
@@ -341,6 +344,26 @@ class PartnerTradeService
         }
 
         return $sale->fresh('items');
+    }
+
+    /** The buyer and how the invoice was sold, when those columns exist (they are added by a later migration). */
+    private function customerFields(array $meta): array
+    {
+        static $ready = null;
+        $ready ??= \Illuminate\Support\Facades\Schema::hasColumn('partner_sales', 'sale_kind');
+        if (! $ready) {
+            return [];
+        }
+        $text = fn ($v, int $max) => ($v = trim((string) $v)) === '' ? null : mb_substr($v, 0, $max);
+
+        return [
+            'customer_phone' => \App\Services\App\CashierGrowthService::normalizePhone($meta['customer_phone'] ?? null),
+            'customer_name' => $text($meta['customer_name'] ?? null, 120),
+            'customer_vat_number' => $text($meta['customer_vat_number'] ?? null, 15),
+            'sale_kind' => in_array($meta['sale_kind'] ?? 'agency', ['agency', 'supply_to_partner'], true) ? ($meta['sale_kind'] ?? 'agency') : 'agency',
+            'merged_receipt_id' => $meta['merged_receipt_id'] ?? null,
+            'resale_receipt_id' => $meta['resale_receipt_id'] ?? null,
+        ];
     }
 
     /** ZATCA simplified invoice QR (TLV, base64): seller, VAT number, time, total, VAT. */
@@ -379,6 +402,9 @@ class PartnerTradeService
             'returns' => \App\Models\PartnerReturn::query()->where('partner_sale_id', $s->id)->orderBy('id')->get(['id', 'number', 'total', 'created_at'])
                 ->map(fn ($r) => ['id' => $r->id, 'number' => $r->number, 'total' => (float) $r->total, 'at' => $r->created_at?->toIso8601String()])->values(),
             'created_at' => $s->created_at?->toIso8601String(),
+            'customer_name' => $s->customer_name ?? null, 'customer_vat_number' => $s->customer_vat_number ?? null,
+            'has_customer_phone' => ! empty($s->customer_phone ?? null),
+            'sale_kind' => $s->sale_kind ?? 'agency', 'merged_receipt_id' => $s->merged_receipt_id ?? null,
             'items' => $s->items->map(fn (PartnerSaleItem $i) => [
                 'name' => $i->name, 'qty' => (int) $i->qty, 'unit_price' => (float) $i->unit_price, 'line_total' => (float) $i->line_total,
                 'commission_rate' => (float) $i->commission_rate, 'commission_amount' => (float) $i->commission_amount,

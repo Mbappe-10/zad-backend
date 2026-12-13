@@ -260,6 +260,26 @@ class PartnerAdminController extends Controller
         return response()->json(['message' => 'تم تسجيل خروج الشريك من كل الأجهزة.', 'data' => ['sessions' => $count]]);
     }
 
+    /** The quarterly archives: which partners downloaded theirs and which need a call. */
+    public function archives(Request $request): JsonResponse
+    {
+        $this->owner($request);
+        $service = app(\App\Services\Partners\PartnerArchiveService::class);
+        abort_unless($service->ready(), 503);
+        [$qFrom, $qTo] = $service->previousQuarter();
+        $from = $request->filled('from') ? (string) $request->string('from') : $qFrom->toDateString();
+        $rows = \Illuminate\Support\Facades\DB::table('partner_archive_jobs as j')->join('partner_accounts as p', 'p.id', '=', 'j.partner_account_id')
+            ->where('j.auto', true)->where('j.from', $from)->orderBy('j.download_count')->orderBy('p.id')
+            ->get(['j.*', 'p.legal_name', 'p.status as partner_status', 'p.signatory_name']);
+
+        return response()->json(['data' => [
+            'from' => $from, 'to' => $rows->first()->to ?? $qTo->toDateString(),
+            'total' => $rows->count(), 'downloaded' => $rows->where('download_count', '>', 0)->count(),
+            'rows' => $rows->map(fn ($j) => $service->jobPayload($j) + ['partner_id' => $j->partner_account_id,
+                'partner_name' => $j->legal_name, 'signatory' => $j->signatory_name, 'partner_status' => $j->partner_status])->values(),
+        ]]);
+    }
+
     public function subscriptions(Request $request): JsonResponse
     {
         $this->owner($request);

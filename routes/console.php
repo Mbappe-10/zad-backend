@@ -209,3 +209,30 @@ Artisan::command('partners:purge-iban-certificates', function (): void {
     $this->info('erased '.app(\App\Services\Partners\PartnerWithdrawalService::class)->purgeDue());
 })->purpose('Erase decided withdrawal IBAN certificates');
 Schedule::command('partners:purge-iban-certificates')->hourly()->withoutOverlapping();
+
+
+// P4 «الأرشيف المالي»: archives are built here, in the scheduler's own process, never inside a web request.
+// Lowest CPU priority so the cashier and the app stay fast while a big archive is being prepared.
+Artisan::command('partners:archive-work {--max=3}', function (): void {
+    if (function_exists('proc_nice')) {
+        @proc_nice(19);
+    }
+    @ini_set('memory_limit', '1024M');
+    $n = app(\App\Services\Partners\PartnerArchiveService::class)->work((int) $this->option('max'));
+    if ($n > 0) {
+        $this->info("archives built: {$n}");
+    }
+})->purpose('Builds queued partner archives in the background');
+Schedule::command('partners:archive-work')->everyMinute()->withoutOverlapping(120)->runInBackground();
+
+// Each quarter the archive of the quarter that just ended is prepared and the partner is told to download it.
+Artisan::command('partners:archive-quarterly', function (): void {
+    $this->info('queued: '.app(\App\Services\Partners\PartnerArchiveService::class)->queueQuarterly());
+})->purpose('Queues the quarterly archive for every active partner');
+Schedule::command('partners:archive-quarterly')->dailyAt('02:20')->timezone('Asia/Riyadh')->withoutOverlapping(30);
+
+// Prepared archive files are deleted after their keep period (default 6 months). The records stay.
+Artisan::command('partners:archive-expire', function (): void {
+    $this->info('expired: '.app(\App\Services\Partners\PartnerArchiveService::class)->expire());
+})->purpose('Deletes prepared archive files past their keep date');
+Schedule::command('partners:archive-expire')->dailyAt('03:10')->timezone('Asia/Riyadh')->withoutOverlapping(30);

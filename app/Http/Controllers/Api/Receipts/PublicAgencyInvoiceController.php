@@ -42,6 +42,27 @@ class PublicAgencyInvoiceController extends Controller
             'Content-Disposition' => 'inline; filename="order-'.$sale->order_id.'.pdf"', 'X-Robots-Tag' => 'noindex']);
     }
 
+    public function merged(string $token): Response
+    {
+        return response(app(\App\Services\Partners\PartnerCashierSalesService::class)->mergedHtml($this->findMerged($token), false))->header('X-Robots-Tag', 'noindex');
+    }
+
+    public function mergedPdf(string $token): Response
+    {
+        $m = $this->findMerged($token);
+
+        return response(app(\App\Services\Partners\PartnerCashierSalesService::class)->mergedPdf($m), 200, ['Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="'.$m->number.'.pdf"', 'X-Robots-Tag' => 'noindex']);
+    }
+
+    private function findMerged(string $token): object
+    {
+        $m = \Illuminate\Support\Facades\DB::table('partner_merged_receipts')->where('public_token', $token)->first();
+        abort_if($m === null, 404);
+
+        return $m;
+    }
+
     private function find(string $token): PartnerSale
     {
         return PartnerSale::query()->where('public_token', $token)->firstOrFail();

@@ -250,16 +250,18 @@ class PartnerFinalReleaseTest extends TestCase
         $zip = new \ZipArchive();
         $this->assertTrue($zip->open($path));
         $names = collect(range(0, $zip->numFiles - 1))->map(fn ($i) => $zip->getNameIndex($i));
-        $this->assertTrue($names->contains('04-المبيعات/المبيعات.xlsx'));
-        $this->assertTrue($names->contains(fn ($n) => str_starts_with($n, '01-العقود/')));
-        $this->assertTrue($names->contains(fn ($n) => str_starts_with($n, '02-الفواتير/')));
-        $this->assertTrue($names->contains('06-التقارير/حاسبة-الضريبة.xlsx'));
+        $dir = $names->first(fn ($n) => str_starts_with($n, '01-الأسر/مطبخ أم محمد - ') && str_ends_with($n, '/المبيعات.xlsx'));
+        $this->assertNotNull($dir, 'family folder named after the family and its agency contract');
+        $this->assertTrue($names->contains(fn ($n) => str_starts_with($n, '01-الأسر/') && str_contains($n, '/العقد-') && str_ends_with($n, '.pdf')));
+        $this->assertTrue($names->contains(fn ($n) => str_starts_with($n, '01-الأسر/') && str_ends_with($n, '/الفواتير-والإيصالات.pdf')));
+        $this->assertTrue($names->contains('04-التقارير/حاسبة-الضريبة.xlsx'));
+        $this->assertTrue($names->contains('00-الملخص/ملخص-الشريك.xlsx'));
         $tmp = tempnam(sys_get_temp_dir(), 'x').'.xlsx';
-        file_put_contents($tmp, $zip->getFromName('04-المبيعات/المبيعات.xlsx'));
+        file_put_contents($tmp, $zip->getFromName($dir));
         $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp);
         $this->assertSame(['المبيعات', 'المرتجعات'], $book->getSheetNames());
-        $this->assertSame('مطبخ أم محمد', $book->getSheet(0)->getCell('E2')->getValue());
-        $this->assertEqualsWithDelta(100, $book->getSheet(0)->getCell('I2')->getValue(), 0.001);
+        $this->assertSame('كيكة', $book->getSheet(0)->getCell('G2')->getValue());
+        $this->assertEqualsWithDelta(100, $book->getSheet(0)->getCell('J2')->getValue(), 0.001);
         $zip->close();
         $this->assertSame(1, DB::table('partner_archive_exports')->count());
         $this->assertSame(1, DB::table('partner_sales')->count());               // downloading deletes nothing

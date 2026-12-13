@@ -118,11 +118,70 @@ class PartnerAccountingController extends Controller
     public function archiveDownload(Request $request)
     {
         $partner = $this->partner($request);
-        $d = $request->validate(['scope' => ['required', 'in:month,half,year'], 'month' => ['nullable', 'date_format:Y-m'],
+        $d = $request->validate(['scope' => ['required', 'in:month,quarter,half,year'], 'month' => ['nullable', 'date_format:Y-m'],
             'parts' => ['nullable', 'array'], 'parts.*' => ['in:contracts,invoices,sales,settlements,reports']]);
+        // Right away only for one month; longer periods are prepared in the background (archiveRequest).
+        abort_unless($d['scope'] === 'month', 422, 'الفترات الأطول تتجهز في الخلفية: اضغط «تجهيز الأرشيف».');
         $a = $this->archive->build($partner, $d['scope'], $d['month'] ?? null, $d['parts'] ?? [], $request->user()->name);
 
         return response()->download($a['path'], $a['name'], ['Content-Type' => 'application/zip', 'X-Archive-Sha256' => $a['sha256']])->deleteFileAfterSend(true);
+    }
+
+    /** Queues an archive; the scheduler builds it in the background and the page shows its progress. */
+    public function archiveRequest(Request $request): JsonResponse
+    {
+        $partner = $this->partner($request);
+        abort_unless($this->archive->ready(), 503, 'تجهيز الأرشيف في الخلفية غير متاح بعد.');
+        $d = $request->validate(['scope' => ['required', 'in:month,quarter,half,year'], 'month' => ['nullable', 'date_format:Y-m'],
+            'parts' => ['nullable', 'array'], 'parts.*' => ['in:contracts,invoices,sales,settlements,reports']]);
+        $waiting = DB::table('partner_archive_jobs')->where('partner_account_id', $partner->id)->whereIn('status', ['queued', 'running'])->count();
+        abort_if($waiting >= 3, 429, 'عندك 3 أرشيفات قيد التجهيز. انتظر واحداً منها يخلص.');
+        $job = $this->archive->request($partner, $d['scope'], $d['month'] ?? null, $d['parts'] ?? [], $request->user()->name);
+
+        return response()->json(['data' => $this->archive->jobPayload($job), 'message' => 'بدأ تجهيز الأرشيف. تقدر تطلع من الصفحة، ونبلغك أول ما يجهز.'], 202);
+    }
+
+    public function archiveJob(Request $request, int $job): JsonResponse
+    {
+        return response()->json(['data' => $this->archive->jobPayload($this->job($request, $job))]);
+    }
+
+    /** A short-lived signed link to the ZIP on R2; without R2 the app downloads it from archiveFile. */
+    public function archiveLink(Request $request, int $job): JsonResponse
+    {
+        $j = $this->job($request, $job);
+        abort_unless($j->status === 'ready', 409, $j->status === 'expired' ? 'انتهت مدة حفظ هذا الملف. اطلب تجهيز الأرشيف من جديد.' : 'الأرشيف لسه ما جهز.');
+        $url = $this->archive->link($j);
+        if ($url !== null) {
+            $this->archive->recordDownload($j, $request->user()->name);
+        }
+
+        return response()->json(['data' => ['url' => $url, 'file_name' => $j->file_name, 'sha256' => $j->sha256]]);
+    }
+
+    public function archiveFile(Request $request, int $job)
+    {
+        $j = $this->job($request, $job);
+        abort_unless($j->status === 'ready' && $j->path, 409, 'الأرشيف لسه ما جهز.');
+        $this->archive->recordDownload($j, $request->user()->name);
+        $disk = \Illuminate\Support\Facades\Storage::disk($j->disk ?: 'local');
+
+        return response()->streamDownload(function () use ($disk, $j): void {
+            $in = $disk->readStream($j->path);
+            fpassthru($in);
+            if (is_resource($in)) {
+                fclose($in);
+            }
+        }, $j->file_name ?: 'zad-archive.zip', ['Content-Type' => 'application/zip', 'X-Archive-Sha256' => (string) $j->sha256]);
+    }
+
+    private function job(Request $request, int $id): object
+    {
+        $partner = $this->partner($request);
+        $j = DB::table('partner_archive_jobs')->where('id', $id)->where('partner_account_id', $partner->id)->first();
+        abort_if($j === null, 404);
+
+        return $j;
     }
 
     /** owner: all; accountant: reads and accounting writes; auditor (financial reviewer): reads and archive downloads only. */

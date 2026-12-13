@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class FamilyStorePlan extends Model
 {
-    protected $fillable = ['name', 'description', 'price', 'duration_days', 'features', 'capabilities', 'sort_order', 'is_visible'];
+    protected $fillable = ['name', 'description', 'price', 'duration_days', 'features', 'capabilities', 'sort_order', 'is_visible', 'commission_percent'];
 
     protected function casts(): array
     {
@@ -17,6 +17,7 @@ class FamilyStorePlan extends Model
             'capabilities' => 'array',
             'sort_order' => 'integer',
             'is_visible' => 'boolean',
+            'commission_percent' => 'decimal:2',
         ];
     }
 }

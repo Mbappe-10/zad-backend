@@ -147,7 +147,7 @@ class OrderSettlementService
                 $defaultFamilyPct = $gate->number(
                     'finance',
                     'platformCommissionPercent',
-                    (float) $this->setting('settlements.family_commission_percentage', 0),
+                    $this->familyCommissionPercent($order, $familyId),
                 );
                 [$familyCommission, $familyRule] = $this->commission(
                     $order,
@@ -455,6 +455,23 @@ class OrderSettlementService
     }
 
     /** @return array{0: float, 1: CommissionRule|null} */
+    /**
+     * Order's frozen plan rate first; orders placed before the rate existed use the family's current plan;
+     * the global setting is only the last fallback for plans without a rate.
+     */
+    private function familyCommissionPercent(Order $order, ?int $familyId): float
+    {
+        if ($order->family_commission_percent !== null) {
+            return (float) $order->family_commission_percent;
+        }
+        $planCode = $familyId ? app(\App\Services\App\FamilyStorefrontService::class)->currentGrant((int) $familyId)?->plan_code : null;
+        $planPct = \App\Models\FamilyStorePlan::query()->where('code', $planCode ?? 'free')->value('commission_percent');
+
+        return $planPct !== null
+            ? (float) $planPct
+            : (float) $this->setting('settlements.family_commission_percentage', 0);
+    }
+
     private function commission(
         Order $order,
         string $beneficiaryType,

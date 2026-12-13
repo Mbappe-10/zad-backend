@@ -11,13 +11,13 @@ final class StorefrontShapes
 {
     /** @var array<string, array{name: string, plans: list<string>}> */
     public const SHAPES = [
-        'magazine' => ['name' => 'المجلة', 'plans' => ['gold']],
+        'magazine' => ['name' => 'المجلة', 'plans' => ['gold', 'silver']],
         'carousel_3d' => ['name' => 'الكاروسيل المجسّم', 'plans' => ['gold']],
         'bento_tilt' => ['name' => 'البينتو المائل', 'plans' => ['gold']],
         'circular_plates' => ['name' => 'الأطباق الدائرية', 'plans' => ['gold']],
-        'cinematic' => ['name' => 'السينمائي', 'plans' => ['gold']],
+        'cinematic' => ['name' => 'السينمائي', 'plans' => ['gold', 'silver']],
         'parallax_epic' => ['name' => 'البارالاكس الملحمي', 'plans' => ['gold']],
-        'heart_flip' => ['name' => 'القلب ثلاثي الأبعاد', 'plans' => ['gold']],
+        'heart_flip' => ['name' => 'القلب ثلاثي الأبعاد', 'plans' => ['gold', 'silver']],
         'vertical_story' => ['name' => 'الستوري الرأسي', 'plans' => ['gold']],
         'rotating_shelf' => ['name' => 'الرف الدوّار', 'plans' => ['gold']],
         'live_mosaic' => ['name' => 'الموزاييك الحي', 'plans' => ['gold']],

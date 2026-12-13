@@ -277,6 +277,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         $c = \App\Http\Controllers\Api\Admin\PartnerAdminController::class;
         Route::get('/overview', [$c, 'overview']);
         Route::get('/accounts', [$c, 'accounts']);
+        Route::get('/archives', [$c, 'archives']);
         Route::patch('/accounts/{partner}', [$c, 'updateAccount'])->whereNumber('partner')->middleware('throttle:30,1');
         Route::get('/accounts/{partner}', [$c, 'showAccount'])->whereNumber('partner');
         Route::patch('/accounts/{partner}/profile', [$c, 'updateProfile'])->whereNumber('partner')->middleware('throttle:30,1');
@@ -448,6 +449,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/cashier/products', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'products']);
         Route::get('/cashier/family-goods', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'index']);
         Route::post('/cashier/family-goods/sales', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'sell'])->middleware('throttle:120,1');
+        Route::post('/cashier/family-goods/merged-sales', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'sellMerged'])->middleware('throttle:60,1');
+        Route::post('/cashier/family-goods/company-sales', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'sellCompany'])->middleware('throttle:30,1');
+        Route::get('/cashier/family-goods/merged', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'mergedIndex'])->middleware('throttle:60,1');
+        Route::get('/cashier/family-goods/merged/{key}', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'mergedShow'])->middleware('throttle:60,1');
+        Route::post('/cashier/family-goods/merged/{merged}/returns', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'mergedReturn'])->whereNumber('merged')->middleware('throttle:30,1')->middleware(\App\Http\Middleware\PartnerFinanceV2Gate::class);
         Route::get('/cashier/family-goods/invoice', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'cashierFind']);
         Route::post('/cashier/family-goods/sales/{sale}/returns', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'cashierStore'])->whereNumber('sale')->middleware('throttle:30,1')->middleware(\App\Http\Middleware\PartnerFinanceV2Gate::class);
         Route::get('/cashier/shift', [\App\Http\Controllers\Api\App\CashierStaffController::class, 'currentShift']);
@@ -1669,6 +1675,11 @@ $zadCashierShared = function (): void {
     // A partner's cashier sells its families' products (one agency invoice per family).
     Route::get('/family-goods', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'index']);
     Route::post('/family-goods/sales', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'sell'])->middleware('throttle:120,1');
+    Route::post('/family-goods/merged-sales', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'sellMerged'])->middleware('throttle:60,1');
+    Route::post('/family-goods/company-sales', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'sellCompany'])->middleware('throttle:30,1');
+    Route::get('/family-goods/merged', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'mergedIndex'])->middleware('throttle:60,1');
+    Route::get('/family-goods/merged/{key}', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'mergedShow'])->middleware('throttle:60,1');
+    Route::post('/family-goods/merged/{merged}/returns', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'mergedReturn'])->whereNumber('merged')->middleware('throttle:30,1')->middleware(\App\Http\Middleware\PartnerFinanceV2Gate::class);
     Route::get('/family-goods/invoice', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'cashierFind']);
     Route::post('/family-goods/sales/{sale}/returns', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'cashierStore'])->whereNumber('sale')->middleware('throttle:30,1')->middleware(\App\Http\Middleware\PartnerFinanceV2Gate::class);
     Route::get('/', [$c, 'status']);
@@ -1816,6 +1827,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->g
     Route::post('/supply/{supply}/reject', [$c, 'rejectSupply'])->whereNumber('supply')->middleware('throttle:60,1');
     Route::get('/sellable', [$c, 'sellable']);
     Route::post('/sales', [$c, 'sell'])->middleware('throttle:120,1');
+    Route::post('/merged-sales', [$c, 'sellMerged'])->middleware('throttle:60,1');
+    Route::post('/company-sales', [$c, 'sellCompany'])->middleware('throttle:30,1');
+    Route::get('/merged', [$c, 'mergedIndex'])->middleware('throttle:60,1');
+    Route::get('/merged/{key}', [$c, 'mergedShow'])->middleware('throttle:60,1');
+    Route::post('/merged/{merged}/returns', [$c, 'mergedReturn'])->whereNumber('merged')->middleware('throttle:30,1')->middleware(\App\Http\Middleware\PartnerFinanceV2Gate::class);
     Route::get('/sales', [$c, 'sales']);
     Route::get('/sales/{sale}', [$c, 'sale'])->whereNumber('sale');
     Route::get('/sales/{sale}/returnable', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'returnable'])->whereNumber('sale')->middleware(\App\Http\Middleware\PartnerFinanceV2Gate::class);
@@ -1840,6 +1856,10 @@ Route::middleware(['auth:sanctum', 'throttle:api', \App\Http\Middleware\PartnerF
     Route::post('/statements/import', [$c, 'importStatement'])->middleware('throttle:10,1');
     Route::get('/archive', [$c, 'archiveStatus']);
     Route::post('/archive/download', [$c, 'archiveDownload'])->middleware('throttle:6,1');
+    Route::post('/archive/jobs', [$c, 'archiveRequest'])->middleware('throttle:10,1');
+    Route::get('/archive/jobs/{job}', [$c, 'archiveJob'])->whereNumber('job');
+    Route::get('/archive/jobs/{job}/link', [$c, 'archiveLink'])->whereNumber('job')->middleware('throttle:30,1');
+    Route::get('/archive/jobs/{job}/file', [$c, 'archiveFile'])->whereNumber('job')->middleware('throttle:10,1');
 });
 
 // Partner «المالية والمحاسبة».

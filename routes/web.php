@@ -39,6 +39,11 @@ Route::get('/a/{token}/pdf', [\App\Http\Controllers\Api\Receipts\PublicAgencyInv
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1');
 
 // Pager replacement and the digital loyalty card (customer-facing, token is the key).
+// The customer's merged receipt (several families' invoices in one). Not a tax document.
+Route::get('/mr/{token}', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'merged'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
+Route::get('/mr/{token}/pdf', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'mergedPdf'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1');
 Route::get('/o/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'order'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
 Route::get('/o/{token}/status', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'orderStatus'])

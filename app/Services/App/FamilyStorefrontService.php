@@ -210,19 +210,46 @@ class FamilyStorefrontService
         return $this->entitlement($family);
     }
 
+    /**
+     * The storefront look a customer sees. A saved value always wins; a plan's own default fills
+     * only what was never saved, so the live store matches the preview the family chose from.
+     * Capabilities still gate what a plan may show.
+     */
     public function design(Store $store, array $entitlement): array
     {
         $stored = is_array($store->storefront_design) ? $store->storefront_design : [];
         $abilities = $entitlement['capabilities'];
+        $defaults = self::PLAN_DESIGN[$entitlement['plan'] ?? 'free'] ?? self::PLAN_DESIGN['free'];
+
+        $theme = ! empty($abilities['themes']) ? ($stored['theme'] ?? $defaults['theme']) : 'default';
+        $font = ! empty($abilities['fonts']) ? ($stored['font'] ?? $defaults['font']) : 'system';
+        $card = ! empty($abilities['product_cards']) ? ($stored['product_card'] ?? $defaults['product_card']) : 'standard';
+        $accent = ! empty($abilities['themes'])
+            ? ($stored['accent_color'] ?? self::THEME_ACCENT[$theme] ?? self::THEME_ACCENT['default'])
+            : self::THEME_ACCENT['default'];
 
         return [
             'banner_url' => ! empty($abilities['banner']) ? $this->url($store->cover_path) : null,
-            'theme' => ! empty($abilities['themes']) ? ($stored['theme'] ?? 'default') : 'default',
-            'accent_color' => ! empty($abilities['themes']) ? ($stored['accent_color'] ?? '#F97316') : '#F97316',
-            'font' => ! empty($abilities['fonts']) ? ($stored['font'] ?? 'system') : 'system',
-            'product_card' => ! empty($abilities['product_cards']) ? ($stored['product_card'] ?? 'standard') : 'standard',
+            'theme' => $theme,
+            'accent_color' => $accent,
+            'font' => $font,
+            'product_card' => $card,
         ];
     }
+
+    /** Plan defaults used only for fields the family never saved. Mirrors the family's preview. */
+    private const PLAN_DESIGN = [
+        'gold' => ['theme' => 'warm', 'font' => 'zad', 'product_card' => 'editorial'],
+        'silver' => ['theme' => 'modern', 'font' => 'zad', 'product_card' => 'standard'],
+        'free' => ['theme' => 'default', 'font' => 'system', 'product_card' => 'standard'],
+    ];
+
+    private const THEME_ACCENT = [
+        'warm' => '#C2410C',
+        'modern' => '#2563EB',
+        'minimal' => '#334155',
+        'default' => '#F97316',
+    ];
 
     public function publicStore(Store $store): array
     {

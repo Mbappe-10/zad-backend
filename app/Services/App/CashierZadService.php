@@ -138,6 +138,7 @@ class CashierZadService
             'price' => $settings['price'],
             'compare_at_price' => $settings['compare_at_price'],
             'trial' => $pro?->source === 'trial',
+            'trial_days' => $settings['trial_days'],
             'duration_days' => $settings['duration_days'],
             'launch_offer' => $family ? $this->launchOfferFor($family, $storePlan, $settings) : null,
         ];

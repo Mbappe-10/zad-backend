@@ -1775,6 +1775,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/staff')->gro
 Route::post('v1/app/cashier-account/register', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'register'])->middleware('throttle:5,1');
 Route::get('v1/app/cashier-account/offer', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'offer'])->middleware('throttle:60,1');
 Route::post('v1/app/cashier-account/login', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'login'])->middleware('throttle:10,1');
+// «كاشير مستقل» with Google (/v1/app/auth/google, join_type=cashier), then the shop's data here.
+Route::post('v1/app/cashier-account/complete', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'complete'])
+    ->middleware(['auth:sanctum', 'throttle:10,1']);
 Route::get('v1/app/partner/offer', [\App\Http\Controllers\Api\App\PartnerAppController::class, 'offer'])->middleware('throttle:60,1');
 // Partners sign in with Google (/v1/app/auth/google, join_type=partner), then complete their data here.
 Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->group(function (): void {

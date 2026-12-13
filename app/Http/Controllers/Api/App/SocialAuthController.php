@@ -442,7 +442,8 @@ class SocialAuthController extends Controller
 
                 return $user;
             }
-            abort_if($user->status !== 'active', 403, 'الحساب غير نشط.');
+            // Shops registered with phone + PIN were created «pending»; only a suspended account is refused.
+            abort_if($user->suspended_at !== null || in_array($user->status, ['suspended', 'blocked', 'disabled', 'inactive'], true), 403, 'الحساب موقوف. تواصل مع الدعم.');
             abort_if(app(\App\Services\Partners\PartnerAccountService::class)->forUser($user) !== null, 409,
                 'هذا حساب شريك. ادخل من «حسابي ← حساب شريك».');
             $profile = AppProfile::query()->where('user_id', $user->id)->first();

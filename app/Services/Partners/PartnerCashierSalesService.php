@@ -173,6 +173,10 @@ class PartnerCashierSalesService
             'return_until' => $deadline->toIso8601String(), 'can_return' => now()->lessThanOrEqualTo($deadline),
             'public_url' => $url, 'pdf_url' => $url.'/pdf',
             'note' => 'إيصال مجمّع للعميل وليس فاتورة ضريبية. الفواتير الرسمية لكل أسرة مذكورة فيه.',
+            // What the customer sees: every product in one list, one total.
+            'lines' => $sales->flatMap(fn ($s) => $s->items->map(fn ($i) => ['name' => $i->name, 'qty' => (int) $i->qty,
+                'unit_price' => (float) $i->unit_price, 'line_total' => (float) $i->line_total]))->values(),
+            'vat' => round((float) $sales->sum(fn ($s) => (float) $s->vat), 2),
             'invoices' => $sales->map(fn ($s) => $this->trade->salePayload($s) + ($withReturnable ? ['returnable' => $this->returns->returnable($s)] : []))->values(),
         ];
     }

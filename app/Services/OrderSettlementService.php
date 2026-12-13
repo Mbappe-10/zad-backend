@@ -144,11 +144,7 @@ class OrderSettlementService
                 $familyCommission = min(round((int) round($familyGross * 100) * (float) $partnerTerms->zad_rate / 100) / 100, $familyGross);
                 $familyRule = null;
             } else {
-                $defaultFamilyPct = $gate->number(
-                    'finance',
-                    'platformCommissionPercent',
-                    $this->familyCommissionPercent($order, $familyId),
-                );
+                $defaultFamilyPct = $this->familyCommissionPercent($order, $familyId, $gate);
                 [$familyCommission, $familyRule] = $this->commission(
                     $order,
                     'store',
@@ -456,20 +452,26 @@ class OrderSettlementService
 
     /** @return array{0: float, 1: CommissionRule|null} */
     /**
-     * Order's frozen plan rate first; orders placed before the rate existed use the family's current plan;
-     * the global setting is only the last fallback for plans without a rate.
+     * The family's rate, most specific first: the rate frozen on the order, then the family's current
+     * plan rate (orders placed before plan rates existed), then the control center's platform rate,
+     * then the settlement setting. A plan rate is never overridden by the platform-wide value.
      */
-    private function familyCommissionPercent(Order $order, ?int $familyId): float
+    private function familyCommissionPercent(Order $order, ?int $familyId, \App\Services\App\PlatformOperationGate $gate): float
     {
         if ($order->family_commission_percent !== null) {
             return (float) $order->family_commission_percent;
         }
         $planCode = $familyId ? app(\App\Services\App\FamilyStorefrontService::class)->currentGrant((int) $familyId)?->plan_code : null;
         $planPct = \App\Models\FamilyStorePlan::query()->where('code', $planCode ?? 'free')->value('commission_percent');
+        if ($planPct !== null) {
+            return (float) $planPct;
+        }
 
-        return $planPct !== null
-            ? (float) $planPct
-            : (float) $this->setting('settlements.family_commission_percentage', 0);
+        return $gate->number(
+            'finance',
+            'platformCommissionPercent',
+            (float) $this->setting('settlements.family_commission_percentage', 0),
+        );
     }
 
     private function commission(

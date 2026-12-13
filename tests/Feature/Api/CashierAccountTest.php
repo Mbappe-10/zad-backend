@@ -12,6 +12,7 @@ use Tests\TestCase;
 final class CashierAccountTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\SignsInPartnerWithGoogle;
 
     private function register(array $over = []): \Illuminate\Testing\TestResponse
     {
@@ -89,5 +90,62 @@ final class CashierAccountTest extends TestCase
 
         Sanctum::actingAs(User::factory()->create());
         $this->getJson('/api/admin/cashier-zad/accounts')->assertForbidden();
+    }
+
+    private function googleCashier(string $email): \Illuminate\Testing\TestResponse
+    {
+        $this->fakeGoogle();
+        $this->app['auth']->forgetGuards();
+
+        return $this->postJson('/api/v1/app/auth/google', ['id_token' => 'google:'.$email, 'join_type' => 'cashier']);
+    }
+
+    public function test_standalone_cashier_signs_up_with_google_then_completes_the_shop_with_optional_tax(): void
+    {
+        $this->googleCashier('cafe@example.com')->assertOk()
+            ->assertJsonPath('next_step', 'complete_cashier_profile')->assertJsonPath('is_new_user', true);
+        $user = User::query()->where('email', 'cafe@example.com')->firstOrFail();
+        Sanctum::actingAs($user);
+        $this->postJson('/api/v1/app/cashier-account/complete', [
+            'store_name' => 'كوفي الورد', 'owner_name' => 'سالم', 'phone' => '0551112222', 'vat_number' => '123',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['vat_number']);
+        $this->postJson('/api/v1/app/cashier-account/complete', [
+            'store_name' => 'كوفي الورد', 'owner_name' => 'سالم', 'phone' => '0551112222',
+            'vat_number' => '311111111100003', 'tax_trade_name' => 'مؤسسة الورد للتجارة',
+        ])->assertCreated()->assertJsonPath('cashier_only', true)->assertJsonPath('user.active_mode', 'productive_family');
+
+        $store = Store::query()->where('name_ar', 'كوفي الورد')->firstOrFail();
+        $this->assertSame('cashier_only', $store->status);
+        $this->assertSame('311111111100003', $store->vat_number);
+        $this->assertSame('مؤسسة الورد للتجارة', $store->tax_trade_name);
+        $this->assertSame('cafe@example.com', $store->productiveFamily->email);
+        $this->assertTrue(FamilyCashierGrant::query()->where('productive_family_id', $store->productive_family_id)->where('source', 'trial')->exists());
+        $this->getJson("/api/v1/app/stores/{$store->id}/products")->assertForbidden();
+        // Twice is refused; the next Google sign-in opens the cashier straight away.
+        $this->postJson('/api/v1/app/cashier-account/complete', ['store_name' => 'ثاني', 'owner_name' => 'سالم', 'phone' => '0551113333'])
+            ->assertStatus(409);
+        $this->googleCashier('cafe@example.com')->assertOk()->assertJsonPath('next_step', 'cashier_dashboard')
+            ->assertJsonPath('cashier_only', true);
+    }
+
+    public function test_phone_registered_owner_moves_to_google_and_tax_fields_work_on_phone_sign_up(): void
+    {
+        $this->register(['vat_number' => '300000000000003', 'tax_trade_name' => 'محل المانيكا التجاري'])->assertCreated();
+        $store = Store::query()->where('name_ar', 'محل المانيكا')->firstOrFail();
+        $this->assertSame('300000000000003', $store->vat_number);
+        $this->googleCashier('salem@example.com')->assertOk()->assertJsonPath('next_step', 'cashier_dashboard');
+        $this->assertSame('google', User::query()->where('email', 'salem@example.com')->value('auth_provider'));
+        // The PIN still works on the shop device.
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/api/v1/app/cashier-account/login', ['phone' => '0551234567', 'pin' => '4821'])->assertOk();
+    }
+
+    public function test_partner_email_cannot_open_a_standalone_cashier(): void
+    {
+        $this->registerPartnerViaGoogle('partner@example.com', [
+            'legal_name' => 'مؤسسة بيت عبير', 'store_name' => 'بيت عبير', 'owner_name' => 'عبير',
+            'phone' => '0551239999', 'pin' => '4821', 'pin_confirmation' => '4821',
+        ])->assertCreated();
+        $this->googleCashier('partner@example.com')->assertStatus(409);
     }
 }

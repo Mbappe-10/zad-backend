@@ -68,49 +68,84 @@ class CashierAccountService
         }
 
         return DB::transaction(function () use ($data, $phone, $email): array {
-            $owner = trim($data['owner_name']);
-            $storeName = trim($data['store_name']);
             $user = User::query()->create([
-                'name' => $owner,
+                'name' => trim($data['owner_name']),
                 'email' => $email,
                 'phone' => $phone,
                 'password' => Hash::make(Str::random(40)),
                 'auth_provider' => 'cashier_pin',
             ]);
-            $family = ProductiveFamily::query()->create([
-                'code' => 'CSH-'.Str::upper(Str::random(8)),
-                'owner_name' => $owner,
-                'phone' => $phone,
-                'email' => $email,
-                'status' => 'active',
-                'approved_at' => now(),
-                'metadata' => ['account_type' => 'cashier_only', 'store_name' => $storeName, 'subscription_plan' => 'free'],
-            ]);
-            $store = Store::query()->create([
-                'productive_family_id' => $family->id,
-                'name_ar' => $storeName,
-                'slug' => $this->slug($storeName, $family->id),
-                'status' => self::STORE_STATUS,
-                'is_open' => false,
-                'rating' => 0,
-                'rating_count' => 0,
-                'working_hours' => [],
-            ]);
-            $profile = AppProfile::query()->create([
-                'user_id' => $user->id,
-                'productive_family_id' => $family->id,
-                'roles' => ['productive_family'],
-                'active_mode' => 'productive_family',
-            ]);
-            $store->setRelation('productiveFamily', $family);
-            $this->staff->ownerRow($store)->forceFill(['name' => $owner, 'pin_hash' => Hash::make($data['pin'])])->save();
-            // «اشتراك 30 يوم» goes straight to payment, so no trial is started for it.
-            if (($data['start'] ?? 'trial') === 'trial') {
-                $this->cashier->startTrialIfEligible($family);
-            }
 
-            return [$user, $profile, $store];
+            return $this->create($user, null, $data, $phone, $email);
         });
+    }
+
+    /**
+     * «كاشير مستقل» with Google: the owner signed in with Google first (no shop yet); this adds the shop.
+     *
+     * @return array{0: User, 1: AppProfile, 2: Store}
+     */
+    public function registerForUser(User $user, array $data): array
+    {
+        $profile = AppProfile::query()->where('user_id', $user->id)->first();
+        abort_if($profile?->productive_family_id !== null, 409, 'حسابك مربوط بمحل من قبل. ادخل للكاشير مباشرة.');
+        abort_if($profile?->driver_id !== null || (bool) $user->is_platform_owner, 409,
+            'هذا الإيميل مسجّل بحساب ثاني في زاد سينك. سجّل الكاشير بإيميل جوجل ثاني.');
+        $phone = self::normalizePhone($data['phone']);
+        if (ProductiveFamily::withTrashed()->where('phone', $phone)->exists()) {
+            throw ValidationException::withMessages(['phone' => ['هذا الرقم مسجّل عندنا بمحل ثاني. استخدم رقم ثاني أو تواصل مع الدعم.']]);
+        }
+        $email = Str::lower(trim((string) $user->email));
+
+        return DB::transaction(fn (): array => $this->create($user, $profile, $data, $phone, $email));
+    }
+
+    /** @return array{0: User, 1: AppProfile, 2: Store} */
+    private function create(User $user, ?AppProfile $existing, array $data, string $phone, string $email): array
+    {
+        $owner = trim($data['owner_name']);
+        $storeName = trim($data['store_name']);
+        $family = ProductiveFamily::query()->create([
+            'code' => 'CSH-'.Str::upper(Str::random(8)),
+            'owner_name' => $owner,
+            'phone' => $phone,
+            'email' => $email,
+            'status' => 'active',
+            'approved_at' => now(),
+            'metadata' => ['account_type' => 'cashier_only', 'store_name' => $storeName, 'subscription_plan' => 'free'],
+        ]);
+        $store = Store::query()->create([
+            'productive_family_id' => $family->id,
+            'name_ar' => $storeName,
+            'slug' => $this->slug($storeName, $family->id),
+            'status' => self::STORE_STATUS,
+            'is_open' => false,
+            'rating' => 0,
+            'rating_count' => 0,
+            'working_hours' => [],
+        ]);
+        // Optional at sign-up: the tax number and the legal name printed on tax invoices.
+        $vat = preg_replace('/\s+/', '', (string) ($data['vat_number'] ?? ''));
+        $legal = trim((string) ($data['tax_trade_name'] ?? ''));
+        if ($vat !== '' || $legal !== '') {
+            $store->forceFill(array_filter(['vat_number' => $vat ?: null, 'tax_trade_name' => $legal ?: null]))->save();
+        }
+        $roles = array_values(array_unique([...(array) ($existing?->roles ?? []), 'productive_family']));
+        $profile = $existing ?? new AppProfile(['user_id' => $user->id]);
+        $profile->forceFill(['user_id' => $user->id, 'productive_family_id' => $family->id, 'roles' => $roles,
+            'active_mode' => 'productive_family'])->save();
+        $store->setRelation('productiveFamily', $family);
+        $ownerRow = $this->staff->ownerRow($store)->forceFill(['name' => $owner]);
+        if (filled($data['pin'] ?? null)) {
+            $ownerRow->forceFill(['pin_hash' => Hash::make($data['pin'])]);
+        }
+        $ownerRow->save();
+        // «اشتراك 30 يوم» goes straight to payment, so no trial is started for it.
+        if (($data['start'] ?? 'trial') === 'trial') {
+            $this->cashier->startTrialIfEligible($family);
+        }
+
+        return [$user, $profile, $store];
     }
 
     /** @return array{0: User, 1: AppProfile, 2: Store} */

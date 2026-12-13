@@ -34,7 +34,7 @@ class SocialAuthController extends Controller
             'id_token' => ['required', 'string'],
             'join_type' => [
                 'required',
-                'in:productive_family,driver,partner',
+                'in:productive_family,driver,partner,cashier',
             ],
             'device_name' => [
                 'nullable',
@@ -59,6 +59,9 @@ class SocialAuthController extends Controller
 
         if ($data['join_type'] === 'partner') {
             return $this->partnerGoogle($providerUserId, strtolower(trim($email)), $name, $data);
+        }
+        if ($data['join_type'] === 'cashier') {
+            return $this->cashierGoogle($providerUserId, strtolower(trim($email)), $name, $data);
         }
 
         [$user, $profile, $isNewUser, $accountLinked] =
@@ -174,7 +177,7 @@ class SocialAuthController extends Controller
                     'required',
                     'string',
                     'max:180',
-                    'regex:/^(productive_family|driver|partner)\.[A-Za-z0-9_-]{32,128}$/',
+                    'regex:/^(productive_family|driver|partner|cashier)\.[A-Za-z0-9_-]{32,128}$/',
                 ],
             ]);
 
@@ -281,7 +284,7 @@ class SocialAuthController extends Controller
                 'required',
                 'string',
                 'max:180',
-                'regex:/^(productive_family|driver|partner)\.[A-Za-z0-9_-]{32,128}$/',
+                'regex:/^(productive_family|driver|partner|cashier)\.[A-Za-z0-9_-]{32,128}$/',
             ],
             'launch_session_token' => ['nullable', 'string', 'max:128'],
             'guest_session_id' => ['nullable', 'uuid', 'exists:app_guest_sessions,id'],
@@ -413,6 +416,78 @@ class SocialAuthController extends Controller
             ],
             'next_step' => $partner ? 'partner_dashboard' : ($member ? 'partner_member' : 'complete_partner_profile'),
             'partner_member' => $member ? ['role' => $member->role, 'partner_account_id' => $member->partner_account_id] : null,
+        ]);
+    }
+
+    /**
+     * «كاشير مستقل» with Google (the ?join=cashier link): the owner signs in with Google, new or returning.
+     * A new owner (or a Google user with no shop) completes the shop next; an owner with a shop opens the cashier.
+     * An owner who registered with phone + PIN and signs in with the same email is moved to Google.
+     */
+    private function cashierGoogle(string $providerUserId, string $email, string $name, array $data): JsonResponse
+    {
+        $user = DB::transaction(function () use ($providerUserId, $email, $name): \App\Models\User {
+            $byProvider = \App\Models\User::query()->where('auth_provider', 'google')
+                ->where('provider_user_id', $providerUserId)->lockForUpdate()->first();
+            $byEmail = \App\Models\User::query()->whereRaw('LOWER(email) = ?', [$email])->lockForUpdate()->first();
+            abort_if($byProvider && $byEmail && $byProvider->isNot($byEmail), 409, 'حساب جوجل هذا مرتبط بحساب ثاني. تواصل مع الدعم.');
+            $user = $byEmail ?? $byProvider;
+            if ($user === null) {
+                $user = new \App\Models\User();
+                $user->forceFill([
+                    'name' => $name, 'name_ar' => $name, 'email' => $email, 'email_verified_at' => now(),
+                    'auth_provider' => 'google', 'provider_user_id' => $providerUserId, 'status' => 'active',
+                    'is_approved' => true, 'locale' => 'ar', 'timezone' => 'Asia/Riyadh', 'last_login_at' => now(),
+                ])->save();
+
+                return $user;
+            }
+            abort_if($user->status !== 'active', 403, 'الحساب غير نشط.');
+            abort_if(app(\App\Services\Partners\PartnerAccountService::class)->forUser($user) !== null, 409,
+                'هذا حساب شريك. ادخل من «حسابي ← حساب شريك».');
+            $profile = AppProfile::query()->where('user_id', $user->id)->first();
+            abort_if($profile?->driver_id !== null || (bool) $user->is_platform_owner
+                || (method_exists($user, 'getRoleNames') && $user->getRoleNames()->isNotEmpty()), 409,
+                'هذا الإيميل مسجّل بحساب ثاني في زاد سينك (مندوب أو إدارة). سجّل الكاشير بإيميل جوجل ثاني.');
+            abort_if($user->auth_provider === 'google' && filled($user->provider_user_id) && $user->provider_user_id !== $providerUserId,
+                409, 'الحساب مرتبط بهوية جوجل ثانية.');
+            $user->forceFill([
+                'auth_provider' => 'google', 'provider_user_id' => $providerUserId,
+                'email_verified_at' => $user->email_verified_at ?? now(), 'last_login_at' => now(),
+            ])->save();
+            if ($profile?->productive_family_id !== null && $profile->active_mode !== 'productive_family') {
+                $profile->forceFill(['active_mode' => 'productive_family'])->save();
+            }
+
+            return $user->fresh();
+        });
+
+        $token = $user->createToken(
+            \App\Http\Middleware\EnsureDashboardToken::appTokenName($data['device_name'] ?? 'zad-cashier-google'),
+            ['*'],
+            \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry(),
+        )->plainTextToken;
+        $profile = AppProfile::query()->where('user_id', $user->id)->first();
+        $store = $profile?->productive_family_id ? \App\Models\Store::query()->where('productive_family_id', $profile->productive_family_id)->first() : null;
+
+        return response()->json([
+            'message' => $store ? 'أهلاً فيك، تم الدخول.' : 'تم الدخول بجوجل. كمّل بيانات محلك.',
+            'is_new_user' => $store === null,
+            'account_linked' => false,
+            'token' => $token,
+            'cashier_only' => \App\Services\App\CashierAccountService::isCashierOnly($store),
+            'store' => $store ? ['id' => $store->id, 'name' => $store->name_ar] : null,
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->displayName('ar'),
+                'email' => $user->email,
+                'auth_provider' => $user->auth_provider,
+                'roles' => $profile?->roles ?? [],
+                'active_mode' => $store ? 'productive_family' : ($profile?->active_mode ?? 'customer'),
+                'productive_family_id' => $profile?->productive_family_id,
+                'driver_id' => $profile?->driver_id,
+            ],
+            'next_step' => $store ? 'cashier_dashboard' : 'complete_cashier_profile',
         ]);
     }
 

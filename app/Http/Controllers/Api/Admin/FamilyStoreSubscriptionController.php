@@ -50,6 +50,7 @@ class FamilyStoreSubscriptionController extends Controller
             'price' => ['sometimes', 'numeric', 'min:0', 'max:99999999'],
             'duration_days' => ['sometimes', 'integer', 'between:1,3650'],
             'sort_order' => ['sometimes', 'integer', 'min:0'],
+            'commission_percent' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100'],
             'is_visible' => ['sometimes', 'boolean'],
             'features' => ['sometimes', 'array', 'list', 'max:50'],
             'features.*.id' => ['required_with:features', 'string', 'regex:/^[a-z0-9_]+$/', 'max:60', 'distinct'],
@@ -75,7 +76,7 @@ class FamilyStoreSubscriptionController extends Controller
             abort_if(isset($validated['price']) && (float) $validated['price'] < 1.0, 422, 'الحد الأدنى لسعر الباقة ريال واحد.');
         }
         // A feature card is presentation copy; capabilities are the enforced server gates.
-        $validated = array_intersect_key($validated, array_flip(['name', 'description', 'price', 'duration_days', 'sort_order', 'is_visible', 'features', 'capabilities']));
+        $validated = array_intersect_key($validated, array_flip(['name', 'description', 'price', 'duration_days', 'sort_order', 'is_visible', 'features', 'capabilities', 'commission_percent']));
         if (isset($validated['capabilities'])) {
             $validated['capabilities'] = array_replace($plan->capabilities ?? [], array_intersect_key($validated['capabilities'], array_flip(['banner', 'themes', 'fonts', 'product_cards', 'rename_store', 'weekly_promotions', 'coupons', 'max_products', 'sales_insights', 'sales_pro', 'featured_products'])));
         }

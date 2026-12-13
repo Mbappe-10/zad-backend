@@ -252,6 +252,15 @@ return response()->json($q->latest('entry_date')->latest('id')->paginate(min((in
         ]);
     }
 
+    /** @return array<string, float|null> */
+    private function planCommissions(): array
+    {
+        return \App\Models\FamilyStorePlan::query()->whereIn('code', ['free', 'silver', 'gold'])
+            ->get(['code', 'commission_percent'])
+            ->mapWithKeys(fn ($plan) => [$plan->code => $plan->commission_percent === null ? null : (float) $plan->commission_percent])
+            ->all();
+    }
+
     public function settlementSettings(): JsonResponse
     {
         return response()->json([
@@ -268,6 +277,7 @@ return response()->json($q->latest('entry_date')->latest('id')->paginate(min((in
                     'settlements.driver_commission_percentage',
                     0,
                 ),
+                'plan_commissions' => $this->planCommissions(),
                 'automatic_release_enabled' => (bool) $this->settlementSetting(
                     'settlements.automatic_release_enabled',
                     true,
@@ -280,10 +290,25 @@ return response()->json($q->latest('entry_date')->latest('id')->paginate(min((in
     {
         $data = $request->validate([
             'release_delay_hours' => ['required', 'integer', 'min:0', 'max:720'],
-            'family_commission_percentage' => ['required', 'numeric', 'min:0', 'max:100'],
+            'family_commission_percentage' => ['sometimes', 'numeric', 'min:0', 'max:100'],
             'driver_commission_percentage' => ['required', 'numeric', 'min:0', 'max:100'],
             'automatic_release_enabled' => ['required', 'boolean'],
+            'plan_commissions' => ['sometimes', 'array'],
+            'plan_commissions.*' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ]);
+
+        // Plan rates live on the plan itself, the same column the plans page edits.
+        foreach ($data['plan_commissions'] ?? [] as $code => $pct) {
+            if (! in_array($code, ['free', 'silver', 'gold'], true)) {
+                continue;
+            }
+            \App\Models\FamilyStorePlan::query()->where('code', $code)
+                ->update(['commission_percent' => $pct === null ? null : round((float) $pct, 2)]);
+        }
+        unset($data['plan_commissions']);
+        if (! array_key_exists('family_commission_percentage', $data)) {
+            $data['family_commission_percentage'] = (float) $this->settlementSetting('settlements.family_commission_percentage', 0);
+        }
 
         $mapping = [
             'release_delay_hours' => ['settlements.release_delay_hours', 'integer'],

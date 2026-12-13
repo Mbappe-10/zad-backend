@@ -41,6 +41,7 @@ class AppServiceProvider extends ServiceProvider
         \Laravel\Sanctum\Sanctum::usePersonalAccessTokenModel(\App\Models\PersonalAccessToken::class);
         \App\Models\Order::observe(\App\Observers\OrderReceiptObserver::class);
         \App\Models\Order::observe(\App\Observers\PartnerOrderTermsObserver::class);
+        \App\Models\Order::observe(\App\Observers\FamilyOrderCommissionObserver::class);
         \App\Models\Order::observe(\App\Observers\PartnerOnlineOrderObserver::class);
         // P3: a closed month's original sales and returns refuse edits; only settlement linking may still be set.
         foreach ([\App\Models\PartnerSale::class, \App\Models\PartnerSaleItem::class, \App\Models\PartnerReturn::class, \App\Models\PartnerReturnItem::class] as $m) {

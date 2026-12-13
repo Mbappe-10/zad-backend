@@ -48,6 +48,8 @@ class FamilyStorefrontController extends Controller
             'store' => $this->storefront->publicStore($store),
             'draft_design' => $store->storefront_design ?? [],
             'logo_changes_used' => $store->family_logo_changes,
+            'shape_catalog' => \App\Support\StorefrontShapes::shapeList(),
+            'color_catalog' => \App\Support\StorefrontShapes::colorList(),
             'tax' => app(\App\Services\App\StoreTaxService::class)->payload($store),
             'products' => Product::query()->where('store_id', $store->id)->where('status', 'active')
                 ->get(['id', 'name_ar', 'description_ar', 'price', 'images', 'is_available'])
@@ -94,6 +96,8 @@ class FamilyStorefrontController extends Controller
             'accent_color' => ['sometimes', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'font' => ['sometimes', 'string', 'in:system,cairo,tajawal,zad'],
             'product_card' => ['sometimes', 'string', 'in:standard,compact,editorial'],
+            'shape' => ['sometimes', 'nullable', 'string', 'max:40'],
+            'color' => ['sometimes', 'nullable', 'string', 'max:40'],
             'tax' => ['sometimes', 'array'],
             ...app(\App\Services\App\StoreTaxService::class)->rules('tax.'),
         ], ['tax.vat_number.regex' => 'الرقم الضريبي ١٥ رقم، يبدأ بـ 3 وينتهي بـ 3.']);
@@ -106,7 +110,20 @@ class FamilyStorefrontController extends Controller
             foreach ($map as $field => $ability) {
                 abort_if(array_key_exists($field, $data) && empty($abilities[$ability]), 403, 'هذه الميزة تتطلب ترقية باقة المتجر.');
             }
+            if (array_key_exists('shape', $data)) {
+                abort_if($data['shape'] !== null && ! \App\Support\StorefrontShapes::isShape($data['shape']), 422, 'الشكل غير معروف.');
+                abort_if($data['shape'] !== null && ! in_array($entitlement['plan'], \App\Support\StorefrontShapes::SHAPES[$data['shape']]['plans'], true), 403, 'هذا الشكل غير متاح في باقتك.');
+            }
+            if (array_key_exists('color', $data)) {
+                abort_if($data['color'] !== null && ! \App\Support\StorefrontShapes::isColor($data['color']), 422, 'اللون غير معروف.');
+                abort_if($data['color'] !== null && empty($abilities['themes']), 403, 'هذه الميزة تتطلب ترقية باقة المتجر.');
+            }
             $changes = array_intersect_key($data, $map);
+            foreach (['shape', 'color'] as $field) {
+                if (array_key_exists($field, $data)) {
+                    $changes[$field] = $data[$field];
+                }
+            }
             if ($changes) {
                 $store->storefront_design = array_replace($store->storefront_design ?? [], $changes);
             }

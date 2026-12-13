@@ -107,7 +107,7 @@ class PartnerCashierSalesService
 
     public function mergedUrl(object $m): string
     {
-        return rtrim((string) config('app.url'), '/').'/m/'.$m->public_token;
+        return rtrim((string) config('app.url'), '/').'/mr/'.$m->public_token;
     }
 
     /**

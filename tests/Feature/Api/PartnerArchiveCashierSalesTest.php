@@ -140,8 +140,8 @@ final class PartnerArchiveCashierSalesTest extends TestCase
         $this->assertSame(2, PartnerSale::query()->whereNotNull('merged_receipt_id')->count());
 
         $token = DB::table('partner_merged_receipts')->value('public_token');
-        $this->get('/m/'.$token)->assertOk()->assertSee('ليس فاتورة ضريبية');
-        $this->get('/m/'.$token.'/pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get('/mr/'.$token)->assertOk()->assertSee('ليس فاتورة ضريبية');
+        $this->get('/mr/'.$token.'/pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
 
         // Looked up again later by its number (another employee, the paper lost).
         $shown = $this->par()->getJson('/api/v1/app/partner/merged/'.$m['number'])->assertOk()->json('data');

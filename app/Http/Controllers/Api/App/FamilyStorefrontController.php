@@ -48,6 +48,8 @@ class FamilyStorefrontController extends Controller
             'store' => $this->storefront->publicStore($store),
             'draft_design' => $store->storefront_design ?? [],
             'logo_changes_used' => $store->family_logo_changes,
+            'shape_catalog' => \App\Support\StorefrontShapes::shapeList(),
+            'color_catalog' => \App\Support\StorefrontShapes::colorList(),
             'tax' => app(\App\Services\App\StoreTaxService::class)->payload($store),
             'products' => Product::query()->where('store_id', $store->id)->where('status', 'active')
                 ->get(['id', 'name_ar', 'description_ar', 'price', 'images', 'is_available'])

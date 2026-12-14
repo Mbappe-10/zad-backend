@@ -51,6 +51,11 @@ class CoreResourceController extends Controller
     {
         [$model,,$rules,$searchable,$filterable] = $this->config($resource);
         $query = $model::query();
+        if ($resource === 'products') {
+            // Standalone cashiers («كاشير مستقل») are not families or partners: their products are their own
+            // business, approved on creation, and stay out of the platform's products page.
+            $query->whereNotIn('store_id', Store::query()->where('status', \App\Services\App\CashierAccountService::STORE_STATUS)->select('id'));
+        }
         $this->applySearch($query, $request, $searchable);
         foreach ($filterable as $field) {
             if ($request->filled($field)) {

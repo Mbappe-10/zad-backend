@@ -174,6 +174,33 @@ final class CashierAccountTest extends TestCase
         $this->assertSame($url, $feed['self_order']['url']);
     }
 
+    public function test_standalone_products_are_approved_at_once_and_stay_out_of_the_platform_products_page(): void
+    {
+        // The platform asks families to wait for approval; a standalone cashier is not a family.
+        \App\Models\PlatformControl::query()->updateOrCreate(['section' => 'products_categories'],
+            ['value' => ['productsEnabled' => true, 'productApprovalRequired' => true]]);
+        \App\Models\PlatformControl::forgetCachedValues();
+        $this->register()->assertCreated();
+        $user = User::query()->where('email', 'salem@example.com')->firstOrFail();
+        $store = Store::query()->where('name_ar', 'محل المانيكا')->firstOrFail();
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($user);
+        $category = \App\Models\Category::query()->create(['name_ar' => 'مشروبات', 'slug' => 'drinks-standalone', 'is_active' => true]);
+        $id = $this->postJson('/api/v1/app/family/products', ['name_ar' => 'قهوة باردة', 'price' => 11, 'category_id' => $category->id,
+            'preparation_minutes' => 5, 'package_size' => 'small', 'is_available' => true])->assertCreated()->json('data.id');
+        $this->assertSame('active', \App\Models\Product::query()->find($id)->status);
+        $this->putJson('/api/v1/app/family/products/'.$id, ['name_ar' => 'قهوة باردة مختصة', 'price' => 12, 'category_id' => $category->id,
+            'preparation_minutes' => 5, 'package_size' => 'small', 'is_available' => true])->assertOk();
+        $this->assertSame('active', \App\Models\Product::query()->find($id)->status);
+        // Its menu shows it right away.
+        $this->assertSame(['قهوة باردة مختصة'], collect($this->getJson('/api/v1/app/family/cashier/menu')->json('data.products'))->pluck('name')->all());
+
+        // The platform's products page does not list it.
+        $page = app(\App\Http\Controllers\Api\CoreResourceController::class)->index(\Illuminate\Http\Request::create('/'), 'products')->getData(true);
+        $this->assertNotContains($id, collect($page['data'])->pluck('id')->all());
+        $this->assertSame($store->id, \App\Models\Product::query()->find($id)->store_id);
+    }
+
     public function test_standalone_owner_manages_the_account_one_address_and_pin(): void
     {
         $this->register()->assertCreated();

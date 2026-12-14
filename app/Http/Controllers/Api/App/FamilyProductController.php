@@ -117,7 +117,9 @@ class FamilyProductController extends Controller
                     ]);
                 }
 
-                $status = $gate->enabled('products_categories', 'productApprovalRequired', false) ? 'pending' : 'active';
+                // A standalone cashier sells only in its own shop: its products need no platform approval.
+                $status = ! \App\Services\App\CashierAccountService::isCashierOnly($store)
+                    && $gate->enabled('products_categories', 'productApprovalRequired', false) ? 'pending' : 'active';
                 $prepMinutes = $data['preparation_minutes'] ?? (int) $gate->number('stores', 'defaultPreparationMinutes', 30);
 
                 $product = Product::query()->create([
@@ -154,9 +156,10 @@ class FamilyProductController extends Controller
             abort(403, 'تغيير أسعار المنتجات متوقف حاليًا من مركز التحكم.');
         }
 
+        $standalone = \App\Services\App\CashierAccountService::isCashierOnly(\App\Models\Store::query()->find($product->store_id));
         $product->update([
             ...$data,
-            'status' => $gate->enabled('products_categories', 'productApprovalRequired', false) ? 'pending' : 'active',
+            'status' => ! $standalone && $gate->enabled('products_categories', 'productApprovalRequired', false) ? 'pending' : 'active',
         ]);
 
         return response()->json([

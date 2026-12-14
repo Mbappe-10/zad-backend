@@ -205,13 +205,17 @@ class FamilyStorePurchaseService
         ];
     }
 
-    public function webIntent(FamilyStorePurchase $purchase): array
+    /** Sites the app runs on; the payment returns to the one the payer used. */
+    public const WEB_ORIGINS = ['https://zad-sync-sa.onrender.com', 'https://cashier.zadsync.com'];
+
+    public function webIntent(FamilyStorePurchase $purchase, ?string $origin = null): array
     {
         abort_unless($this->available() && $purchase->mode === 'live'
             && (bool) config('zad_family_subscription_payment.enabled', false), 503);
         $this->operations->assertNewPaymentAttemptAllowed();
         $secret = $this->modes->credentials('live')['secret_key'];
-        $callback = 'https://zad-sync-sa.onrender.com/zad-family-subscription-return.html';
+        $origin = in_array($origin, self::WEB_ORIGINS, true) ? $origin : self::WEB_ORIGINS[0];
+        $callback = $origin.'/zad-family-subscription-return.html';
 
         $state = DB::transaction(function () use ($purchase): array {
             ProductiveFamily::query()->whereKey($purchase->productive_family_id)->lockForUpdate()->firstOrFail();

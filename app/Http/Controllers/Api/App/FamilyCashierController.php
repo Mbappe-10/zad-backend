@@ -50,6 +50,8 @@ class FamilyCashierController extends Controller
             'tax' => app(\App\Services\App\StoreTaxService::class)->payload($store),
             'zatca_active' => app(\App\Services\App\ZatcaService::class)->activeUnit($store) !== null,
             'support_whatsapp' => \App\Services\App\CashierGrowthService::supportWhatsapp(),
+            // «كاشير مستقل»: account management and sign-out live in the cashier itself.
+            'cashier_only' => \App\Services\App\CashierAccountService::isCashierOnly($store),
             // A partner's cashier also sells its families' products.
             'partner' => \Illuminate\Support\Facades\Schema::hasTable('partner_accounts')
                 && \App\Models\PartnerAccount::query()->where('productive_family_id', $store->productive_family_id)->exists(),

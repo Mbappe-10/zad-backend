@@ -452,11 +452,16 @@ class CashierScreenService
     {
         $ids = array_map('intval', (array) $menu['showcase_product_ids']);
         $badges = (array) $menu['showcase_badges'];
+        $auto = fn () => $items->reject(fn ($p) => $p['sold_out'])->sortByDesc(fn ($p) => $p['is_featured'] ? 1 : 0)->take(8);
         $chosen = $ids
-            ? collect($ids)->map(fn ($id) => $items->firstWhere('id', $id))->filter()
-            : $items->sortByDesc(fn ($p) => $p['is_featured'] ? 1 : 0)->take(8);
+            ? collect($ids)->map(fn ($id) => $items->firstWhere('id', $id))->filter()->reject(fn ($p) => $p['sold_out'])
+            : $auto();
+        // Picked products that are all gone, hidden or sold out must not leave the screen empty.
+        if ($chosen->isEmpty()) {
+            $chosen = $auto();
+        }
 
-        return $chosen->reject(fn ($p) => $p['sold_out'])->map(fn ($p) => $p + [
+        return $chosen->map(fn ($p) => $p + [
             'badge' => (string) ($badges[(string) $p['id']] ?? $badges[$p['id']] ?? ''),
         ])->values()->all();
     }

@@ -105,6 +105,9 @@ class CashierScreensTest extends TestCase
         ])->assertOk()->assertJsonPath('data.menu.showcase_style', 'orbit')
             // Sold-out products never show in the showcase.
             ->assertJsonCount(1, 'data.showcase')->assertJsonPath('data.showcase.0.badge', 'جديدنا!');
+        // Only sold-out products picked: the show falls back to the shop's own products instead of an empty screen.
+        $this->putJson('/api/v1/app/family/cashier/menu', ['showcase_product_ids' => [$b->id]])->assertOk()
+            ->assertJsonCount(1, 'data.showcase')->assertJsonPath('data.showcase.0.id', $a->id);
 
         // The 19 new looks and the shop identity (always in the look's reserved corner).
         $this->putJson('/api/v1/app/family/cashier/menu', ['business_type' => 'bar'])->assertStatus(422);

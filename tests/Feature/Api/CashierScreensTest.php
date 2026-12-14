@@ -106,6 +106,19 @@ class CashierScreensTest extends TestCase
             // Sold-out products never show in the showcase.
             ->assertJsonCount(1, 'data.showcase')->assertJsonPath('data.showcase.0.badge', 'جديدنا!');
 
+        // The 19 new looks and the shop identity (always in the look's reserved corner).
+        $this->putJson('/api/v1/app/family/cashier/menu', ['business_type' => 'bar'])->assertStatus(422);
+        $this->putJson('/api/v1/app/family/cashier/menu', [
+            'showcase_style' => 'kinetic', 'brand_show' => true, 'brand_logo' => false, 'brand_tagline' => true,
+            'business_type' => 'bake', 'tagline' => 'كل صباح طازج',
+        ])->assertOk()->assertJsonPath('data.menu.showcase_style', 'kinetic')->assertJsonPath('data.menu.brand_logo', false)
+            ->assertJsonPath('data.menu.business_type', 'bake');
+        foreach (['pour', 'editorial', 'sunlight', 'poster', 'minimal', 'weekly', 'collage', 'sizes', 'combo', 'neon',
+            'origin', 'oven', 'carousel', 'pop', 'splash', 'layers', 'daypart', 'chef'] as $style) {
+            $this->putJson('/api/v1/app/family/cashier/menu', ['showcase_style' => $style])->assertOk();
+        }
+        $this->putJson('/api/v1/app/family/cashier/menu', ['showcase_style' => 'orbit'])->assertOk();
+
         $this->app['auth']->forgetGuards();
         $screen = ['X-Zad-Screen' => $token];
         $feed = $this->withHeaders($screen)->getJson('/api/v1/screens/feed')->assertOk()->json('data');

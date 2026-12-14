@@ -28,7 +28,13 @@ class CashierScreenService
     public const LAYOUTS = ['grid', 'list', 'hero', 'compact', 'board', 'showcase'];
 
     /** Looks of the interactive showcase (one product at a time). */
-    public const SHOWCASE_STYLES = ['bubbles', 'orbit', 'panel', 'spotlight', 'cards', 'polaroid'];
+    public const SHOWCASE_STYLES = ['bubbles', 'orbit', 'panel', 'spotlight', 'cards', 'polaroid',
+        // 19 more (Dec 2026): cafés, restaurants, bakeries, fast food and juice bars.
+        'kinetic', 'pour', 'editorial', 'sunlight', 'poster', 'minimal', 'weekly', 'collage', 'sizes', 'combo',
+        'neon', 'origin', 'oven', 'carousel', 'pop', 'splash', 'layers', 'daypart', 'chef'];
+
+    /** The shop's kind: picks the suggested marketing lines. */
+    public const BUSINESS_TYPES = ['cafe', 'rest', 'bake', 'fast', 'juice'];
 
     public const QR_MODES = ['both', 'self', 'online', 'none'];
 
@@ -161,6 +167,11 @@ class CashierScreenService
             'dayparts' => [],
             // Mark today's best sellers on the menu.
             'show_hot' => true,
+            // The shop's identity on every menu look, always in the look's reserved empty corner.
+            'brand_show' => true,
+            'brand_logo' => true,
+            'brand_tagline' => true,
+            'business_type' => 'cafe',
         ];
     }
 

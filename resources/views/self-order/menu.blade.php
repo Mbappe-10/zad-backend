@@ -89,8 +89,14 @@
   .pr{font-weight:900;color:var(--acc);white-space:nowrap}
   .q{position:absolute;top:8px;left:8px;min-width:24px;height:24px;border-radius:12px;background:var(--acc);color:var(--on);font-size:12px;font-weight:900;display:none;place-items:center;padding:0 6px;z-index:3}
   .q.on{display:grid}
-  .ctl2{flex:none}
-  .ctl2 .add{height:36px;padding:0 12px;font-size:13px}
+  /* one add control everywhere: a round + at the card's side, a slim stepper once added */
+  .ctl2{flex:none;display:flex;align-items:center}
+  .ctl2 .add{width:40px;height:40px;padding:0;border-radius:50%;font-size:0;display:grid;place-items:center;box-shadow:0 6px 14px -6px var(--glow)}
+  .ctl2 .add::before{content:"+";font-size:24px;line-height:1;font-weight:900}
+  .ctl2 .stp{padding:2px;border-radius:20px;gap:2px}
+  .ctl2 .stp button{width:30px;height:30px;border-radius:50%;font-size:18px}
+  .rise{animation:rise2 .5s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes rise2{from{opacity:0;transform:translateY(14px)}}
   .ctl2 .stp button{width:30px;height:30px;font-size:18px}
   .hintl{color:var(--mute);font-size:12.5px;text-align:center;margin:4px 14px 8px}
   /* magazine */
@@ -106,27 +112,32 @@
   .g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 14px}
   .cd{position:relative;background:var(--card);border-radius:18px;overflow:hidden;animation:rise .6s cubic-bezier(.2,.9,.3,1) both}
   .cd .ph2{height:130px;padding:8px}
-  .cd .row2{flex-wrap:wrap;padding:8px 10px}
-  .cd .row2 .nm{width:100%;font-size:14px}
+  .cd .row2{padding:8px 10px}
+  .cd .row2 .nm{font-size:14px}
+  .cd .row2 .nm .pr{display:block;font-size:13px}
   /* list (carousel, cinematic fallbacks) */
   .ls{display:grid;gap:10px;padding:0 14px}
   .li{position:relative;display:flex;align-items:center;gap:12px;background:var(--card);border-radius:18px;padding:8px}
   .li .ph2{width:74px;height:74px;border-radius:14px;overflow:hidden;flex:none;background:color-mix(in srgb,var(--acc) 8%,transparent)}
   .li .t{flex:1;font-weight:900;line-height:1.25}.li .t small{display:block;font-weight:600;color:var(--mute);font-size:12px}
-  /* carousel 3d */
-  .c3{height:230px;perspective:800px;display:grid;place-items:center;overflow:hidden;touch-action:pan-y}
-  .c3r{width:130px;height:160px;position:relative;transform-style:preserve-3d}
-  .c3r>div{position:absolute;inset:0;border-radius:20px;background:var(--card);padding:10px;box-shadow:0 10px 24px #0003}
-  /* bento */
-  .bt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:120px;gap:10px;padding:0 14px}
-  .bt>div{position:relative;background:var(--card);clip-path:polygon(0 0,100% 0,100% 84%,84% 100%,0 100%);border-radius:16px}
-  .bt>div:nth-child(3n+1){grid-row:span 2}
-  .bt .ph2{position:absolute;inset:8px 8px 52px}
-  .bt .nm{position:absolute;bottom:12px;right:12px;left:56px;font-weight:900;transform:skewY(-5deg);font-size:14px;line-height:1.2}
-  .bt .pc{position:absolute;top:10px;left:10px;width:48px;height:48px;border-radius:50%;background:var(--acc);color:var(--on);display:grid;place-items:center;font-weight:900;font-size:13px;animation:wob 2.6s ease-in-out infinite;z-index:2}
-  .bt .ctl2{position:absolute;bottom:10px;left:10px}
-  .bt .q{top:auto;bottom:52px}
-  @keyframes wob{50%{transform:rotate(10deg) scale(1.06)}}
+  /* carousel: an ordered sliding row, one card in focus */
+  .cr{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:6px 14px 14px}
+  .cr::-webkit-scrollbar{display:none}
+  .cr>div{position:relative;flex:0 0 72%;scroll-snap-align:center;background:var(--card);border-radius:22px;overflow:hidden;transition:transform .45s cubic-bezier(.2,.8,.2,1),opacity .45s}
+  .cr>div:not(.on){transform:scale(.92);opacity:.7}
+  .cr .ph2{height:190px;padding:12px}
+  .dots{display:flex;justify-content:center;gap:6px;margin:-4px 0 10px}
+  .dots i{width:7px;height:7px;border-radius:9px;background:var(--line);transition:width .3s}
+  .dots i.on{width:20px;background:var(--acc)}
+  /* bento: tidy two columns, every fifth card wide */
+  .bt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 14px}
+  .bt>div{position:relative;background:var(--card);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
+  .bt>div:nth-child(5n+1){grid-column:span 2;flex-direction:row;align-items:center}
+  .bt .ph2{height:120px;padding:10px}
+  .bt>div:nth-child(5n+1) .ph2{width:46%;height:140px;flex:none}
+  .bt .row2{flex:1}
+  .bt .nm{font-weight:900;line-height:1.25}
+  .bt .nm .pr{display:block;font-size:13px}
   /* circular plates */
   .cp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 10px;padding:8px 14px;text-align:center}
   .cp .pl{position:relative;width:132px;height:132px;margin:0 auto;border-radius:50%;background:var(--card);padding:14px;animation:inspin .9s ease both}
@@ -176,17 +187,16 @@
   .rs-i .rw{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:10px}
   .nav2{display:flex;justify-content:center;gap:12px;margin-top:4px}
   .nav2 button{border:1px solid var(--acc);background:transparent;color:var(--ink);border-radius:12px;width:52px;height:40px;font-size:20px;font-weight:900}
-  /* live mosaic */
-  .mz{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:96px;gap:8px;padding:0 14px;grid-auto-flow:dense}
-  .mz>div{position:relative;border-radius:16px;overflow:hidden;background:var(--card);cursor:pointer}
-  .mz>div:nth-child(4n+1){grid-column:span 2;grid-row:span 2}
-  .mz>div.big{grid-column:span 3;grid-row:span 3}
-  .mz>div::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 40%,#fff6 50%,transparent 60%);transform:translateX(-120%);animation:shine 5s ease-in-out infinite;pointer-events:none}
-  @keyframes shine{60%,100%{transform:translateX(120%)}}
-  .mz .ph2{position:absolute;inset:6px}
-  .mz .lb{position:absolute;bottom:6px;right:8px;left:8px;font-weight:900;font-size:12px;color:var(--ink);text-shadow:0 0 6px var(--bg)}
-  .mz .more{display:none;position:absolute;inset:auto 0 0 0;padding:10px;background:linear-gradient(transparent,var(--bg) 45%);justify-content:space-between;align-items:end;gap:8px}
-  .mz .big .more{display:flex}.mz .big .lb{display:none}
+  /* live mosaic: ordered tiles, one tall tile every six, a soft shine passing */
+  .mz{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:150px;gap:10px;padding:0 14px;grid-auto-flow:dense}
+  .mz>div{position:relative;border-radius:18px;overflow:hidden;background:var(--card)}
+  .mz>div:nth-child(6n+1){grid-row:span 2}
+  .mz>div::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 40%,#ffffff40 50%,transparent 60%);transform:translateX(-120%);animation:shine 6s ease-in-out infinite;pointer-events:none}
+  @keyframes shine{70%,100%{transform:translateX(120%)}}
+  .mz .ph2{position:absolute;inset:8px 8px 56px}
+  .mz .more{position:absolute;inset:auto 0 0 0;padding:8px 10px;display:flex;justify-content:space-between;align-items:center;gap:6px;background:var(--card)}
+  .mz .more .nm{font-weight:900;font-size:13px;line-height:1.2}
+  .mz .more .nm .pr{display:block;font-size:12px}
   /* radial dial */
   .rd-t{display:grid;place-items:center;padding-top:6px}
   .rd-t .ring{width:170px;height:170px;border-radius:50%;border:3px solid var(--acc);background:var(--card);padding:16px;overflow:hidden}
@@ -371,32 +381,35 @@
     magazine: function(L){ var h = L[0];
       return '<div class="mg-ban">'+(h.img?'<img src="'+esc2(h.img)+'" alt="">':'')+'<b>منيو اليوم</b></div>'
         + '<div class="mg-hero" data-p>'+qb(h)+ph(h)+'<div class="row2"><div class="nm">'+esc2(h.name)+'<br>'+pr(h)+'</div>'+box(h)+'</div></div>'
-        + '<div class="g2">'+L.slice(1).map(function(p, i){ return '<div class="cd" data-p style="animation-delay:'+Math.min(i,6)*60+'ms">'+qb(p)+ph(p)+'<div class="row2"><div class="nm">'+esc2(p.name)+'</div>'+pr(p)+box(p)+'</div></div>'; }).join('')+'</div>'; },
-    carousel_3d: function(L){ var m = L.slice(0, 8), z = Math.round(75 / Math.tan(Math.PI / Math.max(m.length, 3)));
-      return '<div class="c3"><div class="c3r" id="c3" data-z="'+z+'">'+m.map(function(p, i){ return '<div style="transform:rotateY('+(i*360/m.length)+'deg) translateZ('+z+'px)">'+img(p)+'</div>'; }).join('')+'</div></div>'
-        + '<p class="hintl">اسحب الكاروسيل بإصبعك</p><div class="ls">'+L.map(li).join('')+'</div>'; },
-    bento_tilt: function(L){ return '<div class="bt">'+L.map(function(p){ return '<div data-p>'+qb(p)+ph(p)+'<span class="pc">'+Math.round(p.price*100)/100+'</span><span class="nm">'+esc2(p.name)+'</span>'+box(p)+'</div>'; }).join('')+'</div>'; },
-    circular_plates: function(L){ return '<div class="cp">'+L.map(function(p, i){ return '<div data-p style="position:relative"><div class="pl" style="animation-delay:'+Math.min(i,8)*70+'ms">'+qb(p)+ph(p)+'</div><div class="nm">'+esc2(p.name)+'</div><div class="rw">'+pr(p)+box(p)+'</div></div>'; }).join('')+'</div>'; },
+        + '<div class="g2">'+L.slice(1).map(function(p, i){ return '<div class="cd rise" data-p style="animation-delay:'+Math.min(i,8)*60+'ms">'+qb(p)+ph(p)+'<div class="row2"><div class="nm">'+esc2(p.name)+pr(p)+'</div>'+box(p)+'</div></div>'; }).join('')+'</div>'; },
+    carousel_3d: function(L){ var m = L.slice(0, 8);
+      return '<div class="cr" id="cr">'+m.map(function(p, i){ return '<div data-p class="'+(i?'':'on')+'">'+qb(p)+ph(p)+'<div class="row2"><div class="nm">'+esc2(p.name)+'<br>'+pr(p)+'</div>'+box(p)+'</div></div>'; }).join('')+'</div>'
+        + '<div class="dots" id="crd">'+m.map(function(_, i){ return '<i class="'+(i?'':'on')+'"></i>'; }).join('')+'</div><div class="ls">'+L.map(function(p, i){ return li(p, i); }).join('')+'</div>'; },
+    bento_tilt: function(L){ return '<div class="bt">'+L.map(function(p, i){ return '<div class="rise" data-p style="animation-delay:'+Math.min(i,8)*60+'ms">'+qb(p)+ph(p)+'<div class="row2"><div class="nm">'+esc2(p.name)+pr(p)+'</div>'+box(p)+'</div></div>'; }).join('')+'</div>'; },
+    circular_plates: function(L){ return '<div class="cp">'+L.map(function(p, i){ return '<div class="rise" data-p style="position:relative;animation-delay:'+Math.min(i,8)*60+'ms"><div class="pl" style="animation-delay:'+Math.min(i,8)*70+'ms">'+qb(p)+ph(p)+'</div><div class="nm">'+esc2(p.name)+'</div><div class="rw">'+pr(p)+box(p)+'</div></div>'; }).join('')+'</div>'; },
     cinematic: function(L){ return '<div class="cn-h">'+(LOGO?'<img class="lg" src="'+esc2(LOGO)+'" alt="">':'')+'</div><div class="cn">'+L.map(function(p){ return '<div data-p>'+qb(p)+ph(p)+'<div class="ov"><div><b>'+esc2(p.name)+'</b><br>'+pr(p)+'</div>'+box(p)+'</div></div>'; }).join('')+'</div>'; },
     heart_flip: function(L){ return '<p class="hintl">اضغط الصنف عشان ينقلب ويوريك التفاصيل</p><div class="hf">'+L.map(function(p){ return '<div data-p><div class="fl" data-flip>'+'<div class="fa">'+qb(p)+ph(p)+'<b>'+esc2(p.name)+'</b></div><div class="ba"><b>'+esc2(p.name)+'</b>'+(p.desc?'<small>'+esc2(p.desc)+'</small>':'')+pr(p)+box(p)+'</div></div></div>'; }).join('')+'</div>'; },
     vertical_story: function(L){ return '<div class="vs-dots" id="vsd">'+L.map(function(_, i){ return '<i class="'+(i?'':'on')+'"></i>'; }).join('')+'</div><div class="vs">'+L.map(function(p){ return '<section data-p>'+qb(p)+ph(p)+'<h3>'+esc2(p.name)+'</h3>'+(p.desc?'<small>'+esc2(p.desc)+'</small>':'')+'<div class="rw">'+pr(p)+box(p)+'</div></section>'; }).join('')+'</div>'; },
     rotating_shelf: function(L){ var m = L.slice(0, 8), n = m.length, z = Math.round(70 / Math.tan(Math.PI / Math.max(n, 3)));
       return '<div class="rs-s"><div class="rs" id="rs">'+m.map(function(p, i){ return '<div style="transform:rotateY('+(i*360/n)+'deg) translateZ('+z+'px)">'+img(p)+'</div>'; }).join('')+'</div></div><div class="rs-sh"></div><div class="rs-i" id="rsi" data-p></div><div class="nav2"><button type="button" data-rs="-1" aria-label="السابق">›</button><button type="button" data-rs="1" aria-label="التالي">‹</button></div>'
-        + (L.length > 8 ? '<div class="ls" style="margin-top:14px">'+L.slice(8).map(li).join('')+'</div>' : ''); },
-    live_mosaic: function(L){ return '<p class="hintl">اضغط أي مربع يكبر ويطلع زر الإضافة</p><div class="mz">'+L.map(function(p){ return '<div data-mz data-p>'+qb(p)+ph(p)+'<span class="lb">'+esc2(p.name)+'</span><div class="more"><div><b>'+esc2(p.name)+'</b><br>'+pr(p)+'</div>'+box(p)+'</div></div>'; }).join('')+'</div>'; },
+        + (L.length > 8 ? '<div class="ls" style="margin-top:14px">'+L.slice(8).map(function(p, i){ return li(p, i); }).join('')+'</div>' : ''); },
+    live_mosaic: function(L){ return '<div class="mz">'+L.map(function(p, i){ return '<div class="rise" data-p style="animation-delay:'+Math.min(i,8)*60+'ms">'+qb(p)+ph(p)+'<div class="more"><div class="nm">'+esc2(p.name)+pr(p)+'</div>'+box(p)+'</div></div>'; }).join('')+'</div>'; },
     radial_dial: function(L){ var n = L.length;
       return '<div class="rd-t" id="rdt" data-p></div><div class="rd-w" id="rdw"><div class="rd-p"></div><div class="rd" id="rd">'+L.map(function(p, i){ var a = i*360/n; return '<div style="transform:rotate('+a+'deg) translateY(-190px) rotate('+(-a)+'deg)">'+img(p)+'</div>'; }).join('')+'</div></div><p class="hintl">دوّر العجلة بإصبعك</p>'; }
   };
-  function li(p){ return '<div class="li" data-p>'+qb(p)+ph(p)+'<div class="t">'+esc2(p.name)+(p.desc?'<small>'+esc2(p.desc)+'</small>':'')+'</div>'+pr(p)+box(p)+'</div>'; }
+  function li(p, i){ return '<div class="li rise" data-p style="animation-delay:'+Math.min(i||0,8)*50+'ms">'+qb(p)+ph(p)+'<div class="t">'+esc2(p.name)+(p.desc?'<small>'+esc2(p.desc)+'</small>':'')+'</div>'+pr(p)+box(p)+'</div>'; }
   function after(L){
     timers.forEach(clearInterval); timers = []; spin = 0;
-    var c3 = document.getElementById('c3');
-    if (c3) { var n = Math.min(L.length, 8), ang = 0, drag = null, auto = true;
-      var paint = function(){ c3.style.transform = 'rotateY('+ang+'deg)'; };
-      timers.push(setInterval(function(){ if (auto) { ang -= .35; paint(); } }, 16));
-      c3.parentNode.addEventListener('pointerdown', function(e){ drag = e.clientX; auto = false; });
-      addEventListener('pointermove', function(e){ if (drag == null) return; ang += (e.clientX - drag) * .5; drag = e.clientX; paint(); });
-      addEventListener('pointerup', function(){ if (drag != null) { drag = null; setTimeout(function(){ auto = true; }, 2500); } }); }
+    var cr = document.getElementById('cr');
+    if (cr) { var cards = cr.children, dots = document.querySelectorAll('#crd i'), cur = 0, hold = 0;
+      var mark = function(i){ cur = i; Array.prototype.forEach.call(cards, function(c, k){ c.classList.toggle('on', k === i); });
+        Array.prototype.forEach.call(dots, function(d, k){ d.classList.toggle('on', k === i); }); };
+      var nearest = function(){ var mid = cr.getBoundingClientRect().left + cr.clientWidth / 2, best = 0, bd = 1e9;
+        Array.prototype.forEach.call(cards, function(c, k){ var r = c.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid); if (d < bd) { bd = d; best = k; } }); return best; };
+      cr.addEventListener('scroll', function(){ var n = nearest(); if (n !== cur) mark(n); }, {passive:true});
+      cr.addEventListener('pointerdown', function(){ hold = Date.now(); });
+      timers.push(setInterval(function(){ if (document.hidden || Date.now() - hold < 5000 || cards.length < 2) return;
+        var next = cards[(cur + 1) % cards.length]; cr.scrollTo({left: next.offsetLeft - (cr.clientWidth - next.clientWidth) / 2, behavior: 'smooth'}); }, 3500)); }
     var rs = document.getElementById('rs');
     if (rs) { var m = L.slice(0, 8), info = document.getElementById('rsi');
       var show = function(){ var i = ((spin % m.length) + m.length) % m.length, p = m[i]; rs.style.transform = 'rotateY('+(-spin*360/m.length)+'deg)';
@@ -431,7 +444,6 @@
   document.addEventListener('click', function(e){
     if (e.target.closest('[data-a]')) return;
     var f = e.target.closest('[data-flip]'); if (f) { f.classList.toggle('on'); return; }
-    var m = e.target.closest('[data-mz]'); if (m) { var was = m.classList.contains('big'); Array.prototype.forEach.call(document.querySelectorAll('[data-mz]'), function(x){ x.classList.remove('big'); }); if (!was) m.classList.add('big'); return; }
     var r = e.target.closest('[data-rs]'); if (r) { spin += parseInt(r.dataset.rs, 10); var rs = document.getElementById('rs'); if (rs && rs.show) rs.show(); }
   });
   draw();

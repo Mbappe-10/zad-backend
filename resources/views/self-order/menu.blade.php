@@ -253,7 +253,7 @@
 (function(){
   var cart = {}, last = null, morph = false, api = @json(url('/api/v1/self-order/'.$token.'/orders'));
   var LOOK = @json($look), PREVIEW = @json($preview), LOGO = @json($logo);
-  var CATS = @json(collect($menu['categories'])->map(fn ($c) => ['name' => $c['name'], 'products' => collect($c['products'])->map(fn ($p) => ['id' => (string) $p['id'], 'name' => $p['name'], 'price' => (float) $p['price'], 'img' => $p['image_url'] ?? null, 'desc' => $p['description'] ?? ''])->values()])->values());
+  var CATS = @json($cats);
   var P = {}; CATS.forEach(function(c){ c.products.forEach(function(p){ P[p.id] = p; }); });
   var items = Array.prototype.slice.call(document.querySelectorAll('.item'));
   var fmt = function(n){ return (Math.round(n*100)/100).toString() + ' ر.س'; };

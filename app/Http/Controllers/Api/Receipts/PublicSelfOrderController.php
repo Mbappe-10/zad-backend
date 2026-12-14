@@ -32,8 +32,22 @@ class PublicSelfOrderController extends Controller
             $theme = (string) $request->query('theme', '');
         }
 
+        $menu = $this->orders->menu($store);
+        // The looks draw the menu in the browser from this list.
+        $cats = collect($menu['categories'])->map(fn (array $c) => [
+            'name' => $c['name'],
+            'products' => collect($c['products'])->map(fn (array $p) => [
+                'id' => (string) $p['id'],
+                'name' => $p['name'],
+                'price' => (float) $p['price'],
+                'img' => $p['image_url'] ?? null,
+                'desc' => (string) ($p['description'] ?? ''),
+            ])->values()->all(),
+        ])->values()->all();
+
         $response = response()->view('self-order.menu', [
-            'menu' => $this->orders->menu($store),
+            'menu' => $menu,
+            'cats' => $cats,
             'logo' => $this->pager->storeLogo($store),
             'token' => $token,
             'c' => $this->orders->palette($store, $theme),

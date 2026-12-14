@@ -185,7 +185,7 @@ final class CashierAccountTest extends TestCase
         $store = Store::query()->where('name_ar', 'محل المانيكا')->firstOrFail();
         $this->app['auth']->forgetGuards();
         Sanctum::actingAs($user);
-        $category = \App\Models\Category::query()->create(['name_ar' => 'مشروبات', 'slug' => 'drinks-standalone', 'is_active' => true]);
+        $category = \App\Models\Category::query()->create(['name_ar' => 'مشروبات', 'name_en' => 'Drinks', 'slug' => 'drinks-standalone', 'is_active' => true]);
         $id = $this->postJson('/api/v1/app/family/products', ['name_ar' => 'قهوة باردة', 'price' => 11, 'category_id' => $category->id,
             'preparation_minutes' => 5, 'package_size' => 'small', 'is_available' => true])->assertCreated()->json('data.id');
         $this->assertSame('active', \App\Models\Product::query()->find($id)->status);

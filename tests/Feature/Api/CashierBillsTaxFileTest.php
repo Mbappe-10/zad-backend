@@ -172,7 +172,8 @@ final class CashierBillsTaxFileTest extends TestCase
         foreach (['00-الملخص/ملخص-الفترة.pdf' => 'summary', '01-إقرار-ضريبة-القيمة-المضافة/نموذج-الإقرار.pdf' => 'vat',
             '02-الفواتير/الفواتير.pdf' => 'invoices', '08-المشتريات/فواتير-المشتريات.pdf' => 'purchases',
             '05-القيود-المحاسبية/دفتر-اليومية-وميزان-المراجعة.xlsx' => 'journal', '01-إقرار-ضريبة-القيمة-المضافة/نموذج-الإقرار.xlsx' => 'vatx'] as $f => $tag) {
-            fwrite(STDERR, "\nTAXFILE {$tag} ".base64_encode((string) $zip->getFromName($f))."\n");
+            @mkdir(base_path('storage/taxfile-samples'), 0775, true);
+            file_put_contents(base_path('storage/taxfile-samples/'.$tag.'.'.pathinfo($f, PATHINFO_EXTENSION)), (string) $zip->getFromName($f));
         }
         $index = json_decode((string) $zip->getFromName('الفهرس.json'), true);
         $this->assertSame(hash('sha256', (string) $zip->getFromName('02-الفواتير/الفواتير.pdf')), $index['files']['02-الفواتير/الفواتير.pdf']);

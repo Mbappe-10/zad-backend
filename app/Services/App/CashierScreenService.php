@@ -207,8 +207,7 @@ class CashierScreenService
             }
         }
         $hidden = array_map('intval', (array) $menu['hidden_product_ids']);
-        $products = Product::query()->where('store_id', $store->id)->whereNull('deleted_at')
-            ->where('status', 'active')->where('is_available', true)
+        $products = $this->shopProducts($store)->where('is_available', true)
             ->whereNotIn('id', $hidden ?: [0])->orderBy('id')->get();
         $items = $products->map(fn (Product $p) => $this->productPayload($p))->filter(
             fn ($p) => ! ($menu['hide_sold_out'] && $p['sold_out'])
@@ -306,11 +305,11 @@ class CashierScreenService
     /** Categories that have active products, for picking a screen's share of the wall. */
     public function storeCategories(Store $store): array
     {
-        $ids = Product::query()->where('store_id', $store->id)->whereNull('deleted_at')->where('status', 'active')
+        $ids = $this->shopProducts($store)
             ->whereNotNull('category_id')->distinct()->pluck('category_id');
         $rows = Category::query()->whereIn('id', $ids)->get(['id', 'name_ar'])
             ->map(fn ($c) => ['id' => (int) $c->id, 'name' => (string) $c->name_ar])->values()->all();
-        if (Product::query()->where('store_id', $store->id)->whereNull('deleted_at')->where('status', 'active')->whereNull('category_id')->exists()) {
+        if ($this->shopProducts($store)->whereNull('category_id')->exists()) {
             $rows[] = ['id' => 0, 'name' => 'منتجات'];
         }
 
@@ -464,6 +463,18 @@ class CashierScreenService
         return $chosen->map(fn ($p) => $p + [
             'badge' => (string) ($badges[(string) $p['id']] ?? $badges[$p['id']] ?? ''),
         ])->values()->all();
+    }
+
+    /**
+     * Products the shop sells in store: the same list the cashier shows. Market approval («pending») is about the
+     * online market only, so it must not hide a product from the shop's own menu screens. Archived, deleted and
+     * partner families' products (sold through «منتجات الأسر») stay out.
+     */
+    public function shopProducts(Store $store): \Illuminate\Database\Eloquent\Builder
+    {
+        return Product::query()->where('store_id', $store->id)->whereNull('deleted_at')
+            ->whereNotIn('status', ['archived', 'rejected'])
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('products', 'partner_family_product_id'), fn ($q) => $q->whereNull('partner_family_product_id'));
     }
 
     public function productPayload(Product $p): array

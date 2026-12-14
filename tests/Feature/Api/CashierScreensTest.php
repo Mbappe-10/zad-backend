@@ -55,6 +55,24 @@ class CashierScreensTest extends TestCase
         ], $extra));
     }
 
+    public function test_menu_shows_what_the_cashier_sells_even_while_market_approval_is_pending(): void
+    {
+        FamilyCashierGrant::query()->create([
+            'productive_family_id' => $this->family->id, 'source' => 'owner_grant',
+            'starts_at' => now()->subMinute(), 'ends_at' => now()->addDays(30),
+        ]);
+        $this->product('لاتيه', 18, ['status' => 'pending', 'images' => ['products/latte.jpg']]);
+        $this->product('قديم', 9, ['status' => 'archived']);
+
+        $data = $this->getJson('/api/v1/app/family/cashier/menu')->assertOk()->json('data');
+        $this->assertSame(['لاتيه'], collect($data['products'])->pluck('name')->all());
+        $names = collect($data['preview']['categories'])->flatMap(fn ($c) => collect($c['products'])->pluck('name'))->all();
+        $this->assertSame(['لاتيه'], $names);
+        // The show is never empty when the shop has something to sell.
+        $this->assertSame('لاتيه', $data['preview']['showcase'][0]['name']);
+        $this->assertStringStartsWith('http', (string) $data['preview']['showcase'][0]['image_url']);
+    }
+
     public function test_screen_pairs_with_a_code_shows_the_designed_menu_and_the_receipt_after_payment(): void
     {
         $a = $this->product('حبحبوه', 25);

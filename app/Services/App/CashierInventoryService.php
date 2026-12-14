@@ -153,6 +153,8 @@ class CashierInventoryService
                     'name' => $p->name_ar,
                     'price' => (float) $p->price,
                     'image' => is_array($p->images) ? ($p->images[0] ?? null) : null,
+                    // Same full link the cashier uses: a stored path alone does not open in the browser.
+                    'image_url' => app(CashierScreenService::class)->productPayload($p)['image_url'] ?? null,
                     'cashier_only' => (bool) $p->cashier_only,
                     'track_stock' => (bool) $p->track_stock,
                     'stock' => $p->track_stock ? (int) $p->stock_quantity : null,

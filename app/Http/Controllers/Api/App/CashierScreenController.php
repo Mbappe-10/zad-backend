@@ -129,7 +129,7 @@ class CashierScreenController extends Controller
     public function menu(Request $request): JsonResponse
     {
         $store = $this->ownerStore($request, 'menu');
-        $products = Product::query()->where('store_id', $store->id)->whereNull('deleted_at')->where('status', 'active')->orderBy('id')->get();
+        $products = $this->screens->shopProducts($store)->orderBy('id')->get();
 
         return response()->json(['data' => [
             'enabled' => $this->screens->enabled($store),

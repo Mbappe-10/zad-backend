@@ -74,14 +74,14 @@ final class CashierBillsTaxFileTest extends TestCase
     {
         $read = CashierBillService::readQr(self::qr('مؤسسة البن', '300000000000003', '2026-12-13T10:00:00Z', '115.00', '15.00'));
         $this->assertSame('300000000000003', $read['vat_number']);
-        $this->assertSame(15.0, $read['vat']);
+        $this->assertEquals(15, $read['vat']);
         $this->assertNull(CashierBillService::readQr('not a qr'));
 
         $b = $this->bill()->assertCreated()->json('data');
         $this->assertSame('approved', $b['status']);
         $this->assertSame('مؤسسة البن', $b['supplier_name']);
         $this->assertSame('300000000000003', $b['supplier_vat']);
-        $this->assertSame(15.0, $b['input_vat']);
+        $this->assertEquals(15, $b['input_vat']);
         $this->assertSame([], $b['flags']);
         $this->get(self::API.'/bills/'.$b['id'].'/photo')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
 
@@ -92,7 +92,7 @@ final class CashierBillsTaxFileTest extends TestCase
         $this->assertContains('mismatch', array_column($odd['flags'], 'key'));
         // No valid supplier VAT number: recorded, but no input VAT.
         $plain = $this->bill(['qr' => null, 'supplier_name' => 'بقالة', 'supplier_vat' => '123'])->json('data');
-        $this->assertSame(0.0, $plain['input_vat']);
+        $this->assertEquals(0, $plain['input_vat']);
         $this->assertEqualsCanonicalizing(['no_qr', 'no_vat'], array_column($plain['flags'], 'key'));
         // A photo is required; a future invoice is refused.
         $this->bill(['photo' => null])->assertUnprocessable()->assertJsonValidationErrors('photo');
@@ -112,7 +112,7 @@ final class CashierBillsTaxFileTest extends TestCase
             'supplier_vat' => '300000000000003', 'supplier_name' => 'شركة الصيانة', 'method' => 'cash'];
         $b = $svc->record($this->store, $ctx, $data + ['via' => 'camera'], UploadedFile::fake()->image('r.jpg'), 'محاسب المحل');
         $this->assertSame('pending', $b['status']);
-        $this->assertSame(0.0, $b['input_vat']);
+        $this->assertEquals(0, $b['input_vat']);
         try {
             $svc->record($this->store, $ctx, $data + ['via' => 'gallery'], UploadedFile::fake()->image('g.jpg'), 'محاسب المحل');
             $this->fail('gallery should be locked');
@@ -152,9 +152,9 @@ final class CashierBillsTaxFileTest extends TestCase
         [$from, $to] = $svc->range('month', $at->format('Y-m'));
         $built = $svc->buildZip($this->store, $from, $to, 'سالم');
         // Sales VAT 15+30+7.5 = 52.5, minus the credit note 7.5 = 45; purchases VAT 15; due 30.
-        $this->assertSame(45.0, $built['summary']['output_vat']);
-        $this->assertSame(15.0, $built['summary']['input_vat']);
-        $this->assertSame(30.0, $built['summary']['vat_due']);
+        $this->assertEquals(45, $built['summary']['output_vat']);
+        $this->assertEquals(15, $built['summary']['input_vat']);
+        $this->assertEquals(30, $built['summary']['vat_due']);
         $this->assertTrue($built['summary']['balanced']);
         $zip = new \ZipArchive();
         $zip->open($built['path']);

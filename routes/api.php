@@ -1728,6 +1728,10 @@ $zadCashierShared = function (): void {
     Route::get('/self-orders', [\App\Http\Controllers\Api\App\CashierSelfOrderController::class, 'index'])->middleware('throttle:240,1');
     Route::patch('/self-orders/{order}', [\App\Http\Controllers\Api\App\CashierSelfOrderController::class, 'update'])->whereNumber('order')->middleware('throttle:120,1');
     Route::put('/self-orders/settings', [\App\Http\Controllers\Api\App\CashierSelfOrderController::class, 'settings'])->middleware('throttle:30,1');
+    // Employees with the «bills» permission photograph purchase and expense bills (from their account or a shop device).
+    Route::get('/bills', [\App\Http\Controllers\Api\App\CashierBillController::class, 'index']);
+    Route::post('/bills', [\App\Http\Controllers\Api\App\CashierBillController::class, 'store'])->middleware('throttle:60,1');
+    Route::get('/bills/{bill}/photo', [\App\Http\Controllers\Api\App\CashierBillController::class, 'photo'])->whereNumber('bill')->middleware('throttle:240,1');
     Route::get('/attendance', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'attendance']);
     Route::get('/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'expenses']);
     Route::post('/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'storeExpense'])->middleware('throttle:60,1');

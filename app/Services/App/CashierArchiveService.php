@@ -684,7 +684,7 @@ class CashierArchiveService
         $progress(88, 'القيود المحاسبية');
         $chart = [['رقم الحساب', 'اسم الحساب', 'النوع']];
         foreach (self::ACCOUNTS as $acc => $name) {
-            $chart[] = [$acc, $name, match ($acc[0]) { '1' => 'أصول', '2' => 'خصوم', '4' => 'إيرادات', default => 'مصروفات' }];
+            $chart[] = [$acc, $name, match (((string) $acc)[0]) { '1' => 'أصول', '2' => 'خصوم', '4' => 'إيرادات', default => 'مصروفات' }];
         }
         $addString('05-القيود-المحاسبية/دفتر-اليومية-وميزان-المراجعة.xlsx', PartnerXlsx::build([
             'دفتر اليومية' => $journal, 'ميزان المراجعة' => $tbRows, 'دليل الحسابات' => $chart,

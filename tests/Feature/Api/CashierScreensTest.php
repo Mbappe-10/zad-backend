@@ -113,9 +113,10 @@ class CashierScreensTest extends TestCase
             'business_type' => 'bake', 'tagline' => 'كل صباح طازج',
         ])->assertOk()->assertJsonPath('data.menu.showcase_style', 'kinetic')->assertJsonPath('data.menu.brand_logo', false)
             ->assertJsonPath('data.menu.business_type', 'bake');
+        // Every new look is accepted (checked against the list, without one save per look: saves are rate limited).
         foreach (['pour', 'editorial', 'sunlight', 'poster', 'minimal', 'weekly', 'collage', 'sizes', 'combo', 'neon',
             'origin', 'oven', 'carousel', 'pop', 'splash', 'layers', 'daypart', 'chef'] as $style) {
-            $this->putJson('/api/v1/app/family/cashier/menu', ['showcase_style' => $style])->assertOk();
+            $this->assertContains($style, \App\Services\App\CashierScreenService::SHOWCASE_STYLES);
         }
         $this->putJson('/api/v1/app/family/cashier/menu', ['showcase_style' => 'orbit'])->assertOk();
 

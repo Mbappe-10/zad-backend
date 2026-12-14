@@ -505,6 +505,17 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/cashier/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'storeExpense'])->middleware('throttle:60,1');
         Route::delete('/cashier/expenses/{expense}', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'deleteExpense'])->whereNumber('expense');
         Route::get('/cashier/profit', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'profit'])->middleware('throttle:30,1');
+        // «فواتير المشتريات والمصروفات» (photographed) and «الملف الضريبي والمحاسبي».
+        Route::get('/cashier/bills', [\App\Http\Controllers\Api\App\CashierBillController::class, 'index']);
+        Route::post('/cashier/bills', [\App\Http\Controllers\Api\App\CashierBillController::class, 'store'])->middleware('throttle:60,1');
+        Route::put('/cashier/bills/settings', [\App\Http\Controllers\Api\App\CashierBillController::class, 'settings'])->middleware('throttle:20,1');
+        Route::post('/cashier/bills/{bill}/decision', [\App\Http\Controllers\Api\App\CashierBillController::class, 'decide'])->whereNumber('bill')->middleware('throttle:60,1');
+        Route::get('/cashier/bills/{bill}/photo', [\App\Http\Controllers\Api\App\CashierBillController::class, 'photo'])->whereNumber('bill')->middleware('throttle:240,1');
+        Route::get('/cashier/tax-file', [\App\Http\Controllers\Api\App\CashierArchiveController::class, 'status']);
+        Route::post('/cashier/tax-file/jobs', [\App\Http\Controllers\Api\App\CashierArchiveController::class, 'request'])->middleware('throttle:10,1');
+        Route::get('/cashier/tax-file/jobs/{job}', [\App\Http\Controllers\Api\App\CashierArchiveController::class, 'job'])->whereNumber('job');
+        Route::get('/cashier/tax-file/jobs/{job}/link', [\App\Http\Controllers\Api\App\CashierArchiveController::class, 'link'])->whereNumber('job')->middleware('throttle:30,1');
+        Route::get('/cashier/tax-file/jobs/{job}/file', [\App\Http\Controllers\Api\App\CashierArchiveController::class, 'file'])->whereNumber('job')->middleware('throttle:10,1');
         Route::get('/cashier/supply', [\App\Http\Controllers\Api\App\CashierSupplyController::class, 'overview']);
         Route::post('/cashier/suppliers', [\App\Http\Controllers\Api\App\CashierSupplyController::class, 'saveSupplier'])->middleware('throttle:60,1');
         Route::patch('/cashier/suppliers/{supplier}', [\App\Http\Controllers\Api\App\CashierSupplyController::class, 'saveSupplier'])->whereNumber('supplier');

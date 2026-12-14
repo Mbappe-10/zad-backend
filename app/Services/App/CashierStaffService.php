@@ -37,6 +37,7 @@ class CashierStaffService
         'supply' => 'استلام التوريد واعتماده',
         'online' => 'اعتماد العرض في المتجر الأونلاين',
         'menu' => 'إدارة المنيو وشاشات العرض',
+        'bills' => 'تسجيل فواتير المشتريات والمصروفات (بتصويرها)',
     ];
 
     public const ROLES = [
@@ -46,6 +47,7 @@ class CashierStaffService
         'supply_keeper' => ['label' => 'استلام توريد', 'permissions' => ['supply', 'inventory']],
         'online_manager' => ['label' => 'مسؤول المتجر الأونلاين', 'permissions' => ['online']],
         'menu_manager' => ['label' => 'مسؤول المنيو', 'permissions' => ['menu']],
+        'purchaser' => ['label' => 'محاسب / مسؤول المشتريات', 'permissions' => ['bills']],
         'supervisor' => ['label' => 'مشرفة', 'permissions' => ['sell', 'discount', 'refund', 'packaging', 'inventory', 'reports', 'approve']],
     ];
 

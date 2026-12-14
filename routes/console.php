@@ -236,3 +236,26 @@ Artisan::command('partners:archive-expire', function (): void {
     $this->info('expired: '.app(\App\Services\Partners\PartnerArchiveService::class)->expire());
 })->purpose('Deletes prepared archive files past their keep date');
 Schedule::command('partners:archive-expire')->dailyAt('03:10')->timezone('Asia/Riyadh')->withoutOverlapping(30);
+
+
+// «الملف الضريبي والمحاسبي» of cashier shops: built in the scheduler's process, low priority; quarterly
+// files are queued for every shop that sold, and files past their keep date are deleted (records stay).
+Artisan::command('cashier:tax-file-work {--max=3}', function (): void {
+    if (function_exists('proc_nice')) {
+        @proc_nice(19);
+    }
+    @ini_set('memory_limit', '1024M');
+    $n = app(\App\Services\App\CashierArchiveService::class)->work((int) $this->option('max'));
+    if ($n > 0) {
+        $this->info("tax files built: {$n}");
+    }
+})->purpose('Builds queued cashier tax files in the background');
+Schedule::command('cashier:tax-file-work')->everyMinute()->withoutOverlapping(120)->runInBackground();
+Artisan::command('cashier:tax-file-quarterly', function (): void {
+    $this->info('queued: '.app(\App\Services\App\CashierArchiveService::class)->queueQuarterly());
+})->purpose('Queues the quarterly tax file for every cashier shop that sold');
+Schedule::command('cashier:tax-file-quarterly')->dailyAt('02:40')->timezone('Asia/Riyadh')->withoutOverlapping(30);
+Artisan::command('cashier:tax-file-expire', function (): void {
+    $this->info('expired: '.app(\App\Services\App\CashierArchiveService::class)->expire());
+})->purpose('Deletes cashier tax files past their keep date');
+Schedule::command('cashier:tax-file-expire')->dailyAt('03:20')->timezone('Asia/Riyadh')->withoutOverlapping(30);

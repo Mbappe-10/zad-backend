@@ -212,4 +212,40 @@ class PartnerArchivePdf
         $pdf->WriteHTML($html, \Mpdf\HTMLParserMode::HTML_BODY);
         $pdf->Output($path, \Mpdf\Output\Destination::FILE);
     }
+
+    /**
+     * Photographed documents (supplier invoices, expense receipts): a cover, then each photo with its details,
+     * two to a page, in the order given (oldest to newest).
+     *
+     * @param iterable<array{rows: array<int, array{0: string, 1: string}>, image: ?string}> $items image = local file path
+     */
+    public function photos(string $path, string $title, array $cover, ?string $note, iterable $items): int
+    {
+        $pdf = $this->mpdf($title);
+        $pdf->WriteHTML($this->cover($title, $cover, $note), \Mpdf\HTMLParserMode::HTML_BODY);
+        $n = 0;
+        foreach ($items as $it) {
+            if ($n % 2 === 0) {
+                $pdf->AddPage();
+            }
+            $html = '<div style="border:0.4pt solid #999;padding:5px;margin-bottom:6px;page-break-inside:avoid">'
+                .'<table style="width:100%;border-collapse:collapse">';
+            foreach ($it['rows'] as [$k, $v]) {
+                $html .= '<tr><td style="width:28%;background:#f3f3f3;border:0.3pt solid #ccc;padding:2px 4px;font-size:7.5pt;font-weight:bold">'.e($k)
+                    .'</td><td style="border:0.3pt solid #ccc;padding:2px 4px;font-size:7.5pt">'.e((string) $v).'</td></tr>';
+            }
+            $html .= '</table>';
+            $html .= ! empty($it['image']) && is_file($it['image'])
+                ? '<div style="text-align:center;margin-top:4px"><img src="'.e($it['image']).'" style="max-height:95mm;max-width:180mm" /></div>'
+                : '<div style="text-align:center;color:#999;padding:20px">الصورة غير متاحة</div>';
+            $pdf->WriteHTML($html.'</div>', \Mpdf\HTMLParserMode::HTML_BODY);
+            $n++;
+        }
+        if ($n === 0) {
+            $pdf->WriteHTML('<p>لا توجد مستندات في هذه الفترة.</p>', \Mpdf\HTMLParserMode::HTML_BODY);
+        }
+        $pdf->Output($path, \Mpdf\Output\Destination::FILE);
+
+        return $n;
+    }
 }

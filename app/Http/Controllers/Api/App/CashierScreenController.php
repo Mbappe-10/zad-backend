@@ -186,6 +186,10 @@ class CashierScreenController extends Controller
             'dayparts.*.offer_price' => ['nullable', 'string', 'max:30'],
             'dayparts.*.offer_product_id' => ['nullable', 'integer'],
             'show_hot' => ['sometimes', 'boolean'],
+            'brand_show' => ['sometimes', 'boolean'],
+            'brand_logo' => ['sometimes', 'boolean'],
+            'brand_tagline' => ['sometimes', 'boolean'],
+            'business_type' => ['sometimes', Rule::in(CashierScreenService::BUSINESS_TYPES)],
         ]);
         foreach (['tagline', 'offer_title', 'offer_text', 'offer_price', 'ticker'] as $k) {
             if (array_key_exists($k, $data) && $data[$k] === null) {

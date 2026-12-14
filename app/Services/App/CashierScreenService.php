@@ -255,6 +255,8 @@ class CashierScreenService
         }
 
         $publicWeb = rtrim((string) config('zad_runtime.public_web_url', 'https://zad-sync-sa.onrender.com'), '/');
+        // A standalone cashier has no store in the Zad Sync market: no «اطلب من جوالك» delivery QR, only self-order.
+        $marketStore = ! CashierAccountService::isCashierOnly($store);
 
         return [
             'store' => [
@@ -268,14 +270,14 @@ class CashierScreenService
             'offer_product' => $menu['offer_product_id'] ? $items->firstWhere('id', (int) $menu['offer_product_id']) : null,
             'hero_product' => $menu['hero_product_id'] ? $items->firstWhere('id', (int) $menu['hero_product_id']) : ($items->first() ?: null),
             // Always shown: customers can order online later and Zad Sync delivers to their door.
-            'zad' => [
+            'zad' => $marketStore ? [
                 'store_url' => $publicWeb.'/stores/'.$store->id,
                 'title' => 'اطلب من جوالك',
                 'text' => 'امسح وافتح المتجر في زاد سينك — نوصّلك لين باب بيتك',
-            ],
+            ] : null,
             // Self-service at the counter: scan, order, pay at the cashier (Cashier Zad Pro).
             'self_order' => in_array($screen['qr'], ['both', 'self'], true) ? $this->selfOrder($store) : null,
-            'show_online_qr' => in_array($screen['qr'], ['both', 'online'], true),
+            'show_online_qr' => $marketStore && in_array($screen['qr'], ['both', 'online'], true),
             // Per-screen behaviour; times are synced to the server clock so a wall of screens moves together.
             'screen' => $screen,
             'daypart' => $daypart['name'] ?? null,

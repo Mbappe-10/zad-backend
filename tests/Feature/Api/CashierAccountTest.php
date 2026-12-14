@@ -149,6 +149,31 @@ final class CashierAccountTest extends TestCase
         $this->googleCashier('partner@example.com')->assertStatus(409);
     }
 
+    public function test_standalone_cashier_turns_self_order_on_and_its_menu_has_no_market_qr(): void
+    {
+        $this->register()->assertCreated();
+        $user = User::query()->where('email', 'salem@example.com')->firstOrFail();
+        $store = Store::query()->where('name_ar', 'محل المانيكا')->firstOrFail();
+        \App\Models\Product::query()->forceCreate([
+            'store_id' => $store->id, 'name_ar' => 'قهوة باردة', 'price' => 11, 'status' => 'pending',
+            'is_available' => true, 'preparation_minutes' => 5, 'package_size' => 'small',
+        ]);
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($user);
+
+        // No market store, but the counter sells: self-order switches on (it used to snap back off).
+        $this->putJson('/api/v1/app/family/cashier/self-orders/settings', ['enabled' => true])->assertOk()
+            ->assertJsonPath('data.enabled', true);
+        $url = $this->getJson('/api/v1/app/family/cashier/self-orders')->assertOk()->json('data.url');
+        $this->assertNotEmpty($url);
+
+        // The menu screens show only the self-order QR, never «اطلب من جوالك» (there is no market store).
+        $feed = $this->getJson('/api/v1/app/family/cashier/menu')->assertOk()->json('data.preview');
+        $this->assertNull($feed['zad']);
+        $this->assertFalse($feed['show_online_qr']);
+        $this->assertSame($url, $feed['self_order']['url']);
+    }
+
     public function test_standalone_owner_manages_the_account_one_address_and_pin(): void
     {
         $this->register()->assertCreated();

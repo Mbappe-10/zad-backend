@@ -65,7 +65,10 @@ class CashierSelfOrderService
 
     public function available(Store $store): bool
     {
-        if (! $this->ready() || ! ($store->self_order_enabled ?? true) || $store->status !== 'active') {
+        // A standalone cashier («كاشير مستقل») has no market store (status cashier_only) but sells at its counter,
+        // so self-order works for it too.
+        $open = in_array($store->status, ['active', CashierAccountService::STORE_STATUS], true);
+        if (! $this->ready() || ! ($store->self_order_enabled ?? true) || ! $open) {
             return false;
         }
 

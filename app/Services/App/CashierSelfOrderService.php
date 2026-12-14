@@ -36,7 +36,51 @@ class CashierSelfOrderService
         'olive' => ['#F6F8F3', '#1D2A1F', '#6F7D6C', '#5F8A4E', '#C9B26B', '#FFFFFF', '#E3EADC'],
         'rose' => ['#FFF7F6', '#2B1518', '#8F6F72', '#C0717A', '#E7B6A0', '#FFFFFF', '#F5E2E0'],
         'teal' => ['#F3FBFA', '#0C2A2A', '#5F7C7B', '#0FA3A3', '#6FE0C8', '#06302F', '#DCEFED'],
+        // The ten colours of the gold store looks.
+        'gold_black' => ['#0F0E0C', '#F5ECD8', '#A99F8A', '#D4A64A', '#F0CF7E', '#141109', '#2A261F'],
+        'royal_navy' => ['#0D1B33', '#EEF2FA', '#9AA7BF', '#F2C14E', '#FFD97A', '#0D1B33', '#22365A'],
+        'burgundy' => ['#2A0D14', '#FBE9EC', '#C9A2AA', '#E9B6A0', '#F6D3C2', '#2A0D14', '#43202A'],
+        'emerald' => ['#F2F7F3', '#10241A', '#5E7466', '#167A4A', '#3DB57A', '#FFFFFF', '#DCE8DF'],
+        'amber' => ['#FFF6EA', '#2B1A08', '#8C7358', '#D9741A', '#F2A65A', '#FFFFFF', '#F1DFC8'],
+        'rose_lux' => ['#FFF1F3', '#3A1020', '#8F6A75', '#C2416B', '#E58BA6', '#FFFFFF', '#F3D9DF'],
+        'neon_night' => ['#0B0716', '#F2ECFF', '#A79CC4', '#22E3C5', '#7C5CFF', '#0B0716', '#241B3D'],
+        'desert' => ['#F6ECD9', '#2D220F', '#86765A', '#A6762B', '#D2A35A', '#FFFFFF', '#E6D7BA'],
+        'minimal' => ['#FFFFFF', '#16161A', '#6E6E76', '#16161A', '#4A4A52', '#FFFFFF', '#E7E7EA'],
+        'sea_mint' => ['#EAFAF7', '#0C2A2A', '#5F7C7B', '#0F8F87', '#46CDB8', '#FFFFFF', '#CDEBE6'],
     ];
+
+    /** The customer's menu look: the classic page, or one of ten gold store looks made for ordering at the counter. */
+    public const LOOKS = ['classic', 'magazine', 'carousel_3d', 'bento_tilt', 'circular_plates', 'cinematic',
+        'heart_flip', 'vertical_story', 'rotating_shelf', 'live_mosaic', 'radial_dial'];
+
+    public function look(Store $store): string
+    {
+        $key = (string) ($store->self_order_look ?? '');
+
+        return in_array($key, self::LOOKS, true) ? $key : 'classic';
+    }
+
+    /** Signature that lets the owner's app open the menu as a preview (any look/colour, nothing is sent). */
+    public function previewSignature(Store $store): string
+    {
+        return substr(hash_hmac('sha256', 'self-order-preview:'.$this->token($store), (string) config('app.key')), 0, 24);
+    }
+
+    public function previewUrl(Store $store): string
+    {
+        return $this->url($store).'?pv='.$this->previewSignature($store);
+    }
+
+    /** The store for a preview link: works even while self-order is off, so the owner can design first. */
+    public function storeForPreview(string $token, string $signature): ?Store
+    {
+        if (! $this->ready() || preg_match('/^[A-Za-z0-9]{16,40}$/', $token) !== 1) {
+            return null;
+        }
+        $store = Store::query()->where('self_order_token', $token)->first();
+
+        return $store && hash_equals($this->previewSignature($store), $signature) ? $store : null;
+    }
 
     public function theme(Store $store): string
     {
@@ -46,11 +90,16 @@ class CashierSelfOrderService
     }
 
     /** @return array<string, string> */
-    public function palette(Store $store): array
+    public function palette(Store $store, ?string $theme = null): array
     {
-        [$bg, $ink, $mute, $acc, $acc2, $onAcc, $line] = self::THEMES[$this->theme($store)];
+        $key = $theme !== null && array_key_exists($theme, self::THEMES) ? $theme : $this->theme($store);
+        [$bg, $ink, $mute, $acc, $acc2, $onAcc, $line] = self::THEMES[$key];
+        // Cards, the cart sheet and inputs: white on light colours, a raised shade on dark ones (text stays readable).
+        $rgb = sscanf($bg, '#%02x%02x%02x');
+        $dark = (0.2126 * $rgb[0] + 0.7152 * $rgb[1] + 0.0722 * $rgb[2]) / 255 < 0.4;
+        $paper = $dark ? $line : '#FFFFFF';
 
-        return compact('bg', 'ink', 'mute', 'acc', 'acc2', 'onAcc', 'line');
+        return compact('bg', 'ink', 'mute', 'acc', 'acc2', 'onAcc', 'line', 'paper');
     }
 
     public function __construct(
@@ -177,7 +226,8 @@ class CashierSelfOrderService
     public function live(Store $store): array
     {
         if (! $this->ready()) {
-            return ['orders' => [], 'url' => null, 'enabled' => false, 'theme' => 'gold', 'themes' => array_keys(self::THEMES)];
+            return ['orders' => [], 'url' => null, 'enabled' => false, 'theme' => 'gold', 'themes' => array_keys(self::THEMES),
+                'look' => 'classic', 'looks' => self::LOOKS, 'preview_url' => null];
         }
         // Open orders: not paid yet, or paid but not handed over. A paid order stays
         // so the counter can still set its time and press "ready".
@@ -195,6 +245,9 @@ class CashierSelfOrderService
             'enabled' => $this->available($store),
             'theme' => $this->theme($store),
             'themes' => array_keys(self::THEMES),
+            'look' => $this->look($store),
+            'looks' => self::LOOKS,
+            'preview_url' => $this->previewUrl($store),
         ];
     }
 

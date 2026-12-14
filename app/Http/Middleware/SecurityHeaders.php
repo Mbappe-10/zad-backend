@@ -14,7 +14,14 @@ class SecurityHeaders
         $response = $next($request);
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('X-Frame-Options', 'DENY');
+        // Only the owner's signed self-order preview may sit in a frame, and only inside Zad Sync's own sites.
+        if ($response->headers->has('X-Zad-Preview-Frame')) {
+            $response->headers->remove('X-Zad-Preview-Frame');
+            $response->headers->set('Content-Security-Policy',
+                "frame-ancestors 'self' https://cashier.zadsync.com https://zadsync.com https://www.zadsync.com https://zad-sync-sa.onrender.com http://localhost:*");
+        } else {
+            $response->headers->set('X-Frame-Options', 'DENY');
+        }
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
         $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin');

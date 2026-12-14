@@ -18,16 +18,34 @@ class PublicSelfOrderController extends Controller
         private readonly CashierPagerService $pager,
     ) {}
 
-    public function menu(string $token): Response
+    public function menu(Request $request, string $token): Response
     {
-        $store = $this->orders->storeByToken($token);
+        // ?pv=<signature> is the owner's preview from the cashier: any look and colour, works while self-order
+        // is off, and the order button does not send.
+        $preview = is_string($request->query('pv')) ? $this->orders->storeForPreview($token, (string) $request->query('pv')) : null;
+        $store = $preview ?? $this->orders->storeByToken($token);
+        $look = $this->orders->look($store);
+        $theme = null;
+        if ($preview) {
+            $askLook = (string) $request->query('look', '');
+            $look = in_array($askLook, CashierSelfOrderService::LOOKS, true) ? $askLook : $look;
+            $theme = (string) $request->query('theme', '');
+        }
 
-        return response()->view('self-order.menu', [
+        $response = response()->view('self-order.menu', [
             'menu' => $this->orders->menu($store),
             'logo' => $this->pager->storeLogo($store),
             'token' => $token,
-            'c' => $this->orders->palette($store),
+            'c' => $this->orders->palette($store, $theme),
+            'look' => $look,
+            'preview' => $preview !== null,
         ])->header('X-Robots-Tag', 'noindex')->header('Cache-Control', 'no-store');
+        if ($preview) {
+            // Shown inside the owner's cashier (another origin) as a phone preview.
+            $response->header('X-Zad-Preview-Frame', '1');
+        }
+
+        return $response;
     }
 
     public function place(Request $request, string $token): JsonResponse

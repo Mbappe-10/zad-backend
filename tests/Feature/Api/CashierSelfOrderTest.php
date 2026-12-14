@@ -47,6 +47,37 @@ class CashierSelfOrderTest extends TestCase
         Sanctum::actingAs($owner);
     }
 
+    public function test_owner_picks_one_of_ten_looks_and_previews_it_signed_even_while_off(): void
+    {
+        $this->product('لاتيه', 14);
+        $token = $this->token();
+
+        // Saving a look (and a gold-store colour) shows it to customers.
+        $this->putJson(self::API.'/self-orders/settings', ['look' => 'heart_flip', 'theme' => 'gold_black'])->assertOk()
+            ->assertJsonPath('data.look', 'heart_flip')->assertJsonPath('data.theme', 'gold_black');
+        $this->get('/s/'.$token)->assertOk()->assertSee('"heart_flip"', false)->assertSee('#D4A64A', false)
+            ->assertHeader('X-Frame-Options', 'DENY');
+        $this->putJson(self::API.'/self-orders/settings', ['look' => 'spiral'])->assertUnprocessable();
+
+        // Every look renders with the shop's products.
+        foreach (\App\Services\App\CashierSelfOrderService::LOOKS as $look) {
+            $this->putJson(self::API.'/self-orders/settings', ['look' => $look])->assertOk();
+            $this->get('/s/'.$token)->assertOk()->assertSee('لاتيه');
+        }
+
+        // The owner's preview link: any look/colour, framed inside Zad Sync only, works while self-order is off.
+        $preview = $this->getJson(self::API.'/self-orders')->json('data.preview_url');
+        $this->assertStringContainsString('?pv=', $preview);
+        $this->putJson(self::API.'/self-orders/settings', ['enabled' => false])->assertOk();
+        $this->get('/s/'.$token)->assertNotFound();
+        $path = parse_url($preview, PHP_URL_PATH).'?'.parse_url($preview, PHP_URL_QUERY);
+        $page = $this->get($path.'&look=radial_dial&theme=sea_mint')->assertOk()
+            ->assertSee('"radial_dial"', false)->assertSee('#0F8F87', false)->assertSee('معاينة من الكاشير');
+        $this->assertNull($page->headers->get('X-Frame-Options'));
+        $this->assertStringContainsString('frame-ancestors', (string) $page->headers->get('Content-Security-Policy'));
+        $this->get('/s/'.$token.'?pv=wrongsignature0000000000')->assertNotFound();
+    }
+
     private function product(string $name, float $price, bool $available = true): Product
     {
         return Product::query()->forceCreate([

@@ -1775,6 +1775,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/staff')->gro
 Route::post('v1/app/cashier-account/register', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'register'])->middleware('throttle:5,1');
 Route::get('v1/app/cashier-account/offer', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'offer'])->middleware('throttle:60,1');
 Route::post('v1/app/cashier-account/login', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'login'])->middleware('throttle:10,1');
+// «إدارة الحساب» of a standalone cashier (owner only).
+Route::middleware(['auth:sanctum', 'throttle:60,1'])->prefix('v1/app/cashier-account/manage')->group(function (): void {
+    Route::get('/', [\App\Http\Controllers\Api\App\CashierAccountManageController::class, 'show']);
+    Route::patch('/', [\App\Http\Controllers\Api\App\CashierAccountManageController::class, 'update'])->middleware('throttle:20,1');
+    Route::post('/logo', [\App\Http\Controllers\Api\App\CashierAccountManageController::class, 'logo'])->middleware('throttle:10,1');
+});
 // «كاشير مستقل» with Google (/v1/app/auth/google, join_type=cashier), then the shop's data here.
 Route::post('v1/app/cashier-account/complete', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'complete'])
     ->middleware(['auth:sanctum', 'throttle:10,1']);

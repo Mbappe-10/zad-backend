@@ -20,6 +20,9 @@ class SocialAuthController extends Controller
 {
     private const PWA_URL = 'https://zad-sync-sa.onrender.com';
 
+    /** The standalone cashier's own address; its Google sign-in state ends in ".c" so it comes back here. */
+    private const CASHIER_URL = 'https://cashier.zadsync.com';
+
     private const REDIRECT_CACHE_PREFIX = 'google.redirect.auth.';
     public function __construct(
         private readonly GoogleIdentityVerifier $googleIdentity,
@@ -170,6 +173,7 @@ class SocialAuthController extends Controller
      */
     public function googleRedirect(Request $request): RedirectResponse
     {
+        $pwa = str_ends_with((string) $request->input('state', ''), '.c') ? self::CASHIER_URL : self::PWA_URL;
         try {
             $data = $request->validate([
                 'credential' => ['required', 'string'],
@@ -177,7 +181,7 @@ class SocialAuthController extends Controller
                     'required',
                     'string',
                     'max:180',
-                    'regex:/^(productive_family|driver|partner|cashier)\.[A-Za-z0-9_-]{32,128}$/',
+                    'regex:/^(productive_family|driver|partner|cashier)\.[A-Za-z0-9_-]{32,128}(\.c)?$/',
                 ],
             ]);
 
@@ -247,7 +251,7 @@ class SocialAuthController extends Controller
             );
 
             return redirect()->away(
-                self::PWA_URL
+                $pwa
                 .'/?google_auth_code='
                 .rawurlencode($code)
                 .'&google_auth_state='
@@ -256,12 +260,12 @@ class SocialAuthController extends Controller
         } catch (\Throwable $error) {
             // A partner whose Google email already belongs to another Zad account gets a clear reason.
             if ($error instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface && $error->getStatusCode() === 409) {
-                return redirect()->away(self::PWA_URL.'/?google_auth_error=account_conflict');
+                return redirect()->away($pwa.'/?google_auth_error=account_conflict');
             }
             report($error);
 
             return redirect()->away(
-                self::PWA_URL
+                $pwa
                 .'/?google_auth_error=google_sign_in_failed',
             );
         }
@@ -284,7 +288,7 @@ class SocialAuthController extends Controller
                 'required',
                 'string',
                 'max:180',
-                'regex:/^(productive_family|driver|partner|cashier)\.[A-Za-z0-9_-]{32,128}$/',
+                'regex:/^(productive_family|driver|partner|cashier)\.[A-Za-z0-9_-]{32,128}(\.c)?$/',
             ],
             'launch_session_token' => ['nullable', 'string', 'max:128'],
             'guest_session_id' => ['nullable', 'uuid', 'exists:app_guest_sessions,id'],

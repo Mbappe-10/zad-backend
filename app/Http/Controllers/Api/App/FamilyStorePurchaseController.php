@@ -66,8 +66,8 @@ class FamilyStorePurchaseController extends Controller
     {
         $family = $this->family($request);
         abort_unless($purchase->productive_family_id === $family->id, 404);
-        $request->validate(['given_id' => ['required', 'uuid', 'in:'.$purchase->given_id]]);
-        return response()->json(['data' => $this->purchases->webIntent($purchase)]);
+        $request->validate(['given_id' => ['required', 'uuid', 'in:'.$purchase->given_id], 'origin' => ['sometimes', 'nullable', 'string', 'max:80']]);
+        return response()->json(['data' => $this->purchases->webIntent($purchase, $request->input('origin'))]);
     }
 
     public function receipt(Request $request, FamilyStorePurchase $purchase): JsonResponse

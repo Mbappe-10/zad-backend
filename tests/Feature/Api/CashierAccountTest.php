@@ -148,4 +148,41 @@ final class CashierAccountTest extends TestCase
         ])->assertCreated();
         $this->googleCashier('partner@example.com')->assertStatus(409);
     }
+
+    public function test_standalone_owner_manages_the_account_one_address_and_pin(): void
+    {
+        $this->register()->assertCreated();
+        $user = User::query()->where('email', 'salem@example.com')->firstOrFail();
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($user);
+        $data = $this->getJson('/api/v1/app/cashier-account/manage')->assertOk()->json('data');
+        $this->assertSame('محل المانيكا', $data['store']['name']);
+        $this->assertSame('0551234567', $data['owner']['phone']);
+        $this->assertTrue($data['owner']['has_pin']);
+        $this->assertSame([], $data['invoices']);
+        $this->assertTrue($data['subscription']['trial']);
+
+        $this->patchJson('/api/v1/app/cashier-account/manage', ['vat_number' => '12'])->assertUnprocessable()->assertJsonValidationErrors(['vat_number']);
+        $this->patchJson('/api/v1/app/cashier-account/manage', [
+            'store_name' => 'كوفي ستارت', 'owner_name' => 'سالم الحربي', 'phone' => '0559998888', 'address' => 'مكة — الزاهر',
+            'vat_number' => '305844775563953', 'tax_trade_name' => 'مؤسسة سالم', 'pin' => '1357', 'pin_confirmation' => '1357',
+        ])->assertOk()->assertJsonPath('data.store.name', 'كوفي ستارت')->assertJsonPath('data.store.address', 'مكة — الزاهر');
+        $store = Store::query()->where('name_ar', 'كوفي ستارت')->firstOrFail();
+        $this->assertSame('305844775563953', $store->vat_number);
+        // The same address the receipt prints.
+        $this->getJson('/api/v1/app/family/cashier/receipt-style')->assertOk()->assertJsonPath('data.address', 'مكة — الزاهر');
+        $this->assertTrue($this->getJson('/api/v1/app/family/cashier')->assertOk()->json('data.cashier_only'));
+        // New phone + new PIN sign in on a shop device; the old PIN no longer does.
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/api/v1/app/cashier-account/login', ['phone' => '0559998888', 'pin' => '4821'])->assertStatus(422);
+        $this->postJson('/api/v1/app/cashier-account/login', ['phone' => '0559998888', 'pin' => '1357'])->assertOk();
+    }
+
+    public function test_account_management_is_only_for_a_standalone_cashier_and_payment_returns_to_its_site(): void
+    {
+        $plain = User::factory()->create();
+        Sanctum::actingAs($plain);
+        $this->getJson('/api/v1/app/cashier-account/manage')->assertForbidden();
+        $this->assertSame(['https://zad-sync-sa.onrender.com', 'https://cashier.zadsync.com'], \App\Services\App\FamilyStorePurchaseService::WEB_ORIGINS);
+    }
 }

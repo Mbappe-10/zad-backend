@@ -1375,6 +1375,11 @@ Route::prefix('v1/app')->group(function (): void {
     )->middleware('throttle:social-auth');
 
     Route::post(
+        '/auth/google/redirect/claim',
+        [SocialAuthController::class, 'claimGoogleRedirect'],
+    )->middleware('throttle:60,1');
+
+    Route::post(
         '/auth/google/redirect/exchange',
         [SocialAuthController::class, 'exchangeGoogleRedirect'],
     )->middleware('throttle:social-auth');

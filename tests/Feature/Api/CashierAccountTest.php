@@ -237,4 +237,17 @@ final class CashierAccountTest extends TestCase
         $this->getJson('/api/v1/app/cashier-account/manage')->assertForbidden();
         $this->assertSame(['https://zad-sync-sa.onrender.com', 'https://cashier.zadsync.com'], \App\Services\App\FamilyStorePurchaseService::WEB_ORIGINS);
     }
+
+    public function test_the_home_screen_app_claims_its_google_code_once_with_its_state(): void
+    {
+        $state = 'productive_family.'.str_repeat('a1B2', 10);
+        $code = str_repeat('x', 64);
+        \Illuminate\Support\Facades\Cache::put('google.redirect.auth.'.$code, ['state' => $state, 'payload' => []], now()->addMinutes(5));
+        \Illuminate\Support\Facades\Cache::put('google.redirect.claim.'.hash('sha256', $state), $code, now()->addMinutes(5));
+
+        $this->postJson('/api/v1/app/auth/google/redirect/claim', ['state' => 'productive_family.'.str_repeat('zZ', 20)])->assertNotFound();
+        $this->postJson('/api/v1/app/auth/google/redirect/claim', ['state' => $state])->assertOk()->assertJsonPath('data.code', $code);
+        $this->postJson('/api/v1/app/auth/google/redirect/claim', ['state' => $state])->assertNotFound();
+        $this->postJson('/api/v1/app/auth/google/redirect/claim', ['state' => 'bad'])->assertUnprocessable();
+    }
 }

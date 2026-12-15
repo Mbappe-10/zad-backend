@@ -24,6 +24,8 @@ class SocialAuthController extends Controller
     private const CASHIER_URL = 'https://cashier.zadsync.com';
 
     private const REDIRECT_CACHE_PREFIX = 'google.redirect.auth.';
+
+    private const REDIRECT_CLAIM_PREFIX = 'google.redirect.claim.';
     public function __construct(
         private readonly GoogleIdentityVerifier $googleIdentity,
         private readonly SocialAccountLinker $accounts,
@@ -247,8 +249,12 @@ class SocialAuthController extends Controller
                     'state' => $data['state'],
                     'payload' => $payload,
                 ],
-                now()->addMinutes(2),
+                now()->addMinutes(5),
             );
+            // An app installed on the iPhone home screen opens Google in an overlay and may come back
+            // at its start page, without this code in the address. It then asks for the code with the
+            // secret state it made (claimGoogleRedirect), once.
+            Cache::put(self::REDIRECT_CLAIM_PREFIX.hash('sha256', $data['state']), $code, now()->addMinutes(5));
 
             return redirect()->away(
                 $pwa
@@ -269,6 +275,23 @@ class SocialAuthController extends Controller
                 .'/?google_auth_error=google_sign_in_failed',
             );
         }
+    }
+
+    /**
+     * The one-time code for a Google sign-in this app started, found by the app's secret state.
+     * For the home-screen app on iPhone, which comes back from Google without the code.
+     */
+    public function claimGoogleRedirect(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'state' => ['required', 'string', 'max:180', 'regex:/^(productive_family|driver|partner|cashier)\.[A-Za-z0-9_-]{32,128}(\.c)?$/'],
+        ]);
+        $code = Cache::pull(self::REDIRECT_CLAIM_PREFIX.hash('sha256', $data['state']));
+        if (! is_string($code) || ! Cache::has(self::REDIRECT_CACHE_PREFIX.$code)) {
+            return response()->json(['message' => 'ما فيه تسجيل دخول بانتظارك.'], 404);
+        }
+
+        return response()->json(['data' => ['code' => $code, 'state' => $data['state']]]);
     }
 
     /**

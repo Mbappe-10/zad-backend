@@ -43,6 +43,8 @@ class CashierAccountManageController extends Controller
         [$user, $store] = $this->owned($request);
         $data = $request->validate([
             'store_name' => ['sometimes', 'string', 'min:2', 'max:80'],
+            // The brand in English, written on the menu screens (e.g. JOINT).
+            'store_name_en' => ['sometimes', 'nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9 &\'.\-]*$/'],
             'owner_name' => ['sometimes', 'string', 'min:2', 'max:80'],
             'phone' => ['sometimes', 'string', 'max:20'],
             'address' => ['sometimes', 'nullable', 'string', 'max:160'],
@@ -53,6 +55,7 @@ class CashierAccountManageController extends Controller
             'vat_number.regex' => 'الرقم الضريبي 15 رقم، يبدأ بـ 3 وينتهي بـ 3.',
             'pin.digits' => 'الرمز 4 أرقام.',
             'pin.confirmed' => 'الرمزين مو متطابقين.',
+            'store_name_en.regex' => 'الاسم الإنجليزي بالحروف الإنجليزية فقط.',
         ]);
         $family = $store->productiveFamily;
         if (array_key_exists('phone', $data)) {
@@ -73,6 +76,9 @@ class CashierAccountManageController extends Controller
         $family->save();
         if (array_key_exists('store_name', $data)) {
             $store->name_ar = trim($data['store_name']);
+        }
+        if (array_key_exists('store_name_en', $data)) {
+            $store->name_en = ($en = trim((string) $data['store_name_en'])) === '' ? null : preg_replace('/\s+/', ' ', $en);
         }
         foreach (['vat_number', 'tax_trade_name'] as $k) {
             if (array_key_exists($k, $data)) {
@@ -137,6 +143,7 @@ class CashierAccountManageController extends Controller
         return [
             'store' => [
                 'name' => $store->name_ar,
+                'name_en' => $store->name_en,
                 'logo_url' => $receipt['store']['logo_url'] ?? null,
                 'address' => $receipt['address'] ?? null,
                 'default_address' => $receipt['default_address'] ?? null,

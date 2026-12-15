@@ -125,6 +125,7 @@ class FamilyProductController extends Controller
                 $product = Product::query()->create([
                     ...$data,
                     'preparation_minutes' => $prepMinutes,
+                    'package_size' => $data['package_size'] ?? 'small',
                     'store_id' => $store->id,
                     'status' => $status,
                 ]);
@@ -262,15 +263,24 @@ class FamilyProductController extends Controller
                 'min:0.5',
                 'max:999999',
             ],
+            // A standalone cashier has no preparation time or delivery size: they keep their defaults.
             'preparation_minutes' => [
-                'required',
+                'sometimes',
                 'integer',
                 'min:0',
                 'max:1440',
             ],
             'package_size' => [
-                'required',
+                'sometimes',
                 'in:small,medium,large,family',
+            ],
+            // Calories per serving: required on menus by the Saudi FDA; shown on every menu screen.
+            'calories' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'min:0',
+                'max:9999',
             ],
             'is_available' => [
                 'required',
@@ -349,6 +359,7 @@ class FamilyProductController extends Controller
                 : (float) $product->compare_at_price,
             'preparation_minutes' => (int) $product->preparation_minutes,
             'package_size' => $product->package_size ?? 'small',
+            'calories' => $product->calories === null ? null : (int) $product->calories,
             'status' => $product->status,
             'is_available' => (bool) $product->is_available,
             'is_featured' => (bool) ($product->is_featured ?? false),

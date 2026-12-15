@@ -140,6 +140,7 @@ class CashierScreenController extends Controller
             'themes' => CashierScreenService::THEMES,
             'layouts' => CashierScreenService::LAYOUTS,
             'showcase_styles' => CashierScreenService::SHOWCASE_STYLES,
+            'backdrops' => CashierScreenService::BACKDROPS,
         ]]);
     }
 
@@ -190,6 +191,8 @@ class CashierScreenController extends Controller
             'brand_logo' => ['sometimes', 'boolean'],
             'brand_tagline' => ['sometimes', 'boolean'],
             'business_type' => ['sometimes', Rule::in(CashierScreenService::BUSINESS_TYPES)],
+            'brand_primary' => ['sometimes', 'nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'backdrop' => ['sometimes', Rule::in(CashierScreenService::BACKDROPS)],
         ]);
         foreach (['tagline', 'offer_title', 'offer_text', 'offer_price', 'ticker'] as $k) {
             if (array_key_exists($k, $data) && $data[$k] === null) {

@@ -25,7 +25,12 @@ class CashierScreenService
 
     public const THEMES = ['navy', 'white_orange', 'white_black', 'white_gold', 'night', 'white_navy', 'blue_orange', 'light', 'rose', 'forest'];
 
-    public const LAYOUTS = ['grid', 'list', 'hero', 'compact', 'board', 'showcase'];
+    public const LAYOUTS = ['grid', 'list', 'hero', 'compact', 'board', 'showcase',
+        // Signature looks (Dec 2026), made for tall screens: «الملصق الحي», «كتاب المنيو», «الليل الفاخر».
+        'sig_poster', 'sig_book', 'sig_night'];
+
+    /** The pattern behind the signature looks (in the brand colour). */
+    public const BACKDROPS = ['curtain', 'zinc', 'tiles', 'arches', 'plain'];
 
     /** Looks of the interactive showcase (one product at a time). */
     public const SHOWCASE_STYLES = ['bubbles', 'orbit', 'panel', 'spotlight', 'cards', 'polaroid',
@@ -172,6 +177,9 @@ class CashierScreenService
             'brand_logo' => true,
             'brand_tagline' => true,
             'business_type' => 'cafe',
+            // Signature looks: the brand's main colour (the accent is «accent») and the pattern behind.
+            'brand_primary' => null,
+            'backdrop' => 'curtain',
         ];
     }
 
@@ -213,7 +221,8 @@ class CashierScreenService
             fn ($p) => ! ($menu['hide_sold_out'] && $p['sold_out'])
         )->values();
 
-        $categoryNames = Category::query()->whereIn('id', $products->pluck('category_id')->filter()->unique())->pluck('name_ar', 'id');
+        $categoryRows = Category::query()->whereIn('id', $products->pluck('category_id')->filter()->unique())->get(['id', 'name_ar', 'name_en'])->keyBy('id');
+        $categoryNames = $categoryRows->map(fn ($c) => $c->name_ar);
         $order = array_map('intval', (array) $menu['category_ids']);
         $groups = $items->groupBy(fn ($p) => (int) ($p['category_id'] ?? 0));
         $keys = $groups->keys()->all();
@@ -223,6 +232,7 @@ class CashierScreenService
         $categories = array_map(fn ($id) => [
             'id' => $id,
             'name' => $id ? ($categoryNames[$id] ?? 'منتجات') : 'منتجات',
+            'name_en' => $id ? ($categoryRows[$id]->name_en ?? null) : null,
             'products' => $groups->get($id)->values(),
         ], $keys);
 
@@ -262,6 +272,8 @@ class CashierScreenService
             'store' => [
                 'id' => $store->id,
                 'name' => $store->name_ar,
+                // The brand in English (e.g. JOINT), written large on the signature looks.
+                'name_en' => $store->name_en,
                 'logo_url' => $this->url($store->logo_path),
             ],
             'menu' => $menu,
@@ -488,8 +500,11 @@ class CashierScreenService
             'id' => $p->id,
             'category_id' => $p->category_id,
             'name' => $p->name_ar,
+            'name_en' => $p->name_en,
             'description' => $p->description_ar,
             'price' => (float) $p->price,
+            // Per serving, shown next to the price on every menu look (Saudi FDA).
+            'calories' => $p->calories === null ? null : (int) $p->calories,
             'compare_at_price' => $p->compare_at_price === null ? null : (float) $p->compare_at_price,
             'image_url' => is_string($first) ? $this->url($first) : null,
             'sold_out' => $soldOut,

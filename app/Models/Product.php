@@ -33,6 +33,7 @@ class Product extends Model
         'preparation_minutes',
         'preparation_mode',
         'package_size',
+        'calories',
         'images',
         'variants',
         'ingredients',

@@ -12,11 +12,17 @@ use Illuminate\Support\Facades\Storage;
 
 class CategoryCatalogController extends Controller
 {
-    public function index(): JsonResponse
+    /** Categories whose slug starts with this exist only for the standalone cashier (hot / cold drinks). */
+    public const CASHIER_PREFIX = 'cashier-';
+
+    public function index(Request $request): JsonResponse
     {
         if (! app(\App\Services\App\PlatformOperationGate::class)->enabled('products_categories', 'categoriesEnabled', true)) { return response()->json(['data' => []]); }
+        $cashier = $request->query('for') === 'cashier';
         return response()->json(['data' => Category::query()
-            ->where('is_active', true)->orderBy('sort_order')->orderBy('id')
+            ->where('is_active', true)
+            ->when(! $cashier, fn ($q) => $q->where('slug', 'not like', self::CASHIER_PREFIX.'%'))
+            ->orderBy('sort_order')->orderBy('id')
             ->get(['id', 'name_ar', 'name_en', 'slug', 'image_path', 'sort_order'])
             ->map(fn (Category $c): array => [
                 'id' => $c->id, 'name_ar' => $c->name_ar, 'name_en' => $c->name_en,

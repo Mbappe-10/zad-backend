@@ -42,6 +42,7 @@ class PublicSelfOrderController extends Controller
                 'price' => (float) $p['price'],
                 'img' => $p['image_url'] ?? null,
                 'desc' => (string) ($p['description'] ?? ''),
+                'kcal' => isset($p['calories']) ? (int) $p['calories'] : null,
             ])->values()->all(),
         ])->values()->all();
 

@@ -201,6 +201,47 @@ final class CashierAccountTest extends TestCase
         $this->assertSame($store->id, \App\Models\Product::query()->find($id)->store_id);
     }
 
+    public function test_standalone_menu_has_calories_english_brand_and_hot_cold_drinks(): void
+    {
+        $this->register()->assertCreated();
+        $user = User::query()->where('email', 'salem@example.com')->firstOrFail();
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($user);
+
+        // Hot and cold drinks: only for the standalone cashier, not in the market's categories.
+        $this->assertNotContains('cashier-hot-drinks', collect($this->getJson('/api/v1/app/categories')->json('data'))->pluck('slug')->all());
+        $cats = collect($this->getJson('/api/v1/app/categories?for=cashier')->json('data'))->keyBy('slug');
+        $this->assertSame('مشروبات ساخنة', $cats['cashier-hot-drinks']['name_ar']);
+        $this->assertSame('مشروبات باردة', $cats['cashier-cold-drinks']['name_ar']);
+
+        // No preparation time or order size: calories instead.
+        $id = $this->postJson('/api/v1/app/family/products', ['name_ar' => 'فلات وايت', 'price' => 15, 'calories' => 110,
+            'category_id' => $cats['cashier-hot-drinks']['id'], 'is_available' => true])->assertCreated()
+            ->assertJsonPath('data.calories', 110)->json('data.id');
+        $this->putJson('/api/v1/app/family/products/'.$id, ['name_ar' => 'فلات وايت', 'price' => 15, 'calories' => 120,
+            'category_id' => $cats['cashier-hot-drinks']['id'], 'is_available' => true])->assertOk()->assertJsonPath('data.calories', 120);
+        $this->postJson('/api/v1/app/family/products', ['name_ar' => 'x', 'price' => 1, 'calories' => -5, 'is_available' => true])
+            ->assertUnprocessable()->assertJsonValidationErrors(['calories']);
+
+        // The brand in English, for the menu screens.
+        $this->patchJson('/api/v1/app/cashier-account/manage', ['store_name_en' => 'كوفي'])->assertUnprocessable();
+        $this->patchJson('/api/v1/app/cashier-account/manage', ['store_name_en' => 'Joint Cafe'])->assertOk()->assertJsonPath('data.store.name_en', 'Joint Cafe');
+
+        $store = Store::query()->where('name_ar', 'محل المانيكا')->firstOrFail();
+        $feed = app(\App\Services\App\CashierScreenService::class)->feed($store);
+        $this->assertSame('Joint Cafe', $feed['store']['name_en']);
+        $this->assertSame('مشروبات ساخنة', $feed['categories'][0]['name']);
+        $this->assertSame('Hot Beverages', $feed['categories'][0]['name_en']);
+        $this->assertSame(120, $feed['categories'][0]['products'][0]['calories']);
+        $this->assertSame('curtain', $feed['menu']['backdrop']);
+
+        // The signature looks and their brand colours are saved like any look.
+        $this->putJson('/api/v1/app/family/cashier/menu', ['layout' => 'sig_book', 'brand_primary' => '#1d3b2c', 'backdrop' => 'zinc'])->assertOk();
+        $menu = app(\App\Services\App\CashierScreenService::class)->menu($store);
+        $this->assertSame(['sig_book', '#1d3b2c', 'zinc'], [$menu['layout'], $menu['brand_primary'], $menu['backdrop']]);
+        $this->putJson('/api/v1/app/family/cashier/menu', ['backdrop' => 'disco'])->assertUnprocessable();
+    }
+
     public function test_standalone_owner_manages_the_account_one_address_and_pin(): void
     {
         $this->register()->assertCreated();

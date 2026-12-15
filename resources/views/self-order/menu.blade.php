@@ -207,6 +207,7 @@
   .rd>div{position:absolute;left:50%;top:50%;width:70px;height:70px;margin:-35px;border-radius:50%;background:var(--card);overflow:hidden;padding:6px;box-shadow:0 6px 14px #0003}
   .rd-p{position:absolute;left:50%;top:8px;margin-left:-8px;border:8px solid transparent;border-top-color:var(--acc)}
   @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+  .kc{display:inline-block;font-size:.62em;font-weight:800;opacity:.75;margin-inline-start:4px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -232,7 +233,7 @@
   <div class="item" style="animation-delay:{{ min($k, 6) * 60 }}ms" data-id="{{ $p['id'] }}" data-name="{{ $p['name'] }}" data-price="{{ $p['price'] }}" data-img="{{ $p['image_url'] ?? '' }}">
     <div class="ph">@if($p['image_url'])<img src="{{ $p['image_url'] }}" alt="" loading="lazy">@else<div class="no"></div>@endif<em></em></div>
     <div class="ctl"></div>
-    <div class="band"><b>{{ $p['name'] }}</b><span class="price">{{ rtrim(rtrim(number_format($p['price'], 2, '.', ''), '0'), '.') }} ر.س</span></div>
+    <div class="band"><b>{{ $p['name'] }}</b><span class="price">{{ rtrim(rtrim(number_format($p['price'], 2, '.', ''), '0'), '.') }} ر.س @if(isset($p['calories']))<small class="kc">{{ $p['calories'] }} سعرة</small>@endif</span></div>
   </div>
   @endforeach
   </div>
@@ -372,7 +373,7 @@
   function esc2(t){ var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
   function img(p){ return p.img ? '<img class="im" src="'+esc2(p.img)+'" alt="" loading="lazy">' : '<div class="im0">'+esc2((p.name||'?').charAt(0))+'</div>'; }
   function ph(p){ return '<div class="ph2">'+img(p)+'</div>'; }
-  function pr(p){ return '<span class="pr">'+fmt(p.price)+'</span>'; }
+  function pr(p){ return '<span class="pr">'+fmt(p.price)+(p.kcal!=null?' <small class="kc">'+p.kcal+' سعرة</small>':'')+'</span>'; }
   function box(p){ return '<div class="ctl2" data-ctl="'+p.id+'"></div>'; }
   function qb(p){ return '<span class="q" data-qb="'+p.id+'"></span>'; }
   var catIx = -1, spin = 0, timers = [];

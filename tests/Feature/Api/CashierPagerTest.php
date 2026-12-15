@@ -97,7 +97,7 @@ class CashierPagerTest extends TestCase
     public function test_the_owner_picks_the_pager_ring_and_the_customer_page_plays_it(): void
     {
         $this->getJson(self::API.'/pager/tone')->assertOk()
-            ->assertJsonPath('data.tone', 'classic')->assertJsonCount(8, 'data.tones');
+            ->assertJsonPath('data.tone', 'classic')->assertJsonCount(9, 'data.tones');
         $this->putJson(self::API.'/pager/tone', ['tone' => 'nope'])->assertUnprocessable();
         $this->putJson(self::API.'/pager/tone', ['tone' => 'loud_alarm'])->assertOk()->assertJsonPath('data.tone', 'loud_alarm');
         $this->assertSame('loud_alarm', $this->store->refresh()->pager_tone);
@@ -109,7 +109,7 @@ class CashierPagerTest extends TestCase
         $this->get('/o/'.$token)->assertOk()->assertSee('"loud_alarm"', false)->assertSee('ZadAlarm', false)->assertSee('وقّف الرنة');
 
         // The listening page: every ring, framable inside the app.
-        $page = $this->get('/pager/tones?t=loud_alarm')->assertOk()->assertSee('جرس الكاونتر')->assertSee('المختارة الحين');
+        $page = $this->get('/pager/tones?t=loud_alarm')->assertOk()->assertSee('جرس الكاونتر')->assertSee('جرس عالي')->assertSee('المختارة الحين');
         $this->assertStringContainsString('frame-ancestors', (string) $page->headers->get('Content-Security-Policy'));
         $this->assertFalse($page->headers->has('X-Zad-Preview-Frame'));
     }

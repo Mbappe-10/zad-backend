@@ -13,6 +13,17 @@ window.ZadAlarm = (function () {
     chime: { cycle: 1.8, notes: [[0, 1047, .2, 'triangle'], [.18, 1319, .2, 'triangle'], [.36, 1568, .2, 'triangle'], [.54, 2093, .55, 'triangle'], [.54, 1047, .55, 'square']] },
     siren: { cycle: 1.6, notes: [[0, 650, .7, 'sawtooth', 1500], [.75, 1500, .7, 'sawtooth', 650]] },
     digital: { cycle: 1.3, notes: seq([0, .12, .24, .36].map(function (t) { return [t, 3000, .07, 'square']; })) },
+    // A real bell: a hammer hitting fast (every 45 ms) for a second, twice, with metallic partials.
+    loud_bell: { cycle: 2.4, notes: (function () {
+      var n = [];
+      [0, 1.25].forEach(function (start) {
+        for (var i = 0; i < 22; i++) {
+          var t = start + i * .045;
+          n.push([t, 1420, .04, 'square'], [t, 2840, .04, 'triangle'], [t, 3920, .035, 'sine']);
+        }
+      });
+      return n;
+    })() },
     soft: { cycle: 2.2, notes: [[0, 660, .45, 'sine'], [.4, 880, .45, 'sine'], [.8, 990, .8, 'sine'], [.8, 1980, .5, 'triangle']] }
   };
   var VIBRATE = [700, 150, 700, 150, 1000];

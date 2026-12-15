@@ -21,6 +21,7 @@ class CashierPagerService
     /** The ring the customer's phone plays when his order is ready; the owner picks one. */
     public const TONES = [
         'classic' => 'بيجر كلاسيكي',
+        'loud_bell' => 'جرس عالي',
         'loud_alarm' => 'إنذار قوي (للمحلات الزحمة)',
         'dingdong' => 'دينق دونق',
         'counter_bell' => 'جرس الكاونتر',

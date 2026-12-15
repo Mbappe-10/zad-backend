@@ -56,22 +56,25 @@
   function ready() {
     document.body.className = 'ready'; document.getElementById('st').textContent = 'طلبك جاهز';
     if (rang) return; rang = true;
-    if (armed) { ZadAlarm.ring(tone); document.body.className = 'ready ringing'; }
-    else if (navigator.vibrate) navigator.vibrate([700, 150, 700, 150, 1000]);
+    // Ring even if the tap's permissions are still pending; if nobody tapped yet, the first tap rings.
+    ZadAlarm.ring(tone); document.body.className = 'ready ringing';
     try { if (window.Notification && Notification.permission === 'granted') new Notification('طلبك رقم ' + @json($o['order_no']) + ' جاهز', { body: @json($o['store_name']) }); } catch (e) {}
     document.title = '🔔 طلبك جاهز!';
   }
-  function hush() { ZadAlarm.stop(); document.body.className = document.body.className.replace(' ringing', ''); }
+  var hushed = false;
+  function hush() { hushed = true; ZadAlarm.stop(); document.body.className = document.body.className.replace(' ringing', ''); }
   document.getElementById('stop').onclick = function (e) { e.stopPropagation(); hush(); };
   // Any touch on the page arms the alarm: browsers only allow sound after the
   // visitor touches the page once, and the screen is kept awake from then on.
   async function arm() {
     var b = document.getElementById('arm');
     if (armed) return;
-    ZadAlarm.unlock();
+    armed = true;
+    ZadAlarm.unlock(tone);
+    b.textContent = '✅ التنبيه شغّال — خلّ الصفحة مفتوحة'; b.className = 'btn on';
+    if (rang && !hushed) { ZadAlarm.ring(tone); document.body.className = 'ready ringing'; }
     try { if (window.Notification && Notification.permission === 'default') await Notification.requestPermission(); } catch (e) {}
     try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
-    armed = true; b.textContent = '✅ التنبيه شغّال — خلّ الصفحة مفتوحة'; b.className = 'btn on';
   }
   document.addEventListener('pointerdown', arm, { once: true });
   // The screen lock is dropped when the visitor leaves the page; take it again on return.

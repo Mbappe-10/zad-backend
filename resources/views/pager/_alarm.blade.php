@@ -29,7 +29,47 @@ window.ZadAlarm = (function () {
   var VIBRATE = [700, 150, 700, 150, 1000];
   var ctx = null, out = null, timer = null, until = 0;
 
-  function unlock() {
+  // The tone rendered to a WAV track (one ring + a pause). iPhone plays a media track that was
+  // started once inside a tap much more reliably than a Web Audio context, which it suspends.
+  var audio = null, audioKey = null;
+  function render(key) {
+    var tone = TONES[key] || TONES.classic, rate = 22050, len = Math.ceil((tone.cycle + .9) * rate);
+    var mix = new Float32Array(len);
+    tone.notes.forEach(function (n) {
+      var start = Math.floor(n[0] * rate), count = Math.floor(n[2] * rate), phase = 0;
+      var peak = n[3] === 'square' || n[3] === 'sawtooth' ? .55 : .95;
+      for (var i = 0; i < count && start + i < len; i++) {
+        var t = i / rate, f = n[4] ? n[1] + (n[4] - n[1]) * (i / count) : n[1];
+        phase += f / rate; var x = phase % 1, v;
+        if (n[3] === 'square') v = x < .5 ? 1 : -1;
+        else if (n[3] === 'sawtooth') v = 2 * x - 1;
+        else if (n[3] === 'triangle') v = 1 - 4 * Math.abs(x - .5);
+        else v = Math.sin(2 * Math.PI * x);
+        var hold = n[2] * .55, env = t < .012 ? t / .012 : (t < hold ? 1 : Math.exp(-6 * (t - hold) / Math.max(.02, n[2] - hold)));
+        mix[start + i] += v * peak * env;
+      }
+    });
+    var buf = new ArrayBuffer(44 + len * 2), d = new DataView(buf);
+    function str(o, s2) { for (var k = 0; k < s2.length; k++) d.setUint8(o + k, s2.charCodeAt(k)); }
+    str(0, 'RIFF'); d.setUint32(4, 36 + len * 2, true); str(8, 'WAVE'); str(12, 'fmt '); d.setUint32(16, 16, true);
+    d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, rate, true); d.setUint32(28, rate * 2, true);
+    d.setUint16(32, 2, true); d.setUint16(34, 16, true); str(36, 'data'); d.setUint32(40, len * 2, true);
+    for (var j = 0; j < len; j++) d.setInt16(44 + j * 2, Math.max(-1, Math.min(1, Math.tanh(1.8 * mix[j]))) * 32767, true);
+    return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  }
+  function prepare(key) {
+    try {
+      if (!audio) { audio = new Audio(); audio.loop = true; audio.preload = 'auto'; audio.setAttribute('playsinline', ''); }
+      if (audioKey !== key) { audio.src = render(key); audioKey = key; }
+      // Started and paused inside the tap: later it may play without a tap.
+      audio.muted = true;
+      var p = audio.play();
+      if (p && p.then) p.then(function () { audio.muted = false; if (!timer) { audio.pause(); audio.currentTime = 0; } }).catch(function () { audio.muted = false; });
+    } catch (e) {}
+  }
+
+  function unlock(key) {
+    prepare(key || 'classic');
     try {
       ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
       if (ctx.resume) ctx.resume();
@@ -39,14 +79,14 @@ window.ZadAlarm = (function () {
         out = ctx.createGain(); out.gain.value = 1.6;
         out.connect(comp); comp.connect(ctx.destination);
       }
-      // A silent blip: iPhone only lets a page play sound after one inside a tap.
       var o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = .0001; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + .05);
     } catch (e) {}
-    return !!ctx;
+    return true;
   }
 
   function play(key) {
     if (!ctx || !out) return;
+    if (ctx.state !== 'running' && ctx.resume) { try { ctx.resume(); } catch (e) {} }
     var tone = TONES[key] || TONES.classic, now = ctx.currentTime + .03;
     tone.notes.forEach(function (n) {
       var o = ctx.createOscillator(), g = ctx.createGain(), t = now + n[0], len = n[2];
@@ -65,10 +105,18 @@ window.ZadAlarm = (function () {
   function ring(key, minutes) {
     stop();
     until = Date.now() + (minutes || 3) * 60000;
-    var tone = TONES[key] || TONES.classic;
+    var tone = TONES[key] || TONES.classic, useTrack = false;
+    if (audio && audioKey === (TONES[key] ? key : 'classic')) {
+      try {
+        audio.muted = false; audio.volume = 1; audio.currentTime = 0;
+        var p = audio.play(); useTrack = true;
+        if (p && p.catch) p.catch(function () { useTrack = false; play(key); });
+      } catch (e) { useTrack = false; }
+    }
     (function again() {
       if (Date.now() > until) { stop(); return; }
-      play(key); vibrate();
+      if (!useTrack) play(key);
+      vibrate();
       timer = setTimeout(again, (tone.cycle + .9) * 1000);
     })();
   }
@@ -76,9 +124,10 @@ window.ZadAlarm = (function () {
   function stop() {
     if (timer) clearTimeout(timer);
     timer = null;
+    try { if (audio) { audio.pause(); audio.currentTime = 0; } } catch (e) {}
     try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
   }
 
-  return { tones: Object.keys(TONES), unlock: unlock, play: play, vibrate: vibrate, ring: ring, stop: stop, ringing: function () { return !!timer; } };
+  return { tones: Object.keys(TONES), unlock: unlock, prepare: prepare, play: play, vibrate: vibrate, ring: ring, stop: stop, ringing: function () { return !!timer; } };
 })();
 </script>

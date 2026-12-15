@@ -35,7 +35,8 @@
   var playing = null;
   document.querySelectorAll('button[data-tone]').forEach(function (b) {
     b.onclick = function () {
-      ZadAlarm.unlock();
+      var key0 = b.getAttribute('data-tone');
+      ZadAlarm.unlock(key0);
       document.querySelectorAll('button[data-tone]').forEach(function (x) { x.className = ''; x.textContent = '▶ اسمع'; });
       var key = b.getAttribute('data-tone');
       if (playing === key) { ZadAlarm.stop(); playing = null; return; }

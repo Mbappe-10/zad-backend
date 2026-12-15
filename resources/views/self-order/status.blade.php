@@ -56,7 +56,7 @@
     expired:['انتهت مهلة الطلب','اطلب من جديد أو من الكاشير مباشرة.','bad']
   };
   var url=@json($statusUrl), status=@json($o['status']), eta=@json($o['eta_at'] ?? null), ready=@json($o['ready'] ?? false);
-  var armed=false, rang=false, wake=null, tone=@json($tone ?? 'classic');
+  var armed=false, rang=false, hushed=false, wake=null, tone=@json($tone ?? 'classic');
   function show(s){ var t=texts[s]||texts.waiting; var st=document.getElementById('state'); st.textContent=t[0]; st.className='state '+t[2]; document.getElementById('hint').textContent=t[1]; }
   function tick(){
     var e=document.getElementById('eta');
@@ -69,8 +69,8 @@
     var st=document.getElementById('state'); st.textContent='🔔 طلبك جاهز! تفضل استلمه'; st.className='state';
     document.getElementById('hint').textContent='توجّه للكاونتر وقل رقم طلبك.';
     if(rang) return; rang=true;
-    if(armed){ ZadAlarm.ring(tone); document.getElementById('stop').style.display='block'; }
-    else if(navigator.vibrate) navigator.vibrate([700,150,700,150,1000]);
+    // Ring even if the tap's permissions are still pending; if nobody tapped yet, the first tap rings.
+    ZadAlarm.ring(tone); document.getElementById('stop').style.display='block';
     try{ if(window.Notification&&Notification.permission==='granted') new Notification('طلبك رقم '+@json($o['number'])+' جاهز'); }catch(e){}
     document.title='🔔 طلبك جاهز!';
   }
@@ -78,14 +78,16 @@
   // and keeps the screen awake.
   async function arm(){
     if(armed) return;
-    ZadAlarm.unlock();
+    armed=true;
+    ZadAlarm.unlock(tone);
+    var b0=document.getElementById('arm'); b0.textContent='✅ التنبيه شغّال، خلّ الصفحة مفتوحة'; b0.className='arm on';
+    if(rang&&!hushed) ZadAlarm.ring(tone);
     try{ if(window.Notification&&Notification.permission==='default') await Notification.requestPermission(); }catch(e){}
     try{ if('wakeLock' in navigator) wake=await navigator.wakeLock.request('screen'); }catch(e){}
-    armed=true; var b=document.getElementById('arm'); b.textContent='✅ التنبيه شغّال، خلّ الصفحة مفتوحة'; b.className='arm on';
   }
   document.addEventListener('pointerdown', arm, {once:true});
   document.getElementById('arm').onclick=arm;
-  function hush(){ ZadAlarm.stop(); document.getElementById('stop').style.display='none'; }
+  function hush(){ hushed=true; ZadAlarm.stop(); document.getElementById('stop').style.display='none'; }
   document.getElementById('stop').onclick=function(e){ e.stopPropagation(); hush(); };
   document.addEventListener('visibilitychange', async function(){
     if(document.visibilityState!=='visible') return;

@@ -512,6 +512,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::put('/cashier/bills/settings', [\App\Http\Controllers\Api\App\CashierBillController::class, 'settings'])->middleware('throttle:20,1');
         Route::post('/cashier/bills/{bill}/decision', [\App\Http\Controllers\Api\App\CashierBillController::class, 'decide'])->whereNumber('bill')->middleware('throttle:60,1');
         Route::get('/cashier/bills/{bill}/photo', [\App\Http\Controllers\Api\App\CashierBillController::class, 'photo'])->whereNumber('bill')->middleware('throttle:240,1');
+        // «شاشتك في جوالك»: the counters' QR stickers (owner) and the live cart.
+        Route::get('/cashier/mirror/stations', [\App\Http\Controllers\Api\App\CashierMirrorController::class, 'index']);
+        Route::post('/cashier/mirror/stations', [\App\Http\Controllers\Api\App\CashierMirrorController::class, 'create'])->middleware('throttle:20,1');
+        Route::patch('/cashier/mirror/stations/{station}', [\App\Http\Controllers\Api\App\CashierMirrorController::class, 'update'])->whereNumber('station')->middleware('throttle:30,1');
+        Route::delete('/cashier/mirror/stations/{station}', [\App\Http\Controllers\Api\App\CashierMirrorController::class, 'destroy'])->whereNumber('station');
+        Route::get('/cashier/mirror/stations/{station}/sticker', [\App\Http\Controllers\Api\App\CashierMirrorController::class, 'sticker'])->whereNumber('station')->middleware('throttle:20,1');
+        Route::put('/cashier/mirror/stations/{station}/cart', [\App\Http\Controllers\Api\App\CashierMirrorController::class, 'cart'])->whereNumber('station')->middleware('throttle:240,1');
         Route::get('/cashier/tax-file', [\App\Http\Controllers\Api\App\CashierArchiveController::class, 'status']);
         Route::post('/cashier/tax-file/jobs', [\App\Http\Controllers\Api\App\CashierArchiveController::class, 'request'])->middleware('throttle:10,1');
         Route::get('/cashier/tax-file/jobs/{job}', [\App\Http\Controllers\Api\App\CashierArchiveController::class, 'job'])->whereNumber('job');
@@ -1686,6 +1693,9 @@ foreach (\Illuminate\Support\Facades\Route::getRoutes() as $zadRoute) {
  */
 $zadCashierShared = function (): void {
     $c = \App\Http\Controllers\Api\App\FamilyCashierController::class;
+    // «شاشتك في جوالك» at an employee's or a linked device's counter.
+    Route::get('/mirror/stations', [\App\Http\Controllers\Api\App\CashierMirrorController::class, 'index']);
+    Route::put('/mirror/stations/{station}/cart', [\App\Http\Controllers\Api\App\CashierMirrorController::class, 'cart'])->whereNumber('station')->middleware('throttle:240,1');
     // The menu screens: the owner, or an employee with «إدارة المنيو» from its own account (devices never).
     Route::get('/menu', [\App\Http\Controllers\Api\App\CashierScreenController::class, 'menu']);
     Route::put('/menu', [\App\Http\Controllers\Api\App\CashierScreenController::class, 'saveMenu'])->middleware('throttle:30,1');
@@ -1976,6 +1986,12 @@ Route::prefix('v1/app/partner-family')->group(function (): void {
 
 /* «ربط جهاز»: a device scans the owner's one-time code from حسابي (no login). */
 Route::post('v1/devices/link', [\App\Http\Controllers\Api\App\DeviceLinkController::class, 'link'])->middleware('throttle:10,1');
+
+/* «شاشتك في جوالك»: the customer's phone at a counter sticker (no sign-in; a random key per phone). */
+Route::prefix('v1/mirror/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->group(function (): void {
+    Route::post('/join', [\App\Http\Controllers\Api\Receipts\PublicMirrorController::class, 'join'])->middleware('throttle:30,1');
+    Route::get('/state', [\App\Http\Controllers\Api\Receipts\PublicMirrorController::class, 'state'])->middleware('throttle:order-status');
+});
 
 /* Self-service ordering: the customer's phone sends the order and follows it (no sign-in). */
 Route::prefix('v1/self-order/{token}')->where(['token' => '[A-Za-z0-9]{16,40}'])->group(function (): void {

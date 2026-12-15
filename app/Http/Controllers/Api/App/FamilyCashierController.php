@@ -123,6 +123,8 @@ class FamilyCashierController extends Controller
             'loyalty_card' => ['nullable', 'string', 'max:120'],
             'order_pager' => ['sometimes', 'boolean'],
             'order_eta_minutes' => ['nullable', 'integer', 'min:1', 'max:180'],
+            // «شاشتك في جوالك»: the counter sticker whose customer's phone gets this sale.
+            'mirror_station_id' => ['nullable', 'integer', 'min:1'],
         ], [
             'customer_vat_number.regex' => 'رقم العميل الضريبي ١٥ رقم، يبدأ بـ 3 وينتهي بـ 3.',
             'customer_building.digits' => 'رقم مبنى العميل ٤ أرقام.',
@@ -213,8 +215,15 @@ class FamilyCashierController extends Controller
             }
         }
         $payload = $this->receipts->payload($receipt);
+        $mirror = app(\App\Services\App\CashierMirrorService::class);
+        $mirrored = false;
+        if (! empty($data['mirror_station_id']) && $mirror->ready()) {
+            $mirror->finish($store, (int) $data['mirror_station_id'], $receipt, $payload, $loyalty, $order);
+            $mirrored = true;
+        }
 
         return response()->json(['message' => 'تم حفظ البيع وإصدار الإيصال.', 'data' => $payload + [
+            'mirrored' => $mirrored,
             'loyalty' => $loyalty,
             'order' => $order,
             'whatsapp' => $growth->whatsappMessage($store, $receipt, $payload['url'], $loyalty, $order['order_url'] ?? null),

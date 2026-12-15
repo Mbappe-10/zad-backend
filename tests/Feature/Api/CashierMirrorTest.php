@@ -1,0 +1,180 @@
+<?php
+
+namespace Tests\Feature\Api;
+
+use App\Models\AppProfile;
+use App\Models\FamilyCashierGrant;
+use App\Models\FamilyStoreGrant;
+use App\Models\Product;
+use App\Models\ProductiveFamily;
+use App\Models\Store;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+/** «شاشتك في جوالك»: the customer's own phone is the customer display. */
+class CashierMirrorTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const API = '/api/v1/app/family/cashier';
+
+    private ProductiveFamily $family;
+    private Store $store;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $plan = \App\Models\FamilyStorePlan::query()->where('code', 'cashier_pro')->first();
+        $plan?->update(['capabilities' => array_replace((array) $plan->capabilities, ['trial_enabled' => false])]);
+        $this->family = ProductiveFamily::query()->create([
+            'code' => 'PF-MIR1', 'owner_name' => 'كوفي المرآة', 'phone' => '0551118888', 'status' => 'approved',
+        ]);
+        $this->store = Store::query()->create([
+            'productive_family_id' => $this->family->id, 'name_ar' => 'مرآة', 'slug' => 'mirror-store', 'status' => 'active', 'is_open' => true,
+        ]);
+        $owner = User::factory()->create();
+        AppProfile::query()->create([
+            'user_id' => $owner->id, 'productive_family_id' => $this->family->id,
+            'roles' => ['productive_family'], 'active_mode' => 'productive_family',
+        ]);
+        FamilyStoreGrant::query()->create([
+            'productive_family_id' => $this->family->id, 'plan_code' => 'gold', 'source' => 'owner_grant',
+            'starts_at' => now()->subMinute(), 'ends_at' => now()->addDays(10),
+        ]);
+        FamilyCashierGrant::query()->create(['productive_family_id' => $this->family->id, 'source' => 'owner_grant',
+            'starts_at' => now()->subMinute(), 'ends_at' => now()->addDays(5)]);
+        Sanctum::actingAs($owner);
+    }
+
+    private function station(): array
+    {
+        $r = $this->getJson(self::API.'/mirror/stations')->assertOk();
+
+        return $r->json('data.stations.0');
+    }
+
+    private function tokenOf(array $station): string
+    {
+        return basename(parse_url($station['url'], PHP_URL_PATH));
+    }
+
+    public function test_a_first_station_and_its_sticker_exist_without_setup(): void
+    {
+        $s = $this->station();
+        $this->assertSame('كاشير ١', $s['name']);
+        $this->assertSame(40, strlen($this->tokenOf($s)));
+
+        $pdf = $this->get(self::API.'/mirror/stations/'.$s['id'].'/sticker')->assertOk();
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+        $this->assertStringContainsString('application/pdf', (string) $pdf->headers->get('content-type'));
+
+        $this->get('/m/'.$this->tokenOf($s))->assertOk()->assertSee('شاشتك في جوالك')->assertSee('اعرض طلبي');
+    }
+
+    public function test_the_phone_sees_the_cart_live_then_its_receipt_and_order_after_paying(): void
+    {
+        $s = $this->station();
+        $api = '/api/v1/mirror/'.$this->tokenOf($s);
+        $key = str_repeat('a', 32);
+
+        $this->getJson($api.'/state?key='.$key)->assertOk()->assertJsonPath('data.status', 'none');
+        $this->postJson($api.'/join', ['key' => $key])->assertOk()->assertJsonPath('data.status', 'open');
+
+        $this->putJson(self::API.'/mirror/stations/'.$s['id'].'/cart', ['items' => [
+            ['name' => 'لاتيه', 'quantity' => 2, 'unit_price' => 14],
+            ['name' => 'كوكيز', 'quantity' => 1, 'unit_price' => 9.5, 'image_url' => 'javascript:alert(1)'],
+        ]])->assertOk();
+
+        $state = $this->getJson($api.'/state?key='.$key)->assertOk();
+        $state->assertJsonPath('data.status', 'open');
+        $this->assertCount(2, $state->json('data.cart.lines'));
+        $this->assertEquals(37.5, $state->json('data.cart.total'));
+        $this->assertEqualsWithDelta(37.5 - 37.5 / 1.15, $state->json('data.cart.vat'), 0.01);
+        $this->assertNull($state->json('data.cart.lines.1.image_url'), 'only https photos reach the phone');
+
+        $coffee = Product::query()->forceCreate([
+            'store_id' => $this->store->id, 'name_ar' => 'لاتيه', 'price' => 14, 'status' => 'active',
+            'is_available' => true, 'preparation_minutes' => 5, 'package_size' => 'small',
+        ]);
+        $sale = $this->postJson(self::API.'/sales', ['items' => [['product_id' => $coffee->id, 'quantity' => 2]],
+            'payment_method' => 'cash', 'channel' => 'shop', 'order_pager' => true, 'order_eta_minutes' => 6,
+            'mirror_station_id' => $s['id']])->assertCreated();
+        $this->assertTrue($sale->json('data.mirrored'));
+
+        $paid = $this->getJson($api.'/state?key='.$key)->assertOk();
+        $paid->assertJsonPath('data.status', 'paid');
+        $this->assertSame($sale->json('data.url'), $paid->json('data.result.receipt_url'));
+        $this->assertSame($sale->json('data.order.order_no'), $paid->json('data.result.order.no'));
+        $this->assertSame($sale->json('data.order.order_url'), $paid->json('data.result.order.url'));
+        $this->assertSame(6, $paid->json('data.result.order.eta'));
+        $this->assertEquals(28, $paid->json('data.result.total'));
+
+        // The next customer's cart opens a fresh session: the paid phone keeps its receipt.
+        $this->putJson(self::API.'/mirror/stations/'.$s['id'].'/cart', ['items' => [['name' => 'موكا', 'quantity' => 1, 'unit_price' => 16]]])->assertOk();
+        $this->getJson($api.'/state?key='.$key)->assertOk()->assertJsonPath('data.status', 'paid');
+    }
+
+    public function test_a_second_phone_takes_over_and_the_first_is_released(): void
+    {
+        $s = $this->station();
+        $api = '/api/v1/mirror/'.$this->tokenOf($s);
+        $first = str_repeat('b', 32);
+        $second = str_repeat('c', 32);
+
+        $this->postJson($api.'/join', ['key' => $first])->assertOk();
+        $this->postJson($api.'/join', ['key' => $second])->assertOk()->assertJsonPath('data.status', 'open');
+        $this->getJson($api.'/state?key='.$first)->assertOk()->assertJsonPath('data.status', 'released');
+        $this->getJson($api.'/state?key='.$second)->assertOk()->assertJsonPath('data.status', 'open');
+
+        $this->postJson($api.'/join', ['key' => 'short'])->assertStatus(422);
+        $this->getJson('/api/v1/mirror/'.str_repeat('z', 40).'/state?key='.$first)->assertNotFound();
+    }
+
+    public function test_the_owner_manages_stations_and_a_retired_sticker_stops_working(): void
+    {
+        $s = $this->station();
+        $added = $this->postJson(self::API.'/mirror/stations', ['name' => 'الدرايف ثرو'])->assertCreated();
+        $this->patchJson(self::API.'/mirror/stations/'.$added->json('data.id'), ['name' => 'الشباك'])->assertOk()
+            ->assertJsonPath('data.name', 'الشباك');
+        $this->assertCount(2, $this->getJson(self::API.'/mirror/stations')->json('data.stations'));
+
+        $this->deleteJson(self::API.'/mirror/stations/'.$s['id'])->assertOk();
+        $this->assertCount(1, $this->getJson(self::API.'/mirror/stations')->json('data.stations'));
+        $this->get('/m/'.$this->tokenOf($s))->assertNotFound();
+        $this->assertDatabaseHas('cashier_mirror_stations', ['id' => $s['id'], 'is_active' => false]);
+    }
+
+    public function test_a_sale_without_a_station_or_for_another_store_changes_nothing(): void
+    {
+        $s = $this->station();
+        $otherStore = Store::query()->create([
+            'productive_family_id' => $this->family->id, 'name_ar' => 'غيره', 'slug' => 'other-mirror', 'status' => 'active', 'is_open' => true,
+        ]);
+        $foreign = DB::table('cashier_mirror_stations')->insertGetId([
+            'store_id' => $otherStore->id, 'name' => 'غريب', 'token' => str_repeat('f', 40), 'is_active' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->putJson(self::API.'/mirror/stations/'.$foreign.'/cart', ['items' => []])->assertNotFound();
+        $this->get(self::API.'/mirror/stations/'.$foreign.'/sticker')->assertNotFound();
+
+        $p = Product::query()->forceCreate([
+            'store_id' => $this->store->id, 'name_ar' => 'ماء', 'price' => 2, 'status' => 'active',
+            'is_available' => true, 'preparation_minutes' => 1, 'package_size' => 'small',
+        ]);
+        $sale = $this->postJson(self::API.'/sales', ['items' => [['product_id' => $p->id, 'quantity' => 1]],
+            'payment_method' => 'cash', 'channel' => 'shop'])->assertCreated();
+        $this->assertFalse($sale->json('data.mirrored'));
+        $this->assertSame(0, DB::table('cashier_mirror_sessions')->where('status', 'paid')->count());
+        $this->assertNotNull($s);
+    }
+
+    public function test_it_is_a_pro_feature(): void
+    {
+        FamilyCashierGrant::query()->where('productive_family_id', $this->family->id)->delete();
+        $status = $this->getJson(self::API.'/mirror/stations')->status();
+        $this->assertContains($status, [402, 403]);
+    }
+}

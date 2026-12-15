@@ -496,6 +496,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/cashier/loyalty/lookup', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'lookup'])->middleware('throttle:120,1');
         Route::match(['get', 'put'], '/cashier/loyalty/card', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'loyaltyCard'])->middleware('throttle:60,1');
         Route::get('/cashier/orders', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'orders'])->middleware('throttle:120,1');
+        Route::match(['get', 'put'], '/cashier/pager/tone', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'pagerTone'])->middleware('throttle:30,1');
         Route::patch('/cashier/orders/{receipt}', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'orderStatus'])->whereNumber('receipt')->middleware('throttle:120,1');
         Route::get('/cashier/self-orders', [\App\Http\Controllers\Api\App\CashierSelfOrderController::class, 'index'])->middleware('throttle:240,1');
         Route::patch('/cashier/self-orders/{order}', [\App\Http\Controllers\Api\App\CashierSelfOrderController::class, 'update'])->whereNumber('order')->middleware('throttle:120,1');

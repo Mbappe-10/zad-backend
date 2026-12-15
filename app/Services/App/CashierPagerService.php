@@ -18,6 +18,42 @@ class CashierPagerService
 {
     private static ?bool $ready = null;
 
+    /** The ring the customer's phone plays when his order is ready; the owner picks one. */
+    public const TONES = [
+        'classic' => 'بيجر كلاسيكي',
+        'loud_alarm' => 'إنذار قوي (للمحلات الزحمة)',
+        'dingdong' => 'دينق دونق',
+        'counter_bell' => 'جرس الكاونتر',
+        'chime' => 'نغمة صاعدة',
+        'siren' => 'صفّارة',
+        'digital' => 'ساعة رقمية',
+        'soft' => 'هادئة',
+    ];
+
+    public function tone(?Store $store): string
+    {
+        static $hasColumn = null;
+        $hasColumn ??= Schema::hasColumn('stores', 'pager_tone');
+        $tone = $store && $hasColumn ? (string) ($store->pager_tone ?? '') : '';
+
+        return array_key_exists($tone, self::TONES) ? $tone : 'classic';
+    }
+
+    public function tonesUrl(?string $tone = null): string
+    {
+        return rtrim((string) config('app.url'), '/').'/pager/tones'.($tone ? '?t='.$tone : '');
+    }
+
+    /** Settings for the owner's "رنة البيجر" page. */
+    public function toneSettings(Store $store): array
+    {
+        return [
+            'tone' => $this->tone($store),
+            'tones' => collect(self::TONES)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values(),
+            'preview_url' => $this->tonesUrl(),
+        ];
+    }
+
     public function ready(): bool
     {
         return self::$ready ??= Schema::hasColumn('sale_receipts', 'order_no');

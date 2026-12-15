@@ -95,6 +95,7 @@ class PublicSelfOrderController extends Controller
             'statusUrl' => url('/api/v1/self-order/'.$token.'/orders/'.$order.'/status'),
             'menuUrl' => url('/s/'.$token),
             'c' => $this->orders->palette($store),
+            'tone' => $this->pager->tone($store),
         ])->header('X-Robots-Tag', 'noindex')->header('Cache-Control', 'no-store');
     }
 

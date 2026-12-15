@@ -44,6 +44,8 @@ Route::get('/mr/{token}', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoic
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
 Route::get('/mr/{token}/pdf', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'mergedPdf'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1');
+Route::get('/pager/tones', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'tones'])
+    ->middleware('throttle:60,1');
 Route::get('/o/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'order'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
 Route::get('/o/{token}/status', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'orderStatus'])

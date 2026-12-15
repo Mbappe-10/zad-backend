@@ -25,6 +25,7 @@
   body.ready .state{color:#fff;font-size:28px} body.ready .hint{color:#fff;opacity:.9} body.ready .arm,body.ready .eta{display:none}
   body.ready .box{color:{{ $c['ink'] }}}
   @keyframes flash{50%{background:#0E7C33}}
+  .stop{display:none;width:100%;margin-top:16px;padding:18px;border-radius:16px;border:0;background:#fff;color:#1BAA4B;font:900 19px Tajawal,sans-serif;cursor:pointer}
 </style>
 </head>
 <body><div class="wrap">
@@ -33,6 +34,7 @@
   <div class="state" id="state"></div>
   <p class="hint" id="hint"></p>
   <div class="eta" id="eta"></div>
+  <button class="stop" id="stop" type="button">🔕 استلمت — وقّف الرنة</button>
   <button class="arm" id="arm" type="button">🔔 فعّل التنبيه: جوالك يرن لما يجهز طلبك</button>
   <p class="hint" style="font-size:13px">خلّ هالصفحة مفتوحة والجوال على الطاولة. لو قفلت الشاشة ما يرن.</p>
   <div class="box">
@@ -43,6 +45,7 @@
   </div>
   <a class="btn" href="{{ $menuUrl }}">طلب جديد</a>
 </div>
+@include('pager._alarm')
 <script>
 (function(){
   var texts={
@@ -53,7 +56,7 @@
     expired:['انتهت مهلة الطلب','اطلب من جديد أو من الكاشير مباشرة.','bad']
   };
   var url=@json($statusUrl), status=@json($o['status']), eta=@json($o['eta_at'] ?? null), ready=@json($o['ready'] ?? false);
-  var ctx=null, armed=false, rang=false, wake=null;
+  var armed=false, rang=false, wake=null, tone=@json($tone ?? 'classic');
   function show(s){ var t=texts[s]||texts.waiting; var st=document.getElementById('state'); st.textContent=t[0]; st.className='state '+t[2]; document.getElementById('hint').textContent=t[1]; }
   function tick(){
     var e=document.getElementById('eta');
@@ -61,19 +64,13 @@
     var s=Math.round((new Date(eta)-new Date())/1000);
     e.textContent=s>0?('⏱ يجهز خلال '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')):'قرب يجهز…';
   }
-  function beep(){
-    if(!ctx) return;
-    for(var i=0;i<6;i++){ var o=ctx.createOscillator(), g=ctx.createGain(), t=ctx.currentTime+i*0.45;
-      o.frequency.value=i%2?1318:988; o.connect(g); g.connect(ctx.destination);
-      g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.6,t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+0.38); o.start(t); o.stop(t+0.4); }
-  }
   function ring(){
     document.body.className='ready';
     var st=document.getElementById('state'); st.textContent='🔔 طلبك جاهز! تفضل استلمه'; st.className='state';
     document.getElementById('hint').textContent='توجّه للكاونتر وقل رقم طلبك.';
     if(rang) return; rang=true;
-    beep(); setTimeout(beep,3200); setTimeout(beep,6400);
-    if(navigator.vibrate) navigator.vibrate([500,200,500,200,900]);
+    if(armed){ ZadAlarm.ring(tone); document.getElementById('stop').style.display='block'; }
+    else if(navigator.vibrate) navigator.vibrate([700,150,700,150,1000]);
     try{ if(window.Notification&&Notification.permission==='granted') new Notification('طلبك رقم '+@json($o['number'])+' جاهز'); }catch(e){}
     document.title='🔔 طلبك جاهز!';
   }
@@ -81,13 +78,15 @@
   // and keeps the screen awake.
   async function arm(){
     if(armed) return;
-    try{ ctx=ctx||new (window.AudioContext||window.webkitAudioContext)(); await ctx.resume(); var o=ctx.createOscillator(), g=ctx.createGain(); g.gain.value=0.0001; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime+0.05); }catch(e){}
+    ZadAlarm.unlock();
     try{ if(window.Notification&&Notification.permission==='default') await Notification.requestPermission(); }catch(e){}
     try{ if('wakeLock' in navigator) wake=await navigator.wakeLock.request('screen'); }catch(e){}
     armed=true; var b=document.getElementById('arm'); b.textContent='✅ التنبيه شغّال، خلّ الصفحة مفتوحة'; b.className='arm on';
   }
   document.addEventListener('pointerdown', arm, {once:true});
   document.getElementById('arm').onclick=arm;
+  function hush(){ ZadAlarm.stop(); document.getElementById('stop').style.display='none'; }
+  document.getElementById('stop').onclick=function(e){ e.stopPropagation(); hush(); };
   document.addEventListener('visibilitychange', async function(){
     if(document.visibilityState!=='visible') return;
     if(armed&&'wakeLock' in navigator){ try{ wake=await navigator.wakeLock.request('screen'); }catch(e){} }
@@ -95,7 +94,7 @@
   });
   function apply(d){
     status=d.status; eta=d.eta_at||null; ready=!!d.ready;
-    if(d.collected){ document.body.className=''; show('paid'); document.getElementById('state').textContent='تم الاستلام — بالعافية'; return true; }
+    if(d.collected){ hush(); document.body.className=''; show('paid'); document.getElementById('state').textContent='تم الاستلام — بالعافية'; return true; }
     if(ready){ ring(); return false; }
     show(status); return ['cancelled','expired'].indexOf(status)>=0;
   }

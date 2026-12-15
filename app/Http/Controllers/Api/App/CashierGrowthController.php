@@ -101,6 +101,22 @@ class CashierGrowthController extends Controller
         return response()->json(['message' => $status === 'ready' ? 'تم تنبيه العميل إن طلبه جاهز.' : 'تم التحديث.', 'data' => $pager->live($store)]);
     }
 
+    /** The ring of the customer's phone when his order is ready (owner). */
+    public function pagerTone(Request $request): JsonResponse
+    {
+        $store = $this->store($request, null, true);
+        $pager = app(\App\Services\App\CashierPagerService::class);
+        if ($request->isMethod('put')) {
+            $tone = $request->validate(['tone' => ['required', 'string', 'in:'.implode(',', array_keys(\App\Services\App\CashierPagerService::TONES))]])['tone'];
+            $store->forceFill(['pager_tone' => $tone])->save();
+        }
+
+        return response()->json([
+            'message' => $request->isMethod('put') ? 'تم حفظ رنة البيجر.' : null,
+            'data' => $pager->toneSettings($store->refresh()),
+        ]);
+    }
+
     public function attendance(Request $request): JsonResponse
     {
         $store = $this->store($request, 'reports');

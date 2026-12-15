@@ -34,7 +34,19 @@ class PublicPagerController extends Controller
             'o' => $this->pager->orderPayload($r), 'token' => $token,
             'logo' => $store ? $this->pager->storeLogo($store) : null,
             'receiptUrl' => url('/r/'.$token),
+            'tone' => $this->pager->tone($store),
         ])->header('X-Robots-Tag', 'noindex');
+    }
+
+    /** Every pager ring with a play button: the owner listens before choosing (also inside the app). */
+    public function tones(\Illuminate\Http\Request $request): Response
+    {
+        $tone = (string) $request->query('t', '');
+
+        return response()->view('pager.tones', [
+            'tones' => \App\Services\App\CashierPagerService::TONES,
+            'selected' => array_key_exists($tone, \App\Services\App\CashierPagerService::TONES) ? $tone : null,
+        ])->header('X-Robots-Tag', 'noindex')->header('X-Zad-Preview-Frame', '1');
     }
 
     public function orderStatus(string $token): JsonResponse

@@ -94,6 +94,26 @@ class CashierPagerTest extends TestCase
         $this->get('/o/'.basename(parse_url($plain->json('data.url'), PHP_URL_PATH)))->assertNotFound();
     }
 
+    public function test_the_owner_picks_the_pager_ring_and_the_customer_page_plays_it(): void
+    {
+        $this->getJson(self::API.'/pager/tone')->assertOk()
+            ->assertJsonPath('data.tone', 'classic')->assertJsonCount(8, 'data.tones');
+        $this->putJson(self::API.'/pager/tone', ['tone' => 'nope'])->assertUnprocessable();
+        $this->putJson(self::API.'/pager/tone', ['tone' => 'loud_alarm'])->assertOk()->assertJsonPath('data.tone', 'loud_alarm');
+        $this->assertSame('loud_alarm', $this->store->refresh()->pager_tone);
+
+        $coffee = $this->product('موكا', 15);
+        $r = $this->postJson(self::API.'/sales', ['items' => [['product_id' => $coffee->id, 'quantity' => 1]],
+            'payment_method' => 'cash', 'channel' => 'shop', 'order_pager' => true])->assertCreated();
+        $token = basename(parse_url($r->json('data.order.order_url'), PHP_URL_PATH));
+        $this->get('/o/'.$token)->assertOk()->assertSee('"loud_alarm"', false)->assertSee('ZadAlarm', false)->assertSee('وقّف الرنة');
+
+        // The listening page: every ring, framable inside the app.
+        $page = $this->get('/pager/tones?t=loud_alarm')->assertOk()->assertSee('جرس الكاونتر')->assertSee('المختارة الحين');
+        $this->assertStringContainsString('frame-ancestors', (string) $page->headers->get('Content-Security-Policy'));
+        $this->assertFalse($page->headers->has('X-Zad-Preview-Frame'));
+    }
+
     public function test_the_counter_sees_the_customer_phone_for_whatsapp_but_the_order_page_does_not(): void
     {
         $coffee = $this->product('موكا', 12);

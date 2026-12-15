@@ -26,6 +26,9 @@
   .done{display:none;font-size:30px;font-weight:900;margin-top:16px}
   body.ready .done{display:block}
   body.ready .eta,body.ready .btn,body.ready .hint{display:none}
+  .stop{display:none}
+  body.ready.ringing .stop{display:block;background:#fff;color:#F6691E;font-size:19px;padding:18px 22px}
+  body.ready.ringing{animation:flash .8s infinite}
 </style>
 </head>
 <body class="{{ $o['status'] === 'ready' ? 'ready' : '' }}">
@@ -35,42 +38,37 @@
   <div class="no">{{ $o['order_no'] }}</div>
   <div class="st"><span class="dot"></span><span id="st">{{ $o['status'] === 'ready' ? 'طلبك جاهز' : ($o['status'] === 'collected' ? 'تم الاستلام' : 'يتجهّز الحين') }}</span></div>
   <div class="done">🎉 تفضّل استلمه من الكاونتر</div>
+  <button class="btn stop" id="stop" type="button">🔕 استلمت — وقّف الرنة</button>
   <div class="eta" id="eta"></div>
   <button class="btn" id="arm">🔔 نبّهني لما يجهز</button>
   <div class="hint">اضغط الزر، وخلّ هالصفحة مفتوحة والجوال على الطاولة. يرن أول ما يجهز طلبك. لو قفلت الشاشة أو فتحت تطبيق ثاني ما يرن، وبيوصلك تنبيه واتساب إذا عطيت الكاشير رقمك.</div>
   <div class="hint" style="margin-top:22px"><a href="{{ $receiptUrl }}">عرض الفاتورة</a></div>
+@include('pager._alarm')
 <script>
 (function () {
   var status = @json($o['status']), eta = @json($o['eta_at']), statusUrl = @json(url('/o/'.$token.'/status'));
-  var ctx = null, armed = false, rang = false, wake = null;
+  var armed = false, rang = false, wake = null, tone = @json($tone ?? 'classic');
   function tick() {
     if (!eta || status !== 'preparing') { document.getElementById('eta').textContent = ''; return; }
     var s = Math.round((new Date(eta) - new Date()) / 1000);
     document.getElementById('eta').textContent = s > 0 ? ('الوقت المتوقع: ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')) : 'قرب يجهز…';
   }
-  function beep() {
-    if (!ctx) return;
-    for (var i = 0; i < 6; i++) {
-      var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.45;
-      o.frequency.value = i % 2 ? 1318 : 988; o.connect(g); g.connect(ctx.destination);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.6, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
-      o.start(t); o.stop(t + 0.4);
-    }
-  }
   function ready() {
     document.body.className = 'ready'; document.getElementById('st').textContent = 'طلبك جاهز';
     if (rang) return; rang = true;
-    beep(); setTimeout(beep, 3200);
-    if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 800]);
+    if (armed) { ZadAlarm.ring(tone); document.body.className = 'ready ringing'; }
+    else if (navigator.vibrate) navigator.vibrate([700, 150, 700, 150, 1000]);
     try { if (window.Notification && Notification.permission === 'granted') new Notification('طلبك رقم ' + @json($o['order_no']) + ' جاهز', { body: @json($o['store_name']) }); } catch (e) {}
     document.title = '🔔 طلبك جاهز!';
   }
+  function hush() { ZadAlarm.stop(); document.body.className = document.body.className.replace(' ringing', ''); }
+  document.getElementById('stop').onclick = function (e) { e.stopPropagation(); hush(); };
   // Any touch on the page arms the alarm: browsers only allow sound after the
   // visitor touches the page once, and the screen is kept awake from then on.
   async function arm() {
     var b = document.getElementById('arm');
     if (armed) return;
-    try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume(); var o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = 0.0001; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.05); } catch (e) {}
+    ZadAlarm.unlock();
     try { if (window.Notification && Notification.permission === 'default') await Notification.requestPermission(); } catch (e) {}
     try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
     armed = true; b.textContent = '✅ التنبيه شغّال — خلّ الصفحة مفتوحة'; b.className = 'btn on';
@@ -87,7 +85,7 @@
       var r = await fetch(statusUrl, { cache: 'no-store' }); var j = await r.json();
       status = j.data.status;
       if (status === 'ready') ready();
-      if (status === 'collected') { document.getElementById('st').textContent = 'تم الاستلام — بالعافية'; document.body.className = ''; return; }
+      if (status === 'collected') { hush(); document.getElementById('st').textContent = 'تم الاستلام — بالعافية'; document.body.className = ''; return; }
     } catch (e) {}
     setTimeout(poll, document.hidden ? 6000 : 3000);
   }

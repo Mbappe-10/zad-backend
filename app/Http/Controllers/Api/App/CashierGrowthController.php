@@ -112,7 +112,7 @@ class CashierGrowthController extends Controller
         }
 
         return response()->json([
-            'message' => $request->isMethod('put') ? 'تم حفظ رنة البيجر.' : null,
+            'message' => $request->isMethod('put') ? 'تم اعتماد رنة البيجر لكل عملائك.' : null,
             'data' => $pager->toneSettings($store->refresh()),
         ]);
     }

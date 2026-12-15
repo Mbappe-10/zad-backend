@@ -257,8 +257,8 @@ class CashierMirrorService
             @mkdir($temp, 0775, true);
         }
         $pdf = new \Mpdf\Mpdf([
-            'mode' => 'utf-8', 'format' => 'A4', 'tempDir' => $temp, 'default_font' => 'dejavusans',
-            'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 10,
+            'mode' => 'utf-8', 'format' => 'A4', 'tempDir' => $temp, 'default_font' => 'xbriyaz',
+            'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 8, 'margin_bottom' => 6,
         ]);
         $pdf->SetDirectionality('rtl');
         $pdf->SetTitle('شاشتك في جوالك — '.$station->name);
@@ -266,16 +266,22 @@ class CashierMirrorService
         $url = $this->url($station);
         $storeName = e((string) $store->name_ar);
         $name = e((string) $station->name);
-        $card = '<td style="width:50%;padding:4mm;vertical-align:top"><div style="border:0.4mm dashed #999;border-radius:5mm;padding:6mm 4mm;text-align:center">'
-            .'<div style="font-size:19pt;font-weight:bold;color:#F6691E">شاشتك في جوالك</div>'
-            .'<div style="font-size:10.5pt;color:#333;margin-top:1.5mm">امسح وشوف طلبك وهو ينضاف، وبعد الدفع</div>'
-            .'<div style="font-size:10.5pt;color:#333">فاتورتك وبيجرك وبطاقة ولائك في جوالك</div>'
-            .'<div style="margin:4mm 0 2mm"><barcode code="'.e($url).'" type="QR" size="1.35" error="M" disableborder="1" /></div>'
-            .'<div style="font-size:12pt;font-weight:bold;color:#0B1B3A">'.$storeName.' — '.$name.'</div>'
-            .'<div style="font-size:8pt;color:#888;margin-top:1.5mm">بدون تطبيق ولا تسجيل · زاد سينك</div>'
-            .'</div></td>';
+        $year = now()->year;
+        // One sticker: 90 × 128 mm, cut along the dashed line. Four per A4 sheet.
+        $row = fn (string $html, string $style, float $top) => '<tr><td style="text-align:center;padding-top:'.$top.'mm;'.$style.'">'.$html.'</td></tr>';
+        $card = '<td style="width:50%;padding:2.5mm;vertical-align:top">'
+            .'<table style="width:100%;border-collapse:separate"><tr><td style="height:128mm;vertical-align:middle;padding:3mm 5mm;border:0.35mm dashed #B5B9C4">'
+            .'<table style="width:100%;border-collapse:collapse">'
+            .$row('<span style="background-color:#0B1B3A;color:#FFFFFF"> &nbsp; '.$storeName.' &nbsp; </span>', 'font-size:11pt;font-weight:bold', 0)
+            .$row('شاشتك في جوالك', 'font-size:27pt;font-weight:bold;color:#F6691E', 5)
+            .$row('امسح الباركود وشوف طلبك وهو ينضاف', 'font-size:12pt;color:#14151C', 1.5)
+            .$row('<barcode code="'.e($url).'" type="QR" size="1.7" error="M" disableborder="1" />', '', 5)
+            .$row('وبعد الدفع: فاتورتك • رقم طلبك • بطاقة ولائك', 'font-size:10.5pt;color:#14151C', 4)
+            .$row('بدون تطبيق ولا تسجيل — '.$name, 'font-size:8.5pt;color:#7A8090', 1.5)
+            .$row('«شاشتك في جوالك»™ من زاد سينك ZAD Sync © '.$year, 'font-size:6.5pt;color:#9AA0AC', 5)
+            .'</table></td></tr></table></td>';
         $pdf->WriteHTML('<table style="width:100%;border-collapse:collapse"><tr>'.$card.$card.'</tr><tr>'.$card.$card.'</tr></table>'
-            .'<div style="text-align:center;font-size:8.5pt;color:#777;margin-top:3mm">اطبع الصفحة وقصّ الملصقات، والصق واحد على الكاونتر قدام العميل. الملصق خاص بهذا الكاشير: «'.$name.'».</div>');
+            .'<div style="text-align:center;font-size:8pt;color:#7A8090;margin-top:1mm">اطبع على ورق ستيكر A4 بالحجم الفعلي (100٪) وقصّ على الخط المنقّط. الملصق خاص بالكاشير «'.$name.'».</div>');
 
         return $pdf->Output('', \Mpdf\Output\Destination::STRING_RETURN);
     }

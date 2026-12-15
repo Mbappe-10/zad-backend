@@ -166,6 +166,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(6)->by('self-order-place|'.$request->ip()),
             Limit::perMinute(60)->by('self-order-store|'.$request->route('token')),
         ]);
+        // A customer's phone asking every 1.5 s whether his order is ready. Counted per order (a crowd
+        // on the shop's Wi-Fi shares one address), with a wide cap per address.
+        RateLimiter::for('order-status', fn (Request $request) => [
+            Limit::perMinute(60)->by('order-status|'.sha1($request->path())),
+            Limit::perMinute(2000)->by('order-status-ip|'.$request->ip()),
+        ]);
         RateLimiter::for('self-order-read', fn (Request $request) => Limit::perMinute(90)->by('self-order-read|'.$request->ip()));
 
         RateLimiter::for('social-auth', function (Request $request): array {

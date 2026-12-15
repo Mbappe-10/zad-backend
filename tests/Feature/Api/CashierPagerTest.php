@@ -165,4 +165,21 @@ class CashierPagerTest extends TestCase
         $this->post($path, ['phone' => '0559876543'])->assertOk()->assertSee('مسجّل عندنا من قبل');
         $this->post($path, ['phone' => '123'])->assertOk()->assertSee('رقم جوال سعودي');
     }
+
+    public function test_a_crowd_on_one_wifi_keeps_getting_its_order_status(): void
+    {
+        $coffee = $this->product('لاتيه', 14);
+        $tokens = [];
+        for ($i = 0; $i < 12; $i++) {
+            $r = $this->postJson(self::API.'/sales', ['items' => [['product_id' => $coffee->id, 'quantity' => 1]],
+                'payment_method' => 'cash', 'channel' => 'shop', 'order_pager' => true])->assertCreated();
+            $tokens[] = basename(parse_url($r->json('data.order.order_url'), PHP_URL_PATH));
+        }
+        // Twelve phones, each asking 10 times (15 seconds at 1.5 s), all from the same address.
+        for ($round = 0; $round < 10; $round++) {
+            foreach ($tokens as $t) {
+                $this->getJson('/o/'.$t.'/status')->assertOk();
+            }
+        }
+    }
 }

@@ -1981,7 +1981,7 @@ Route::post('v1/devices/link', [\App\Http\Controllers\Api\App\DeviceLinkControll
 Route::prefix('v1/self-order/{token}')->where(['token' => '[A-Za-z0-9]{16,40}'])->group(function (): void {
     Route::post('/orders', [\App\Http\Controllers\Api\Receipts\PublicSelfOrderController::class, 'place'])->middleware('throttle:self-order-place');
     Route::get('/orders/{order}/status', [\App\Http\Controllers\Api\Receipts\PublicSelfOrderController::class, 'status'])
-        ->where('order', '[A-Za-z0-9]{40}')->middleware('throttle:self-order-read');
+        ->where('order', '[A-Za-z0-9]{40}')->middleware('throttle:order-status');
 });
 
 /* Menu screens (TV / iPad): pairing code, menu feed and the receipt QR after payment. */

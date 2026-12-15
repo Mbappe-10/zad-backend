@@ -109,7 +109,7 @@
   }
   if(ready) ring(); else show(status);
   setInterval(tick,1000); tick();
-  (function loop(){ poll(); if(!stop) setTimeout(loop, document.hidden?6000:3000); })();
+  (function loop(){ poll(); if(!stop) setTimeout(loop, document.hidden?5000:1500); })();
 })();
 </script>
 </body>

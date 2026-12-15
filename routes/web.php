@@ -49,7 +49,7 @@ Route::get('/pager/tones', [\App\Http\Controllers\Api\Receipts\PublicPagerContro
 Route::get('/o/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'order'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
 Route::get('/o/{token}/status', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'orderStatus'])
-    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:90,1');
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:order-status');
 Route::get('/l/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'card'])
     ->where('token', '[A-Za-z0-9]{24}')->middleware('throttle:60,1');
 Route::get('/j/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'joinForm'])

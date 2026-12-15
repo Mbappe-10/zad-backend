@@ -90,7 +90,7 @@
       if (status === 'ready') ready();
       if (status === 'collected') { hush(); document.getElementById('st').textContent = 'تم الاستلام — بالعافية'; document.body.className = ''; return; }
     } catch (e) {}
-    setTimeout(poll, document.hidden ? 6000 : 3000);
+    setTimeout(poll, document.hidden ? 5000 : 1500);
   }
   if (status === 'ready') ready();
   setInterval(tick, 1000); tick(); poll();

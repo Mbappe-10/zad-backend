@@ -45,7 +45,7 @@ Route::get('/mr/{token}', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoic
 Route::get('/mr/{token}/pdf', [\App\Http\Controllers\Api\Receipts\PublicAgencyInvoiceController::class, 'mergedPdf'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1');
 // «شاشتك في جوالك»: the counter sticker opens the customer's live order, receipt and pager.
-Route::get('/m/{token}', [\App\Http\Controllers\Api\Receipts\PublicMirrorController::class, 'show'])
+Route::get('/k/{token}', [\App\Http\Controllers\Api\Receipts\PublicMirrorController::class, 'show'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
 Route::get('/pager/tones', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'tones'])
     ->middleware('throttle:60,1');

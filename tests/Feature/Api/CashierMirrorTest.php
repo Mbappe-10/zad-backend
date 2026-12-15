@@ -71,7 +71,7 @@ class CashierMirrorTest extends TestCase
         $this->assertStringStartsWith('%PDF', $pdf->getContent());
         $this->assertStringContainsString('application/pdf', (string) $pdf->headers->get('content-type'));
 
-        $this->get('/m/'.$this->tokenOf($s))->assertOk()->assertSee('شاشتك في جوالك')->assertSee('اعرض طلبي');
+        $this->get('/k/'.$this->tokenOf($s))->assertOk()->assertSee('شاشتك في جوالك')->assertSee('اعرض طلبي');
     }
 
     public function test_the_phone_sees_the_cart_live_then_its_receipt_and_order_after_paying(): void
@@ -143,7 +143,7 @@ class CashierMirrorTest extends TestCase
 
         $this->deleteJson(self::API.'/mirror/stations/'.$s['id'])->assertOk();
         $this->assertCount(1, $this->getJson(self::API.'/mirror/stations')->json('data.stations'));
-        $this->get('/m/'.$this->tokenOf($s))->assertNotFound();
+        $this->get('/k/'.$this->tokenOf($s))->assertNotFound();
         $this->assertDatabaseHas('cashier_mirror_stations', ['id' => $s['id'], 'is_active' => false]);
     }
 

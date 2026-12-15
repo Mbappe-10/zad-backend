@@ -87,7 +87,7 @@ class CashierMirrorService
 
     public function url(object $station): string
     {
-        return rtrim((string) config('app.url'), '/').'/m/'.$station->token;
+        return rtrim((string) config('app.url'), '/').'/k/'.$station->token;
     }
 
     private function stationPayload(object $s): array

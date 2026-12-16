@@ -446,7 +446,7 @@ function fire(k){
 }
 
 /* hero mini screens */
-$('heroMenu').innerHTML=`<video muted autoplay loop playsinline poster="${'presentations/cashier/'}sig_night.jpg" src="${'presentations/cashier/'}sig_night.mp4"></video>`;
+$('heroMenu').innerHTML=`<video muted autoplay loop playsinline poster="presentations/cashier/sig_night.jpg" src="presentations/cashier/sig_night.mp4"></video>`;
 $('heroCash').innerHTML=`<div style="background:#F4F5F8;height:100%;display:grid;grid-template-columns:1.5fr 1fr">${'<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px">'+P.map(p=>`<div style="background:#fff;border-radius:8px;display:grid;place-items:center;padding:4px">${C[p.k].replace('<svg','<svg style="height:38px;width:100%"')}</div>`).join('')+'</div>'}<div style="background:#fff;padding:8px;font-size:10px;color:#14151C"><b>طلب جديد</b><div style="margin-top:6px">لاتيه ×2<br>كوكيز ×1</div><div style="margin-top:10px;background:#0B1B3A;color:#fff;border-radius:6px;text-align:center;padding:5px">دفع</div></div></div>`;
 $('heroPh').innerHTML=`<div style="background:#F4F5F8;height:100%;color:#14151C;font-size:9px"><div style="background:linear-gradient(160deg,#0f7a37,#1BAA4B);color:#fff;padding:24px 8px 8px"><b>✓ تم الدفع</b></div><div style="text-align:center;margin-top:10px">رقم طلبك</div><div style="font:700 38px 'Amiri';color:#F26A21;text-align:center">17</div><div style="background:#0B1B3A;color:#fff;border-radius:8px;margin:6px;padding:6px;text-align:center">🔔 يرن لما يجهز</div></div>`;
 

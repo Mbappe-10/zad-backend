@@ -21,11 +21,31 @@ class BusinessPresentationService
         return (string) config('services.zad.company_profile_url', 'https://zadsync.com/company-profile/index.html');
     }
 
-    public function html(string $deck): string
+    /** Media the cashier deck plays (real recordings of the menu screens). */
+    public const MEDIA = ['sig_poster.mp4', 'sig_book.mp4', 'sig_night.mp4', 'sig_poster.jpg', 'sig_book.jpg', 'sig_night.jpg'];
+
+    public function html(string $deck, ?string $recipient = null): string
     {
         abort_unless(in_array($deck, self::DECKS, true), 404);
 
-        return (string) file_get_contents(resource_path("presentations/{$deck}.html"));
+        $html = (string) file_get_contents(resource_path("presentations/{$deck}.html"));
+        // Absolute, so the dashboard preview (another origin) plays the same videos.
+        $html = str_replace('presentations/cashier/', $this->mediaUrl(''), $html);
+        // The recipient's name on the confidential gate and the watermark: a JS string, escaped.
+        $name = trim(mb_substr((string) $recipient, 0, 80));
+        $json = $name === '' ? '"__ZAD_RECIPIENT__"' : json_encode($name, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+
+        return str_replace('"__ZAD_RECIPIENT__"', (string) $json, $html);
+    }
+
+    public function mediaUrl(string $file): string
+    {
+        return rtrim((string) config('app.url'), '/').'/presentations/media/'.$file;
+    }
+
+    public function mediaPath(string $file): ?string
+    {
+        return in_array($file, self::MEDIA, true) ? resource_path('presentations/media/'.$file) : null;
     }
 
     public function url(string $token): string

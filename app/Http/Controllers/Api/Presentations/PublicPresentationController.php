@@ -27,7 +27,20 @@ class PublicPresentationController extends Controller
 
         $presentation->increment('views_count', 1, ['last_viewed_at' => now()]);
 
-        return response($presentations->html($presentation->deck), 200, self::HEADERS);
+        return response($presentations->html($presentation->deck, $presentation->organization ?: $presentation->recipient_name), 200, self::HEADERS);
+    }
+
+    /** The deck's videos, served with Range support (iPhone Safari needs it to play video). */
+    public function media(string $file, BusinessPresentationService $presentations)
+    {
+        $path = $presentations->mediaPath($file);
+        abort_unless($path && is_file($path), 404);
+
+        return response()->file($path, [
+            'Content-Type' => str_ends_with($file, '.mp4') ? 'video/mp4' : 'image/jpeg',
+            'Cache-Control' => 'public, max-age=604800',
+            'Access-Control-Allow-Origin' => '*',
+        ]);
     }
 
     private function expiredPage(): string

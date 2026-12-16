@@ -68,5 +68,7 @@ Route::get('/s/{token}/o/{order}', [\App\Http\Controllers\Api\Receipts\PublicSel
 
 
 // «العروض التجارية»: a private presentation link (owner-created, expiring, revocable).
+Route::get('/presentations/media/{file}', [\App\Http\Controllers\Api\Presentations\PublicPresentationController::class, 'media'])
+    ->where('file', 'sig_(poster|book|night)\.(mp4|jpg)')->middleware('throttle:240,1');
 Route::get('/p/{token}', [\App\Http\Controllers\Api\Presentations\PublicPresentationController::class, 'show'])
     ->where('token', '[A-Za-z0-9]{8,64}')->middleware('throttle:60,1');

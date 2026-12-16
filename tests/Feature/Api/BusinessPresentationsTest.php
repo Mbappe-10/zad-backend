@@ -93,4 +93,32 @@ class BusinessPresentationsTest extends TestCase
         $this->assertFileDoesNotExist(public_path('presentations/investor.html'));
         $this->get('/presentations/investor.html')->assertNotFound();
     }
+
+    public function test_cashier_deck_names_its_shop_and_plays_real_menu_recordings(): void
+    {
+        Sanctum::actingAs($this->owner());
+        $link = $this->create('cashier', ['organization' => 'VITA "كافيه" </script>']);
+        $html = $this->get($this->path($link['url']))->assertOk()->getContent();
+
+        $this->assertStringContainsString('كاشير زاد سينك برو', $html);
+        $this->assertStringNotContainsString('__ZAD_RECIPIENT__', $html);
+        $this->assertStringNotContainsString('</script>"', $html, 'the shop name is escaped inside the script');
+        $this->assertStringContainsString('\\u003C\\/script\\u003E', $html);
+        $this->assertStringContainsString(rtrim(config('app.url'), '/').'/presentations/media/sig_poster.mp4', $html);
+        $this->assertStringNotContainsString('"presentations/cashier/', $html);
+
+        // The dashboard preview has no name yet and still plays the same videos.
+        $preview = $this->getJson('/api/admin/business-presentations/decks/cashier')->assertOk()->json('html');
+        $this->assertStringContainsString('"__ZAD_RECIPIENT__"', $preview);
+        $this->assertStringContainsString('/presentations/media/sig_night.mp4', $preview);
+
+        $full = $this->get('/presentations/media/sig_book.mp4')->assertOk();
+        $this->assertSame('video/mp4', $full->headers->get('Content-Type'));
+        $part = $this->get('/presentations/media/sig_book.mp4', ['Range' => 'bytes=0-99']);
+        $part->assertStatus(206);
+        $this->assertSame('bytes', $part->headers->get('Accept-Ranges'));
+
+        $this->get('/presentations/media/secret.mp4')->assertNotFound();
+        $this->get('/presentations/media/..%2F..%2F.env')->assertNotFound();
+    }
 }

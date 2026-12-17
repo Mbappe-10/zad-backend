@@ -1222,6 +1222,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/business-presentations', [\App\Http\Controllers\Api\Admin\BusinessPresentationController::class, 'index']);
         Route::post('/business-presentations', [\App\Http\Controllers\Api\Admin\BusinessPresentationController::class, 'store'])->middleware('throttle:30,1');
         Route::post('/business-presentations/{presentation}/revoke', [\App\Http\Controllers\Api\Admin\BusinessPresentationController::class, 'revoke'])->whereNumber('presentation');
+        Route::get('/business-presentations/{presentation}/views', [\App\Http\Controllers\Api\Admin\BusinessPresentationController::class, 'views'])->whereNumber('presentation');
+        Route::post('/business-presentations/{presentation}/reset-devices', [\App\Http\Controllers\Api\Admin\BusinessPresentationController::class, 'resetDevices'])->whereNumber('presentation');
         Route::get('/business-presentations/decks/{deck}', [\App\Http\Controllers\Api\Admin\BusinessPresentationController::class, 'preview'])->where('deck', 'investor|partner|cashier');
 
         Route::get('/policy-center', [PolicyCenterController::class, 'index'])
@@ -1988,6 +1990,9 @@ Route::prefix('v1/app/partner-family')->group(function (): void {
 Route::post('v1/devices/link', [\App\Http\Controllers\Api\App\DeviceLinkController::class, 'link'])->middleware('throttle:10,1');
 
 /* «شاشتك في جوالك»: the customer's phone at a counter sticker (no sign-in; a random key per phone). */
+Route::post('v1/p/{token}/ack', [\App\Http\Controllers\Api\Presentations\PublicPresentationController::class, 'acknowledge'])
+    ->where('token', '[a-f0-9]{48}')->middleware('throttle:20,1');
+
 Route::prefix('v1/mirror/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->group(function (): void {
     Route::post('/join', [\App\Http\Controllers\Api\Receipts\PublicMirrorController::class, 'join'])->middleware('throttle:30,1');
     Route::get('/state', [\App\Http\Controllers\Api\Receipts\PublicMirrorController::class, 'state'])->middleware('throttle:order-status');

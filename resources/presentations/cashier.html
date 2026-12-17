@@ -392,7 +392,7 @@ $('wm').style.backgroundImage=`url("data:image/svg+xml;utf8,${encodeURIComponent
 
 /* gate */
 $('agree').addEventListener('change',e=>$('enter').disabled=!e.target.checked);
-$('enter').addEventListener('click',()=>{$('gate').classList.add('off');document.body.style.overflow='';prime()});
+$('enter').addEventListener('click',()=>{$('gate').classList.add('off');document.body.style.overflow='';prime();{const m=location.pathname.match(/^\/p\/([a-f0-9]{48})$/);if(m)fetch('/api/v1/p/'+m[1]+'/ack',{method:'POST',headers:{'Accept':'application/json'}}).catch(()=>{})}});
 document.body.style.overflow='hidden';
 document.addEventListener('contextmenu',e=>e.preventDefault());
 

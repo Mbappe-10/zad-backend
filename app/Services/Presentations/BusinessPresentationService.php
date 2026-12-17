@@ -2,6 +2,8 @@
 
 namespace App\Services\Presentations;
 
+use Illuminate\Support\Facades\DB;
+
 use App\Models\BusinessPresentation;
 use Illuminate\Support\Carbon;
 
@@ -73,6 +75,8 @@ class BusinessPresentationService
             'deck' => $purpose['deck'],
             'recipient_name' => trim($data['recipient_name']),
             'organization' => filled($data['organization'] ?? null) ? trim($data['organization']) : null,
+            'recipient_phone' => $this->phone($data['recipient_phone'] ?? null),
+            'device_limit' => (int) ($data['device_limit'] ?? 2),
             'internal_note' => $data['internal_note'] ?? null,
             'expires_at' => $expires,
             'created_by' => $userId,
@@ -104,7 +108,94 @@ class BusinessPresentationService
             'created_at' => $p->created_at?->toIso8601String(),
             'revoked_at' => $p->revoked_at?->toIso8601String(),
             'views_count' => $p->views_count,
+            'last_viewed_at' => $p->last_viewed_at?->toIso8601String(),
+            'recipient_phone' => $p->recipient_phone,
+            'device_limit' => (int) $p->device_limit,
+            'devices_count' => $this->devices($p)->count(),
+            'acknowledged_at' => $p->acknowledged_at?->toIso8601String(),
+            'blocked_count' => (int) $p->blocked_count,
+            'last_blocked_at' => $p->last_blocked_at?->toIso8601String(),
             'url' => $status === 'active' ? $this->url($p->token_encrypted) : null,
         ];
+    }
+
+    /** The name on the confidential gate and the watermark: the shop (or person), with the phone's last digits. */
+    public function label(BusinessPresentation $p): string
+    {
+        $name = $p->organization ?: $p->recipient_name;
+        $tail = $p->recipient_phone ? ' · '.substr($p->recipient_phone, -4) : '';
+
+        return $name.$tail;
+    }
+
+    public function phone(?string $raw): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $raw);
+
+        return $digits === '' ? null : mb_substr($digits, -15);
+    }
+
+    /** Devices that may open this link: the first ones that opened it, up to its limit. */
+    public function devices(BusinessPresentation $p): \Illuminate\Support\Collection
+    {
+        return DB::table('business_presentation_views')->where('business_presentation_id', $p->id)
+            ->where('allowed', true)->distinct()->pluck('device_hash');
+    }
+
+    /** Records this opening and says whether the device may see the deck. */
+    public function admit(BusinessPresentation $p, string $deviceId, ?string $ip, ?string $agent): bool
+    {
+        $hash = hash('sha256', 'zp|'.$p->id.'|'.$deviceId);
+        $known = $this->devices($p);
+        $allowed = $known->contains($hash) || (int) $p->device_limit === 0 || $known->count() < (int) $p->device_limit;
+
+        DB::table('business_presentation_views')->insert([
+            'business_presentation_id' => $p->id, 'device_hash' => $hash, 'allowed' => $allowed,
+            'ip' => $ip ? mb_substr($ip, 0, 45) : null, 'user_agent' => $agent ? mb_substr($agent, 0, 180) : null,
+            'created_at' => now(),
+        ]);
+
+        if ($allowed) {
+            $p->increment('views_count', 1, ['last_viewed_at' => now()]);
+        } else {
+            $p->increment('blocked_count', 1, ['last_blocked_at' => now()]);
+        }
+
+        return $allowed;
+    }
+
+    /** The owner frees the link for new devices; the log stays. */
+    public function resetDevices(BusinessPresentation $p): void
+    {
+        DB::table('business_presentation_views')->where('business_presentation_id', $p->id)->update(['allowed' => false]);
+    }
+
+    public function views(BusinessPresentation $p, int $limit = 40): array
+    {
+        return DB::table('business_presentation_views')->where('business_presentation_id', $p->id)
+            ->orderByDesc('id')->limit($limit)->get()
+            ->map(fn ($v) => [
+                'at' => \Illuminate\Support\Carbon::parse($v->created_at)->toIso8601String(),
+                'device' => substr($v->device_hash, 0, 6),
+                'allowed' => (bool) $v->allowed,
+                'ip' => $v->ip,
+                'agent' => $this->agentLabel((string) $v->user_agent),
+            ])->all();
+    }
+
+    private function agentLabel(string $ua): string
+    {
+        $device = match (true) {
+            str_contains($ua, 'iPhone') => 'آيفون', str_contains($ua, 'iPad') => 'آيباد',
+            str_contains($ua, 'Android') => 'أندرويد', str_contains($ua, 'Windows') => 'ويندوز',
+            str_contains($ua, 'Macintosh') => 'ماك', default => 'جهاز',
+        };
+        $app = match (true) {
+            str_contains($ua, 'WhatsApp') => 'واتساب', str_contains($ua, 'Instagram') => 'إنستقرام',
+            str_contains($ua, 'CriOS') || str_contains($ua, 'Chrome') => 'كروم',
+            str_contains($ua, 'Safari') => 'سفاري', default => '',
+        };
+
+        return trim($device.' '.$app);
     }
 }

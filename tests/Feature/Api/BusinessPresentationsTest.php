@@ -51,7 +51,7 @@ class BusinessPresentationsTest extends TestCase
         $html = $res->getContent();
         $this->assertStringContainsString('زاد سينك للشركاء', $html);
         $this->assertStringNotContainsString('عرض المستثمرين', $html);
-        $this->assertStringNotContainsString('نكهة شوكولاتة', $html);
+        $this->assertStringContainsString('نكهة شوكولاتة', $html, 'the shop name is on the gate and the watermark');
         $this->assertStringNotContainsString('سري جدا', $html);
         $this->assertStringContainsString('noindex', $res->headers->get('X-Robots-Tag'));
         $this->assertStringContainsString('no-store', $res->headers->get('Cache-Control'));
@@ -120,5 +120,46 @@ class BusinessPresentationsTest extends TestCase
 
         $this->get('/presentations/media/secret.mp4')->assertNotFound();
         $this->get('/presentations/media/..%2F..%2F.env')->assertNotFound();
+    }
+
+    public function test_a_link_opens_only_on_its_first_devices_and_the_owner_can_unlock_it(): void
+    {
+        Sanctum::actingAs($this->owner());
+        $link = $this->create('partnership', ['organization' => 'بيت عبير', 'recipient_phone' => '+966 55 123 4567', 'device_limit' => 1]);
+        $this->assertSame(1, $link['device_limit']);
+        $this->assertSame('966551234567', $link['recipient_phone']);
+        auth()->forgetGuards();
+        $path = $this->path($link['url']);
+
+        $first = $this->withHeader('User-Agent', 'Mozilla/5.0 (iPhone) WhatsApp')->get($path)->assertOk();
+        $this->assertStringContainsString('بيت عبير · 4567', $first->getContent());
+        $device = collect($first->headers->getCookies())->first(fn ($c) => str_starts_with($c->getName(), 'zpd_'));
+        $this->assertNotNull($device);
+
+        // Same browser again: still open. Another browser: locked, and counted.
+        $this->withUnencryptedCookie($device->getName(), $device->getValue())->get($path)->assertOk();
+        $this->unencryptedCookies = [];
+        $this->defaultCookies = [];
+        $this->flushHeaders();
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Windows) Chrome')->get($path)->assertStatus(403)->assertSee('مفتوح على جهاز آخر', false);
+
+        // The pledge is kept once.
+        $this->postJson('/api/v1/p/'.basename($path).'/ack')->assertOk();
+        $this->postJson('/api/v1/p/'.str_repeat('0', 48).'/ack')->assertNotFound();
+
+        Sanctum::actingAs($this->owner());
+        $log = $this->getJson('/api/admin/business-presentations/'.$link['id'].'/views')->assertOk()->json('data');
+        $this->assertSame(1, $log['link']['blocked_count']);
+        $this->assertSame(1, $log['link']['devices_count']);
+        $this->assertNotNull($log['link']['acknowledged_at']);
+        $this->assertCount(3, $log['views']);
+        $this->assertFalse($log['views'][0]['allowed']);
+        $this->assertSame('ويندوز كروم', $log['views'][0]['agent']);
+
+        // Unlock: the next device gets in; the log stays.
+        $this->postJson('/api/admin/business-presentations/'.$link['id'].'/reset-devices')->assertOk()->assertJsonPath('data.devices_count', 0);
+        auth()->forgetGuards();
+        $this->get($path)->assertOk();
+        $this->assertSame(4, \Illuminate\Support\Facades\DB::table('business_presentation_views')->count());
     }
 }

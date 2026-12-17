@@ -59,6 +59,8 @@ class BusinessPresentationController extends Controller
             'purpose' => ['required', Rule::in(array_keys(BusinessPresentationService::PURPOSES))],
             'recipient_name' => ['required', 'string', 'max:160'],
             'organization' => ['nullable', 'string', 'max:160'],
+            'recipient_phone' => ['nullable', 'string', 'max:24', 'regex:/^[0-9+\s-]*$/'],
+            'device_limit' => ['nullable', 'integer', Rule::in([0, 1, 2, 3])],
             'internal_note' => ['nullable', 'string', 'max:2000'],
             'expires_in' => ['nullable', Rule::in(['24h', '7d', '30d', 'custom'])],
             'expires_at' => ['required_if:expires_in,custom', 'nullable', 'date', 'after:now', 'before:+1 year'],
@@ -90,5 +92,23 @@ class BusinessPresentationController extends Controller
         );
 
         abort_unless($owner, 403, 'هذه الصفحة خاصة بمالك المنصة.');
+    }
+
+    public function views(Request $request, BusinessPresentation $presentation): JsonResponse
+    {
+        $this->ensureOwner($request);
+
+        return response()->json(['data' => [
+            'link' => $this->presentations->payload($presentation),
+            'views' => $this->presentations->views($presentation),
+        ]]);
+    }
+
+    public function resetDevices(Request $request, BusinessPresentation $presentation): JsonResponse
+    {
+        $this->ensureOwner($request);
+        $this->presentations->resetDevices($presentation);
+
+        return response()->json(['data' => $this->presentations->payload($presentation->fresh())]);
     }
 }

@@ -26,6 +26,8 @@ return [
             '/products/',
             '/stores/',
             '/offers/',
+            '/custom-requests',
+            '/download',
         ],
     ],
 ];

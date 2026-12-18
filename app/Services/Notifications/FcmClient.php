@@ -91,10 +91,12 @@ class FcmClient
                                 'image' => $campaign->image_url,
                             ]),
                         ],
-                        'apns' => [
+                        // No image → no fcm_options: an empty PHP array is sent as a JSON list "[]",
+                        // which Google rejects for the whole message (INVALID_ARGUMENT).
+                        'apns' => array_filter([
                             'payload' => ['aps' => ['mutable-content' => 1]],
-                            'fcm_options' => array_filter(['image' => $campaign->image_url]),
-                        ],
+                            'fcm_options' => $campaign->image_url ? ['image' => $campaign->image_url] : null,
+                        ]),
                         // The web app (iPhone Home Screen and browsers): tapping opens the right page.
                         // FCM rejects the whole message if link/icon are not absolute HTTPS URLs.
                         ...$this->webpush($campaign),

@@ -86,6 +86,17 @@ class FcmClient
                             'payload' => ['aps' => ['mutable-content' => 1]],
                             'fcm_options' => array_filter(['image' => $campaign->image_url]),
                         ],
+                        // The web app (iPhone Home Screen and browsers): tapping opens the right page.
+                        'webpush' => [
+                            'notification' => array_filter([
+                                'icon' => rtrim((string) config('zad_runtime.app_url'), '/').'/icons/Icon-192.png',
+                                'image' => $campaign->image_url,
+                            ]),
+                            'fcm_options' => [
+                                'link' => rtrim((string) config('zad_runtime.app_url'), '/')
+                                    .(is_string($campaign->action_url) && str_starts_with($campaign->action_url, '/') ? $campaign->action_url : '/notifications'),
+                            ],
+                        ],
                     ],
                 ]);
         } catch (ConnectionException $exception) {

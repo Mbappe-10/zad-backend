@@ -283,6 +283,20 @@ $settings = AppSetting::query()
             unset($entry);
         }
 
+        // «على كيفك»: the home card and the store button appear only while the service is on.
+        try {
+            $kef = app(\App\Services\App\CustomRequestService::class)->settings();
+            $payload['custom_requests'] = [
+                'enabled' => (bool) $kef['enabled'] && \Illuminate\Support\Facades\Schema::hasTable('custom_requests'),
+                'min_lead_minutes' => (int) $kef['min_lead_minutes'],
+                'min_budget' => (float) $kef['min_budget'],
+                'voice_max_seconds' => (int) $kef['voice_max_seconds'],
+            ];
+        } catch (\Throwable $exception) {
+            report($exception);
+            $payload['custom_requests'] = ['enabled' => false];
+        }
+
         return response()->json($payload);
     }
 

@@ -417,6 +417,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     
     Route::prefix('v1/app/family')->group(function (): void {
         Route::get('/overview', [FamilyOrderController::class, 'overview']);
+        // «على كيفك»: family side.
+        $fk = \App\Http\Controllers\Api\App\FamilyCustomRequestController::class;
+        Route::get('/custom-requests', [$fk, 'index']);
+        Route::match(['get', 'patch'], '/custom-requests/settings', [$fk, 'settings']);
+        Route::get('/custom-requests/{customRequest}', [$fk, 'show'])->whereNumber('customRequest');
+        Route::post('/custom-requests/{customRequest}/offer', [$fk, 'offer'])->whereNumber('customRequest')->middleware('throttle:30,1');
+        Route::post('/custom-requests/{customRequest}/decline', [$fk, 'decline'])->whereNumber('customRequest');
+        Route::post('/custom-requests/{customRequest}/messages', [$fk, 'send'])->whereNumber('customRequest')->middleware('throttle:40,1');
         Route::get('/orders', [FamilyOrderController::class, 'index']);
         // ZAD_V5_LOCAL_ONLY_FAMILY_ACTIONS - gated OFF by default.
         Route::get('/preparation-options',
@@ -1436,6 +1444,18 @@ Route::prefix('v1/app')->group(function (): void {
         ->whereNumber('order')->middleware('throttle:8,1');
 
     Route::post('/orders/recover-by-phone', [AppOrderController::class, 'recoverByPhone'])->middleware('throttle:10,1');
+
+    // «على كيفك»: customer side (signed guest session).
+    $kef = \App\Http\Controllers\Api\App\CustomRequestController::class;
+    Route::get('/custom-requests/config', [$kef, 'config']);
+    Route::get('/custom-requests', [$kef, 'index']);
+    Route::post('/custom-requests', [$kef, 'store'])->middleware('throttle:6,1');
+    Route::get('/custom-requests/{customRequest}', [$kef, 'show'])->whereNumber('customRequest');
+    Route::post('/custom-requests/{customRequest}/cancel', [$kef, 'cancel'])->whereNumber('customRequest');
+    Route::get('/custom-requests/{customRequest}/threads/{store}', [$kef, 'messages'])->whereNumber('customRequest')->whereNumber('store');
+    Route::post('/custom-requests/{customRequest}/threads/{store}/messages', [$kef, 'send'])->whereNumber('customRequest')->whereNumber('store')->middleware('throttle:40,1');
+    Route::post('/custom-requests/{customRequest}/threads/{store}/counter', [$kef, 'counter'])->whereNumber('customRequest')->whereNumber('store')->middleware('throttle:20,1');
+    Route::post('/custom-requests/{customRequest}/offers/{offer}/accept', [$kef, 'accept'])->whereNumber('customRequest')->whereNumber('offer')->middleware('throttle:10,1');
 
     Route::get(
         '/orders',

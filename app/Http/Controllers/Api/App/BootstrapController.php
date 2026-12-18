@@ -677,11 +677,7 @@ $settings = AppSetting::query()
                     default => 'عرض المنتج',
                 },
             ),
-            'coupon_code' => $this->stringFromPayload(
-                $payload,
-                ['code', 'couponCode', 'coupon_code'],
-                null,
-            ),
+            'coupon_code' => $this->bannerCouponCode($payload, $kind),
             'action_type' => $this->stringFromPayload(
                 $payload,
                 ['targetType', 'target_type', 'actionType', 'action_type'],
@@ -750,6 +746,24 @@ $settings = AppSetting::query()
         $value = $this->firstPayloadValue($payload, $keys);
 
         return is_numeric($value) ? (int) $value : $default;
+    }
+
+    /**
+     * The ad form stores its own identifier in `code` (AD-xxxxxxxx). That is
+     * not a discount code, so it must never be shown to customers as «كود».
+     */
+    private function bannerCouponCode(array $payload, string $kind): ?string
+    {
+        $explicit = $this->stringFromPayload($payload, ['couponCode', 'coupon_code'], null);
+        if ($explicit !== null) {
+            return $explicit;
+        }
+        $code = $this->stringFromPayload($payload, ['code'], null);
+        if ($code === null || $kind !== 'coupon' || str_starts_with(strtoupper($code), 'AD-')) {
+            return null;
+        }
+
+        return $code;
     }
 
     private function stringFromPayload(

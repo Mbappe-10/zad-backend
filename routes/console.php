@@ -259,3 +259,10 @@ Artisan::command('cashier:tax-file-expire', function (): void {
     $this->info('expired: '.app(\App\Services\App\CashierArchiveService::class)->expire());
 })->purpose('Deletes cashier tax files past their keep date');
 Schedule::command('cashier:tax-file-expire')->dailyAt('03:20')->timezone('Asia/Riyadh')->withoutOverlapping(30);
+
+// Render runs only `schedule:work` (no separate queue worker), so queued jobs — notification
+// campaigns and their push deliveries included — never ran. Drain the queues every minute.
+Schedule::command('queue:work --queue='.config('notifications.queue', 'notifications').',default --stop-when-empty --max-time=55 --tries=3 --timeout=50')
+    ->everyMinute()
+    ->withoutOverlapping(5)
+    ->runInBackground();

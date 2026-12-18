@@ -35,6 +35,10 @@ class NotificationDeviceController extends Controller
                 abort(409, 'This push token is already registered to another account.');
             }
             $device ??= new NotificationDeviceToken(['token_hash' => $tokenHash]);
+            // A phone registered after the customer already opted in to offers must inherit
+            // that choice, otherwise marketing campaigns skip every newly registered device.
+            $existingPreference = NotificationPreference::query()->where('actor_key', $actor->key())->first();
+            $inheritedMarketing = (bool) ($existingPreference?->marketing_enabled ?? $device->marketing_enabled ?? false);
 
             $device->fill([
                 'user_id' => $actor->user?->id,
@@ -48,7 +52,7 @@ class NotificationDeviceController extends Controller
                 'push_enabled' => (bool) ($data['push_enabled'] ?? true),
                 'marketing_enabled' => array_key_exists('marketing_enabled', $data)
                     ? (bool) $data['marketing_enabled']
-                    : (bool) ($device->marketing_enabled ?? false),
+                    : $inheritedMarketing,
                 'last_seen_at' => now(),
                 'revoked_at' => null,
             ]);

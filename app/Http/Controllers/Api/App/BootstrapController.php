@@ -116,6 +116,8 @@ $settings = AppSetting::query()
                 'products.variants',
                 'products.ingredients',
                 'products.package_size',
+                'products.created_at',
+                ...(\App\Services\App\ProductVideoService::available() ? ['products.video_url', 'products.video_published_at'] : []),
                 'stores.productive_family_id as store_productive_family_id',
                 'stores.name_ar as store_name_ar',
                 'stores.name_en as store_name_en',
@@ -175,6 +177,10 @@ $settings = AppSetting::query()
                     'variants' => $this->decodeJson($product->variants),
                     'ingredients' => $this->decodeJson($product->ingredients),
                     'is_available' => true,
+                    'created_at' => $product->created_at?->toIso8601String(),
+                    // Gold-only: cleared below for other plans after the plan is resolved.
+                    'video_url' => \App\Services\App\ProductVideoService::deliveryUrl($product->video_url ?? null),
+                    'video_published_at' => $product->video_published_at?->toIso8601String(),
 
                     // الربط المباشر الذي تستخدمه بطاقة المنتج في Flutter.
                     'store_name_ar' => $product->store_name_ar,
@@ -262,6 +268,11 @@ $settings = AppSetting::query()
             $window = (int) floor(now()->getTimestamp() / self::HOME_ROTATION_SECONDS);
             foreach ($payload['featured_products'] as &$entry) {
                 $entry['tier'] = in_array($entry['store']['plan'] ?? null, ['gold', 'silver'], true) ? $entry['store']['plan'] : 'free';
+                // «يتجهز الحين» plays clips of gold stores only (a lapsed plan hides them at once).
+                if ($entry['tier'] !== 'gold') {
+                    $entry['video_url'] = null;
+                    $entry['video_published_at'] = null;
+                }
                 $entry['_rotation'] = crc32($entry['id'].':'.$window);
             }
             unset($entry);

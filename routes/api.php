@@ -583,6 +583,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
             '/products/{product}/image',
             [FamilyProductController::class, 'uploadImage'],
         )->middleware('throttle:10,1');
+        Route::post('/products/{product}/video', [FamilyProductController::class, 'uploadVideo'])->middleware('throttle:10,1');
+        Route::delete('/products/{product}/video', [FamilyProductController::class, 'deleteVideo']);
         Route::delete('/products/{product}', [FamilyProductController::class, 'destroy']);
 
         Route::post(

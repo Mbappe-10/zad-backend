@@ -53,6 +53,7 @@ class Product extends Model
             'images' => 'array',
             'variants' => 'array',
             'ingredients' => 'array',
+            'video_published_at' => 'datetime',
         ];
     }
 

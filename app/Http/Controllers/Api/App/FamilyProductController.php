@@ -47,6 +47,10 @@ class FamilyProductController extends Controller
                 'plan' => app(\App\Services\App\FamilyStorefrontService::class)->catalogEntitlement($store->productiveFamily)['plan'],
                 'featured_limit' => $this->featuredLimit($store),
                 'featured_count' => $products->where('is_featured', true)->count(),
+                // «يتجهز الحين»: a short clip per product, gold stores only.
+                'videos_enabled' => \App\Services\App\ProductVideoService::available()
+                    && app(\App\Services\App\FamilyStorefrontService::class)->catalogEntitlement($store->productiveFamily)['plan'] === 'gold',
+                'video_seconds' => \App\Services\App\ProductVideoService::SECONDS,
             ],
         ]);
     }
@@ -69,6 +73,46 @@ class FamilyProductController extends Controller
             'message' => $product->is_featured ? 'صار المنتج مميزاً ويظهر أولاً لعملائك.' : 'تم إلغاء تمييز المنتج.',
             'data' => $this->payload($product->fresh()),
         ]);
+    }
+
+    /** «إضافة فيديو» → preview in the app → «اعتماد» uploads it here and it goes live. Gold stores only. */
+    public function uploadVideo(Request $request, Product $product): JsonResponse
+    {
+        $this->ensureOwns($request, $product);
+        $store = $this->familyStore($request);
+        abort_unless(\App\Services\App\ProductVideoService::available(), 503, 'رفع المقاطع غير متاح حالياً.');
+        abort_unless(
+            app(\App\Services\App\FamilyStorefrontService::class)->catalogEntitlement($store->productiveFamily)['plan'] === 'gold',
+            403,
+            'مقاطع المنتجات متاحة في الباقة الذهبية.',
+        );
+        $data = $request->validate([
+            'video' => ['required', 'file', 'mimetypes:video/mp4,video/quicktime,video/webm,video/x-m4v', 'max:'.\App\Services\App\ProductVideoService::MAX_UPLOAD_KB],
+        ], [
+            'video.max' => 'المقطع كبير. اختر مقطع أقصر (أقل من 20 ميجا).',
+            'video.mimetypes' => 'اختر مقطع فيديو (MP4 أو MOV).',
+        ]);
+
+        try {
+            $product = app(\App\Services\App\ProductVideoService::class)->attach($product, $data['video']);
+        } catch (\RuntimeException $exception) {
+            throw ValidationException::withMessages(['video' => [$exception->getMessage()]]);
+        }
+
+        return response()->json([
+            'message' => 'تم اعتماد المقطع، ويظهر الحين في «يتجهز الحين».',
+            'data' => $this->payload($product),
+        ]);
+    }
+
+    public function deleteVideo(Request $request, Product $product): JsonResponse
+    {
+        $this->ensureOwns($request, $product);
+        if (\App\Services\App\ProductVideoService::available()) {
+            app(\App\Services\App\ProductVideoService::class)->remove($product);
+        }
+
+        return response()->json(['message' => 'تم حذف المقطع.', 'data' => $this->payload($product->fresh())]);
     }
 
     private function featuredLimit(\App\Models\Store $store): int
@@ -377,6 +421,8 @@ class FamilyProductController extends Controller
                             )
                     )
                     : null,
+            'video_url' => \App\Services\App\ProductVideoService::deliveryUrl($product->video_url ?? null),
+            'video_published_at' => $product->video_published_at ?? null,
             'created_at' => $product->created_at,
             'updated_at' => $product->updated_at,
         ];

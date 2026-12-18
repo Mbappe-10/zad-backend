@@ -50,8 +50,13 @@ class ProductVideoTest extends TestCase
         ], ['Accept' => 'application/json'])->assertOk();
         $url = $response->json('data.video_url');
         $this->assertIsString($url);
-        $this->assertNotNull($response->json('data.video_published_at'));
+        // A draft until the family watches it and presses «اعتماد».
+        $this->assertNull($response->json('data.video_published_at'));
+        Cache::flush();
+        $draft = collect($this->getJson('/api/v1/app/bootstrap')->assertOk()->json('featured_products'))->firstWhere('id', $product);
+        $this->assertNull($draft['video_url']);
 
+        $this->postJson('/api/v1/app/family/products/'.$product.'/video/publish')->assertOk();
         Cache::flush();
         $home = collect($this->getJson('/api/v1/app/bootstrap')->assertOk()->json('featured_products'))->firstWhere('id', $product);
         $this->assertSame($url, $home['video_url']);

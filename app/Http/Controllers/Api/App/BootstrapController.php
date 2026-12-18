@@ -269,7 +269,7 @@ $settings = AppSetting::query()
             foreach ($payload['featured_products'] as &$entry) {
                 $entry['tier'] = in_array($entry['store']['plan'] ?? null, ['gold', 'silver'], true) ? $entry['store']['plan'] : 'free';
                 // «يتجهز الحين» plays clips of gold stores only (a lapsed plan hides them at once).
-                if ($entry['tier'] !== 'gold') {
+                if ($entry['tier'] !== 'gold' || empty($entry['video_published_at'])) {
                     $entry['video_url'] = null;
                     $entry['video_published_at'] = null;
                 }

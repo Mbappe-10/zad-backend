@@ -94,15 +94,36 @@ class FamilyProductController extends Controller
         ]);
 
         try {
-            $product = app(\App\Services\App\ProductVideoService::class)->attach($product, $data['video']);
+            $product = app(\App\Services\App\ProductVideoService::class)->attach($product, $data['video'], $request->boolean('publish'));
         } catch (\RuntimeException $exception) {
             throw ValidationException::withMessages(['video' => [$exception->getMessage()]]);
         }
 
         return response()->json([
-            'message' => 'تم اعتماد المقطع، ويظهر الحين في «يتجهز الحين».',
+            'message' => $product->video_published_at
+                ? 'تم اعتماد المقطع، ويظهر الحين في «يتجهز الحين».'
+                : 'هذي معاينة المقطع كما يشوفه العميل (3 ثواني). اضغط «اعتماد» عشان ينشر.',
             'data' => $this->payload($product),
         ]);
+    }
+
+    public function publishVideo(Request $request, Product $product): JsonResponse
+    {
+        $this->ensureOwns($request, $product);
+        $store = $this->familyStore($request);
+        abort_unless(
+            \App\Services\App\ProductVideoService::available()
+                && app(\App\Services\App\FamilyStorefrontService::class)->catalogEntitlement($store->productiveFamily)['plan'] === 'gold',
+            403,
+            'مقاطع المنتجات متاحة في الباقة الذهبية.',
+        );
+        try {
+            $product = app(\App\Services\App\ProductVideoService::class)->publish($product);
+        } catch (\RuntimeException $exception) {
+            throw ValidationException::withMessages(['video' => [$exception->getMessage()]]);
+        }
+
+        return response()->json(['message' => 'تم اعتماد المقطع، ويظهر الحين في «يتجهز الحين».', 'data' => $this->payload($product)]);
     }
 
     public function deleteVideo(Request $request, Product $product): JsonResponse

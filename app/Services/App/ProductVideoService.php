@@ -32,7 +32,8 @@ class ProductVideoService
         return self::$available ??= Schema::hasColumn('products', 'video_url');
     }
 
-    public function attach(Product $product, UploadedFile $file): Product
+    /** Uploads the clip as a draft: the family watches the 3-second result, then «اعتماد» publishes it. */
+    public function attach(Product $product, UploadedFile $file, bool $publish = false): Product
     {
         $this->remove($product, false);
 
@@ -49,8 +50,18 @@ class ProductVideoService
         $product->forceFill([
             'video_path' => $path,
             'video_url' => $url,
-            'video_published_at' => now(),
+            'video_published_at' => $publish ? now() : null,
         ])->save();
+
+        return $product->fresh();
+    }
+
+    public function publish(Product $product): Product
+    {
+        if (! is_string($product->video_url) || $product->video_url === '') {
+            throw new RuntimeException('ارفع المقطع أولاً.');
+        }
+        $product->forceFill(['video_published_at' => now()])->save();
 
         return $product->fresh();
     }

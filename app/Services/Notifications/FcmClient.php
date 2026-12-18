@@ -20,12 +20,21 @@ class FcmClient
         $projectId = trim((string) config('notifications.fcm.project_id'));
         $credentials = $this->credentials(false);
 
+        $controlCenterOn = app(\App\Services\App\PlatformOperationGate::class)->enabled('services', 'firebaseEnabled', true);
+
         return [
             'enabled' => $enabled,
             'configured' => $projectId !== '' && $credentials !== null,
-            'state' => $enabled && $projectId !== '' && $credentials !== null
+            'control_center_enabled' => $controlCenterOn,
+            'state' => $enabled && $controlCenterOn && $projectId !== '' && $credentials !== null
                 ? 'ready'
                 : 'blocked',
+            'reason' => match (true) {
+                ! $controlCenterOn => 'control_center',
+                ! $enabled => 'fcm_enabled_env',
+                $projectId === '' || $credentials === null => 'credentials',
+                default => null,
+            },
         ];
     }
 

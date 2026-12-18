@@ -84,6 +84,19 @@ class NotificationDeliveryService
 
         $gate = app(\App\Services\App\PlatformOperationGate::class);
         if (! $gate->enabled('services', 'firebaseEnabled', true)) {
+            // Don't leave the campaign "sending" forever: say clearly why nothing went out.
+            NotificationPushAttempt::query()->whereIn('id', array_unique($attemptIds))->update([
+                'status' => 'blocked',
+                'error_code' => 'firebase_disabled_in_control_center',
+                'error_message' => 'Firebase is switched off in the owner control center (External services).',
+                'failed_at' => now(),
+            ]);
+            $metrics = app(NotificationCampaignMetrics::class);
+            NotificationPushAttempt::query()->whereIn('id', array_unique($attemptIds))
+                ->distinct()->pluck('recipient_id')
+                ->each(fn ($recipientId) => $metrics->refreshRecipient((int) $recipientId));
+            $metrics->refresh((int) $campaign->id);
+
             return;
         }
         $useQueue = $gate->enabled('operations', 'queueEnabled', true);

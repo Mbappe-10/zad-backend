@@ -274,7 +274,27 @@ class FamilyStorefrontService
             'is_open' => (bool) $store->is_open,
             'plan' => $entitlement['plan'],
             'design' => $this->design($store, $entitlement),
+            // «اطلب على كيفك» button on the store page.
+            'custom_orders_enabled' => $this->customOrdersEnabled($store),
         ];
+    }
+
+    private function customOrdersEnabled(Store $store): bool
+    {
+        try {
+            return self::customOrdersOn()
+                && (bool) app(CustomRequestService::class)->storeSettings($store)['enabled']
+                && $store->pickup_latitude !== null;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** One lookup per request, however many stores the page lists. */
+    private static function customOrdersOn(): bool
+    {
+        return once(fn (): bool => \Illuminate\Support\Facades\Schema::hasColumn('stores', 'custom_orders')
+            && (bool) app(CustomRequestService::class)->settings()['enabled']);
     }
 
     private function url(?string $path): ?string

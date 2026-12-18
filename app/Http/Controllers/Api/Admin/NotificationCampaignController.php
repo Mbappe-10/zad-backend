@@ -13,6 +13,7 @@ use App\Services\Notifications\NotificationPayloadPolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -378,7 +379,38 @@ class NotificationCampaignController extends Controller
             ->onQueue((string) config('notifications.queue', 'notifications'));
         if ($campaign->scheduled_at?->isFuture()) {
             $pending->delay($campaign->scheduled_at);
+
+            return;
         }
+
+        $this->drainQueueAfterResponse();
+    }
+
+    /**
+     * Send right after the dashboard gets its answer, instead of waiting for the background
+     * scheduler (which can be asleep or a minute behind on a single Render instance).
+     */
+    private function drainQueueAfterResponse(): void
+    {
+        static $registered = false;
+        if ($registered || config('queue.default') === 'sync' || app()->runningUnitTests()) {
+            return;
+        }
+        $registered = true;
+
+        app()->terminating(function (): void {
+            try {
+                Artisan::call('queue:work', [
+                    '--queue' => (string) config('notifications.queue', 'notifications').',default',
+                    '--stop-when-empty' => true,
+                    '--max-time' => 40,
+                    '--tries' => 3,
+                    '--timeout' => 35,
+                ]);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
     }
 
     private function campaignData(NotificationCampaign $campaign): array

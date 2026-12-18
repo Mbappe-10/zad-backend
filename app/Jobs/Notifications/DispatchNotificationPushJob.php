@@ -100,18 +100,21 @@ class DispatchNotificationPushJob implements ShouldQueue
                 $attempt->forceFill([
                     'status' => 'failed',
                     'error_code' => $exception->providerCode,
-                    'error_message' => $exception->invalidToken
-                        ? 'The device token is invalid or unregistered and was revoked.'
-                        : 'FCM rejected the message.',
+                    'error_message' => Str::limit(($exception->invalidToken
+                        ? 'The device token is invalid or unregistered and was revoked. '
+                        : 'FCM rejected the message. ').$exception->providerMessage, 480),
                     'failed_at' => now(),
                 ])->save();
             }
         } catch (Throwable $exception) {
+            // Keep the real reason so the dashboard report can say why a push did not go out.
+            $reason = Str::limit(class_basename($exception).': '.$exception->getMessage(), 480);
+            report($exception);
             if ($attempt->attempts < 3) {
                 $attempt->forceFill([
                     'status' => 'retrying',
                     'error_code' => 'fcm_send_failed',
-                    'error_message' => 'The FCM request failed before acceptance.',
+                    'error_message' => $reason,
                 ])->save();
 
                 self::dispatch($attempt->id)
@@ -121,7 +124,7 @@ class DispatchNotificationPushJob implements ShouldQueue
                 $attempt->forceFill([
                     'status' => 'failed',
                     'error_code' => 'fcm_send_failed',
-                    'error_message' => 'The FCM request failed before acceptance.',
+                    'error_message' => $reason,
                     'failed_at' => now(),
                 ])->save();
             }

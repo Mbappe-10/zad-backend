@@ -10,7 +10,8 @@ class FcmSendException extends RuntimeException
         public readonly string $providerCode,
         public readonly bool $retryable,
         public readonly bool $invalidToken = false,
+        public readonly string $providerMessage = '',
     ) {
-        parent::__construct('FCM rejected the message: '.$providerCode);
+        parent::__construct('FCM rejected the message: '.$providerCode.($providerMessage !== '' ? ' — '.$providerMessage : ''));
     }
 }

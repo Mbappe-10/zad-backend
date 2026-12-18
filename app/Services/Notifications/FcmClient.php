@@ -87,16 +87,8 @@ class FcmClient
                             'fcm_options' => array_filter(['image' => $campaign->image_url]),
                         ],
                         // The web app (iPhone Home Screen and browsers): tapping opens the right page.
-                        'webpush' => [
-                            'notification' => array_filter([
-                                'icon' => rtrim((string) config('zad_runtime.app_url'), '/').'/icons/Icon-192.png',
-                                'image' => $campaign->image_url,
-                            ]),
-                            'fcm_options' => [
-                                'link' => rtrim((string) config('zad_runtime.app_url'), '/')
-                                    .(is_string($campaign->action_url) && str_starts_with($campaign->action_url, '/') ? $campaign->action_url : '/notifications'),
-                            ],
-                        ],
+                        // FCM rejects the whole message if link/icon are not absolute HTTPS URLs.
+                        ...$this->webpush($campaign),
                     ],
                 ]);
         } catch (ConnectionException $exception) {
@@ -108,9 +100,13 @@ class FcmClient
                 data_get($response->json(), 'error.details.0.errorCode')
                 ?: data_get($response->json(), 'error.status', 'FCM_REJECTED')
             );
-            $invalidToken = in_array($providerCode, ['UNREGISTERED', 'INVALID_ARGUMENT', 'NOT_FOUND'], true);
+            $providerMessage = (string) data_get($response->json(), 'error.message', '');
+            // INVALID_ARGUMENT usually means a bad message field, not a dead phone: revoke the
+            // device only when Google says the token itself is unknown or malformed.
+            $invalidToken = in_array($providerCode, ['UNREGISTERED', 'NOT_FOUND'], true)
+                || ($providerCode === 'INVALID_ARGUMENT' && stripos($providerMessage, 'registration token') !== false);
             $retryable = in_array($providerCode, ['UNAVAILABLE', 'INTERNAL', 'QUOTA_EXCEEDED'], true);
-            throw new FcmSendException($providerCode, $retryable, $invalidToken);
+            throw new FcmSendException($providerCode, $retryable, $invalidToken, $providerMessage);
         }
 
         return [
@@ -174,5 +170,25 @@ class FcmClient
         }
 
         return $credentials;
+    }
+
+    /** @return array<string, mixed> */
+    private function webpush(NotificationCampaign $campaign): array
+    {
+        $base = rtrim((string) config('zad_runtime.app_url'), '/');
+        if (! str_starts_with($base, 'https://')) {
+            return [];
+        }
+        $path = is_string($campaign->action_url) && str_starts_with($campaign->action_url, '/')
+            ? $campaign->action_url
+            : '/notifications';
+        $image = is_string($campaign->image_url) && str_starts_with($campaign->image_url, 'https://')
+            ? $campaign->image_url
+            : null;
+
+        return ['webpush' => [
+            'notification' => array_filter(['icon' => $base.'/icons/Icon-192.png', 'image' => $image]),
+            'fcm_options' => ['link' => $base.$path],
+        ]];
     }
 }

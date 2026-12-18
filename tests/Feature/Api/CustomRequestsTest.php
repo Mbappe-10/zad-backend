@@ -172,6 +172,45 @@ class CustomRequestsTest extends TestCase
         $this->assertSame(12, $created->json('data.voice_seconds'));
     }
 
+    public function test_the_admin_sees_the_timeline_adds_and_replaces_families_and_changes_settings(): void
+    {
+        [$first, $firstUser] = $this->family('ADM1', 21.4300, 39.8300);
+        [$second, $secondUser] = $this->family('ADM2', 24.7136, 46.6753); // far: not invited automatically
+        $this->asGuest();
+        $id = $this->request()->assertCreated()->json('data.id');
+        $admin = User::factory()->create(['is_platform_owner' => true]);
+
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/admin/custom-requests')->assertOk()->assertJsonPath('data.0.id', $id)->assertJsonPath('stats.open', 1);
+        $this->postJson("/api/admin/custom-requests/{$id}/stores", ['store_id' => $second->id])->assertUnprocessable();
+        $this->postJson("/api/admin/custom-requests/{$id}/stores", ['store_id' => $second->id, 'reason' => 'أسرة مختصة بالكيك'])
+            ->assertOk()->assertJsonCount(2, 'data.participants');
+
+        Sanctum::actingAs($firstUser);
+        $offer = $this->postJson("/api/v1/app/family/custom-requests/{$id}/offer", ['price' => 150])->assertOk()->json('data.offer.id');
+        $this->asGuestAgain();
+        $orderId = $this->withHeaders($this->headers)->postJson("/api/v1/app/custom-requests/{$id}/offers/{$offer}/accept")->assertOk()->json('data.id');
+        Order::query()->whereKey($orderId)->update(['payment_status' => Order::PAYMENT_PAID]);
+
+        // The first family has no gas: the admin moves the paid order to the second at the same price.
+        Sanctum::actingAs($admin);
+        $shown = $this->postJson("/api/admin/custom-requests/{$id}/replace-store", ['store_id' => $second->id, 'reason' => 'ما عندها غاز'])->assertOk();
+        $order = Order::query()->findOrFail($orderId);
+        $this->assertSame($second->id, $order->store_id);
+        $this->assertSame(150.0, (float) $order->subtotal);
+        $this->assertSame('paid', $shown->json('data.status'));
+
+        // The new family sees the whole conversation, including the accepted price card.
+        Sanctum::actingAs($secondUser);
+        $kinds = collect($this->getJson("/api/v1/app/family/custom-requests/{$id}")->assertOk()->json('messages'))->pluck('kind');
+        $this->assertTrue($kinds->contains('offer'));
+        $this->assertTrue($kinds->contains('invoice'));
+
+        Sanctum::actingAs($admin);
+        $this->patchJson('/api/admin/custom-requests/settings', ['radius_km' => 25, 'max_families' => 3])->assertOk()->assertJsonPath('data.radius_km', 25);
+        $this->getJson("/api/admin/custom-requests/{$id}")->assertOk()->assertJsonPath('data.order.store_id', $second->id);
+    }
+
     /** Re-authenticates the same guest after acting as a family user. */
     private function asGuestAgain(): void
     {

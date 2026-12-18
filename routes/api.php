@@ -302,6 +302,16 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/agency/{partner}', [$c, 'agencyForPartner'])->whereNumber('partner');
         Route::get('/agency/signatures/{signature}', [$c, 'agencySignature'])->whereNumber('signature');
     });
+    // «على كيفك» operations.
+    $kefAdmin = \App\Http\Controllers\Api\Admin\CustomRequestAdminController::class;
+    Route::get('/admin/custom-requests', [$kefAdmin, 'index'])->middleware('permission:orders.view');
+    Route::match(['get', 'patch'], '/admin/custom-requests/settings', [$kefAdmin, 'settings'])->middleware('permission:orders.edit');
+    Route::get('/admin/custom-requests/{customRequest}', [$kefAdmin, 'show'])->whereNumber('customRequest')->middleware('permission:orders.view');
+    Route::get('/admin/custom-requests/{customRequest}/candidates', [$kefAdmin, 'candidates'])->whereNumber('customRequest')->middleware('permission:orders.edit');
+    Route::post('/admin/custom-requests/{customRequest}/stores', [$kefAdmin, 'addStore'])->whereNumber('customRequest')->middleware('permission:orders.edit');
+    Route::post('/admin/custom-requests/{customRequest}/stores/{store}/remove', [$kefAdmin, 'removeStore'])->whereNumber('customRequest')->whereNumber('store')->middleware('permission:orders.edit');
+    Route::post('/admin/custom-requests/{customRequest}/replace-store', [$kefAdmin, 'replaceStore'])->whereNumber('customRequest')->middleware('permission:orders.edit');
+    Route::post('/admin/custom-requests/{customRequest}/close', [$kefAdmin, 'close'])->whereNumber('customRequest')->middleware('permission:orders.edit');
     Route::get('/admin/orders/{order}/schedule-contacts', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'index'])->middleware('permission:orders.view');
     Route::post('/admin/orders/{order}/schedule-contacts', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'store'])->middleware('permission:orders.edit');
     Route::patch('/admin/orders/{order}/schedule', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'updateSchedule'])->middleware('permission:orders.edit');

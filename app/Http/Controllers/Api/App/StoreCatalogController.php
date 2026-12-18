@@ -119,6 +119,7 @@ class StoreCatalogController extends Controller
                 'logo_url' => $this->publicUrl($storeRecord->logo_path),
                 'cover_url' => $storefront['design']['banner_url'],
                 'plan' => $storefront['plan'],
+                'custom_orders_enabled' => $storefront['custom_orders_enabled'] ?? false,
                 'featured_enabled' => $featuredEnabled,
                 'design' => $storefront['design'],
                 'rating' => (float) $storeRecord->rating,

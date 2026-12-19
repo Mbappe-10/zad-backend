@@ -17,6 +17,10 @@ use App\Services\App\ZadAi\ZadAiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use App\Jobs\Notifications\PrepareNotificationCampaignJob;
+use App\Models\NotificationCampaign;
+use App\Services\App\ZadAi\ZadAiWatch;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -198,5 +202,130 @@ final class ZadAiTest extends TestCase
         $this->assertSame('summary', ZadAiLanguage::intent(ZadAiLanguage::courtesy('يعطيك العافيه عطني تقريييير اليوم')['clean']));
         $this->assertSame('staff', ZadAiLanguage::intent(ZadAiLanguage::courtesy('مين اكثر كاشير باع')['clean']));
         $this->assertSame('stock', ZadAiLanguage::intent(ZadAiLanguage::courtesy('وش قرب يخلص من المخزون')['clean']));
+    }
+
+    // ---------------------------------------------------------------- batches 2–3
+
+    public function test_profit_goal_settings_and_lock(): void
+    {
+        $this->sale($this->mine, 1150, [['name' => 'كبسة', 'quantity' => 10, 'unit_price' => 115, 'total' => 1150]]);
+        $this->putJson(self::API.'/settings', ['fixed_costs' => ['rent' => 3000, 'salaries' => 0], 'goal_monthly' => 30000])->assertOk()
+            ->assertJsonPath('data.fixed_total', 3000)->assertJsonPath('data.locked', false);
+        $p = $this->postJson(self::API.'/ask', ['text' => 'يعطيك العافية، هل انا رابح هالشهر؟'])->assertOk()->json('data');
+        $this->assertSame('profit', $p['intent']);
+        $this->assertNotNull($p['progress']);
+        $g = $this->postJson(self::API.'/ask', ['text' => 'كم باقي على هدف الشهر'])->assertOk()->json('data');
+        $this->assertSame('goal', $g['intent']);
+        $this->assertSame('30,000 ر.س', $g['rows'][0]['v']);
+
+        // Owner PIN: locked without it, open with it; the hash never leaves the server.
+        $this->putJson(self::API.'/settings', ['pin' => '1234'])->assertOk()->assertJsonPath('data.locked', true)->assertJsonMissingPath('data.lock_pin_hash');
+        $this->getJson(self::API)->assertOk()->assertJsonPath('data.locked', true)->assertJsonMissingPath('data.messages');
+        $this->postJson(self::API.'/ask', ['text' => 'مبيعات اليوم'])->assertStatus(423);
+        $this->postJson(self::API.'/unlock', ['pin' => '9999'])->assertStatus(422);
+        $this->postJson(self::API.'/ask', ['text' => 'مبيعات اليوم'], ['X-ZadAi-Pin' => '1234'])->assertOk();
+    }
+
+    public function test_tax_forecast_pairs_pricing_status_and_why_drop(): void
+    {
+        $this->mine->forceFill(['vat_number' => '311111111100003'])->save();
+        $kabsa = $this->product($this->mine, 'كبسة دجاج', 28);
+        $line = fn (int $q) => [['product_id' => $kabsa->id, 'name' => 'كبسة دجاج', 'quantity' => $q, 'unit_price' => 28, 'total' => 28 * $q], ['name' => 'لبن', 'quantity' => 1, 'unit_price' => 3, 'total' => 3]];
+        $tomorrow = now('Asia/Riyadh')->addDay();
+        foreach ([1, 2] as $w) {
+            $this->sale($this->mine, 59, $line(2), $tomorrow->copy()->subWeeks($w)->setTime(13, 0));
+        }
+        $this->sale($this->mine, 31, $line(1), now('Asia/Riyadh')->subWeek()->startOfDay()->addHour());
+        $this->sale($this->mine, 31, $line(1), now('Asia/Riyadh')->subWeek()->startOfDay()->addHours(2));
+        $this->sale($this->mine, 31, $line(1), now()->subMinute());
+        SaleReceipt::query()->where('store_id', $this->mine->id)->update(['vat_amount' => 4]);
+
+        $t = $this->postJson(self::API.'/ask', ['text' => 'طمني على الضريبه'])->assertOk()->json('data');
+        $this->assertSame('tax', $t['intent']);
+        $this->assertStringContainsString('المستحقة', $t['title']);
+
+        $f = $this->postJson(self::API.'/ask', ['text' => 'وش اجهز بكره؟'])->assertOk()->json('data');
+        $this->assertSame('forecast', $f['intent']);
+        $this->assertSame('كبسة دجاج', $f['table']['rows'][0][0]);
+
+        $pr = $this->postJson(self::API.'/ask', ['text' => 'وش ينطلب مع بعض'])->assertOk()->json('data');
+        $this->assertSame('pairs', $pr['intent']);
+        $this->assertStringContainsString('+', $pr['rows'][0]['k']);
+
+        $pc = $this->postJson(self::API.'/ask', ['text' => 'لو رفعت كبسة دجاج ريالين كم يزيد ربحي'])->assertOk()->json('data');
+        $this->assertSame('pricing', $pc['intent']);
+        $this->assertSame('30 ر.س', $pc['rows'][1]['v']);
+
+        $st = $this->postJson(self::API.'/ask', ['text' => 'السلام عليكم وش وضعي؟'])->assertOk()->json('data');
+        $this->assertSame('status', $st['intent']);
+
+        $wd = $this->postJson(self::API.'/ask', ['text' => 'ليش نقصت المبيعات اليوم'])->assertOk()->json('data');
+        $this->assertSame('why_drop', $wd['intent']);
+        $this->assertStringContainsString('نقصت', $wd['title']);
+
+        $h = $this->postJson(self::API.'/ask', ['text' => 'فحص المحل'])->assertOk()->json('data');
+        $this->assertSame('health', $h['intent']);
+        $this->assertIsInt($h['progress']);
+    }
+
+    public function test_customers_branches_and_receipts_drill_stay_in_my_store(): void
+    {
+        DB::table('cashier_loyalty_members')->insert([
+            ['store_id' => $this->mine->id, 'phone' => '966500000001', 'name' => 'أبو سعد', 'visits' => 6, 'total_spent' => 400, 'last_visit_at' => now()->subDays(30), 'created_at' => now(), 'updated_at' => now()],
+            ['store_id' => $this->other->id, 'phone' => '966500000002', 'name' => 'عميل الجيران', 'visits' => 9, 'total_spent' => 900, 'last_visit_at' => now()->subDays(40), 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        $c = $this->postJson(self::API.'/ask', ['text' => 'العملاء اللي غابوا'])->assertOk()->json('data');
+        $this->assertSame('customers', $c['intent']);
+        $json = json_encode($c, JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('أبو سعد', $json);
+        $this->assertStringNotContainsString('عميل الجيران', $json);
+
+        $this->sale($this->mine, 20, [['name' => 'شاي', 'quantity' => 5, 'unit_price' => 4, 'total' => 20]]);
+        $this->sale($this->other, 999, [['name' => 'شاي', 'quantity' => 1, 'unit_price' => 999, 'total' => 999]]);
+        $d = $this->getJson(self::API.'/receipts?from='.now('Asia/Riyadh')->toDateString().'&to='.now('Asia/Riyadh')->toDateString())->assertOk()->json('data');
+        $this->assertSame(1, $d['count']);
+        $this->assertEquals(20, $d['total']);
+
+        $b = $this->postJson(self::API.'/ask', ['text' => 'قارن الفروع اليوم'])->assertOk()->json('data');
+        $this->assertSame('branches', $b['intent']);
+    }
+
+    public function test_owner_eye_alerts_morning_brief_go_to_my_owner_once(): void
+    {
+        Queue::fake();
+        DB::table('cashier_shifts')->insert([
+            'store_id' => $this->mine->id, 'staff_name' => 'سعد', 'opening_cash' => 100, 'opened_at' => now()->subHours(8), 'closed_at' => now()->subMinutes(5),
+            'expected_cash' => 1200, 'counted_cash' => 1150, 'summary' => json_encode(['difference' => -50]), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('cashier_bills')->insert([
+            'store_id' => $this->mine->id, 'kind' => 'purchase', 'category' => 'raw', 'supplier_name' => 'مورد', 'invoice_at' => now()->utc(), 'total' => 850, 'vat_amount' => 0,
+            'method' => 'cash', 'captured_via' => 'gallery', 'qr_read' => false, 'photo_path' => 'x.jpg', 'created_by_staff_id' => 7, 'created_by_name' => 'المحاسب',
+            'status' => 'pending', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->assertSame(2, ZadAiWatch::scan());
+        $this->assertSame(0, ZadAiWatch::scan()); // once only
+        $campaigns = NotificationCampaign::query()->get();
+        $this->assertCount(2, $campaigns);
+        $ownerIds = ZadAiWatch::ownerUserIds($this->mine);
+        foreach ($campaigns as $cmp) {
+            $this->assertSame('transactional', $cmp->type);
+            $this->assertSame($ownerIds, array_map('intval', $cmp->audience_ids));
+            $this->assertSame('zad_ai', $cmp->data['source']);
+        }
+        $this->assertStringContainsString('سعد', $campaigns->first()->title);
+        Queue::assertPushed(PrepareNotificationCampaignJob::class, 2);
+
+        // Alerts off for the store: nothing more is sent.
+        $this->putJson(self::API.'/settings', ['alerts_enabled' => false])->assertOk();
+        DB::table('cashier_shifts')->insert(['store_id' => $this->mine->id, 'staff_name' => 'نوف', 'opening_cash' => 0, 'opened_at' => now()->subHours(2),
+            'closed_at' => now(), 'summary' => json_encode(['difference' => 0]), 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame(0, ZadAiWatch::scan());
+
+        $this->sale($this->mine, 300, [['name' => 'كبسة', 'quantity' => 10, 'unit_price' => 30, 'total' => 300]], now()->subDay());
+        $this->assertSame(1, ZadAiWatch::morning());
+        $this->assertSame(0, ZadAiWatch::morning());
+        $a = $this->postJson(self::API.'/ask', ['text' => 'عين المالك'])->assertOk()->json('data');
+        $this->assertSame('alerts', $a['intent']);
+        $this->assertCount(3, $a['rows']);
     }
 }

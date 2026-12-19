@@ -268,4 +268,11 @@ Schedule::command('queue:work --queue='.config('notifications.queue', 'notificat
     ->runInBackground();
 
 // «زاد AI»: delete chat messages older than 24 hours (questions and answers only).
-Schedule::call(fn () => \App\Services\App\ZadAi\ZadAiService::purge())->hourly()->name('zad-ai-purge')->withoutOverlapping(10);
+Schedule::call(function (): void {
+    \App\Services\App\ZadAi\ZadAiService::purge();
+    \App\Services\App\ZadAi\ZadAiWatch::purge();
+})->hourly()->name('zad-ai-purge')->withoutOverlapping(10);
+// «زاد AI» speaks first: 9 AM brief, Saturday weekly report, «عين المالك» every 15 minutes.
+Schedule::call(fn () => \App\Services\App\ZadAi\ZadAiWatch::morning())->dailyAt('09:00')->timezone('Asia/Riyadh')->name('zad-ai-morning')->withoutOverlapping(30);
+Schedule::call(fn () => \App\Services\App\ZadAi\ZadAiWatch::weekly())->weeklyOn(6, '09:15')->timezone('Asia/Riyadh')->name('zad-ai-weekly')->withoutOverlapping(30);
+Schedule::call(fn () => \App\Services\App\ZadAi\ZadAiWatch::scan())->everyFifteenMinutes()->name('zad-ai-scan')->withoutOverlapping(10);

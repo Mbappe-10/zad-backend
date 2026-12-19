@@ -18,7 +18,8 @@ final class ZadAiService
 {
     public const KEEP_HOURS = 24;
 
-    public const CHIPS = ['مبيعات اليوم', 'أكثر منتج انباع', 'وش ما انباع اليوم؟', 'الكاشيرات اليوم', 'مشتريات اليوم', 'المخزون', 'تقرير الشهر'];
+    public const CHIPS = ['وش وضعي؟', 'مبيعات اليوم', 'أكثر منتج انباع', 'وش ما انباع اليوم؟', 'هل أنا رابح؟', 'وش أجهّز بكرة؟', 'فحص المحل',
+        'الكاشيرات اليوم', 'مشتريات اليوم', 'المخزون', 'طمّني على الضريبة', 'وش ينطلب مع بعض؟', 'عين المالك', 'تقرير الشهر'];
 
     public static function allowed(CashierContext $ctx): bool
     {
@@ -33,7 +34,7 @@ final class ZadAiService
         return $s.' ر.س';
     }
 
-    private static function pct(float $now, float $before): ?string
+    public static function pct(float $now, float $before): ?string
     {
         if ($before <= 0) {
             return null;
@@ -135,7 +136,21 @@ final class ZadAiService
         }
 
         $period ??= ZadAiLanguage::defaultPeriod($intent, $now);
+        $insights = new ZadAiInsights($ctx->store);
         $out = match ($intent) {
+            'why_drop' => $insights->whyDrop($period),
+            'pricing' => $insights->pricing($clean, $product, $now),
+            'alerts' => $insights->alerts(),
+            'health' => $insights->health($now),
+            'profit' => $insights->profit($now),
+            'goal' => $insights->goal($now),
+            'tax' => $insights->tax($now),
+            'forecast' => $insights->forecast($now),
+            'pairs' => $insights->pairs($now),
+            'menu' => $insights->menu($now),
+            'customers' => $insights->customers($now),
+            'branches' => $insights->branches($period),
+            'status' => $insights->status($now),
             'summary' => $this->summary($reports, $period),
             'top' => $this->top($reports, $period),
             'unsold' => $this->unsold($reports, $period),
@@ -173,7 +188,7 @@ final class ZadAiService
 
     private static function wrap(array $a): array
     {
-        return $a + ['greeting' => null, 'rows' => [], 'table' => null, 'note' => null, 'tips' => [], 'chips' => [], 'pdf' => false];
+        return $a + ['greeting' => null, 'rows' => [], 'table' => null, 'note' => null, 'tips' => [], 'chips' => [], 'pdf' => false, 'actions' => [], 'progress' => null];
     }
 
     private function lastIntent(CashierContext $ctx): ?string
@@ -182,7 +197,7 @@ final class ZadAiService
             ->where('role', 'assistant')->where('created_at', '>=', now()->subHours(self::KEEP_HOURS))->orderByDesc('id')->value('answer');
         $intent = $last ? (json_decode($last, true)['intent'] ?? null) : null;
 
-        return in_array($intent, ['summary', 'top', 'unsold', 'staff', 'purchases', 'expenses', 'returns'], true) ? $intent : null;
+        return in_array($intent, ['summary', 'top', 'unsold', 'staff', 'purchases', 'expenses', 'returns', 'branches', 'why_drop'], true) ? $intent : null;
     }
 
     private function productNamed(ZadAiReports $reports, string $clean): ?object
@@ -252,6 +267,7 @@ final class ZadAiService
                 'rows' => array_map(fn ($l) => [$l['name'], (string) $l['quantity'], self::money($l['revenue'])], $top)] : null,
             'note' => $note,
             'source' => 'من '.$s['count'].' فاتورة مدفوعة في سجل محلك.',
+            'receipts' => ['from' => $period['from']->toDateString(), 'to' => $period['to']->toDateString(), 'count' => $s['count']],
             'chips' => ['أكثر منتج انباع', 'وش ما انباع؟', 'الكاشيرات'],
             'pdf' => true,
         ];
@@ -293,6 +309,7 @@ final class ZadAiService
             'table' => ['title' => 'القائمة', 'columns' => ['المنتج', 'السعر', 'آخر بيعة'],
                 'rows' => array_map(fn ($p) => [$p['name'], self::money($p['price']), $p['days_since'] !== null ? 'قبل '.$p['days_since'].' يوم' : '—'], $items)],
             'note' => 'تبي أحلل لك ليش «'.$worst['name'].'» ما ينباع؟',
+            'actions' => [['label' => 'اعرضه في شاشات المنيو', 'target' => 'screens'], ['label' => 'مبيعات المنتجات', 'target' => 'products']],
             'chips' => ['ليش ما انباع '.$worst['name'], 'أكثر منتج انباع'],
             'pdf' => true,
         ];
@@ -356,6 +373,7 @@ final class ZadAiService
                     ['pending' => 'بانتظار الاعتماد', 'approved' => 'معتمدة'][$x['status']] ?? $x['status']], $b['items'])] : null,
             'note' => $b['count'] === 0 ? 'ما فيه فواتير '.$label.' مسجلة في هذي الفترة.' : ($warn ? 'انتبه: '.implode('، ', $warn).'.' : 'كل الفواتير معها صورة وباركود ✓'),
             'source' => 'من فواتير '.$label.' المصوّرة في محلك (المرفوضة ما تنحسب).',
+            'actions' => [['label' => 'فواتير المشتريات', 'target' => 'bills']],
             'chips' => [$kind === 'purchase' ? 'مصروفات '.$period['label'] : 'مشتريات '.$period['label'], 'مبيعات '.$period['label']],
             'pdf' => true,
         ];
@@ -381,6 +399,7 @@ final class ZadAiService
             'rows' => array_map(fn ($x) => ['k' => $x[0], 'v' => $x[1], 'hint' => $x[2]], array_slice($all, 0, 8)),
             'table' => ['title' => 'القائمة', 'columns' => ['الصنف', 'الباقي', 'الحالة', 'النوع'], 'rows' => $all],
             'note' => 'اطلبها من المورد قبل الزحمة.',
+            'actions' => [['label' => 'أضفها لطلب التوريد', 'target' => 'supply'], ['label' => 'المخزون', 'target' => 'inventory']],
             'chips' => ['مشتريات هالأسبوع', 'أكثر منتج انباع'],
             'pdf' => true,
         ];
@@ -547,6 +566,10 @@ final class ZadAiService
                 ['k' => 'الموظفين', 'v' => 'مبيعات كل كاشير وفروقات الكاش'],
                 ['k' => 'المحاسبة', 'v' => 'المشتريات والمصروفات المصوّرة، والمرتجعات'],
                 ['k' => 'المخزون', 'v' => 'اللي خلص أو قرب يخلص'],
+                ['k' => 'الفلوس', 'v' => 'هل أنا رابح؟ هدف الشهر، والضريبة'],
+                ['k' => 'التخطيط', 'v' => 'وش أجهّز بكرة؟ ليش نقصت المبيعات؟'],
+                ['k' => 'المنيو', 'v' => 'هندسة المنيو، وش ينطلب مع بعض، ولو رفعت سعر كم يزيد'],
+                ['k' => 'المراقبة', 'v' => 'عين المالك، فحص المحل، العملاء الغايبين، الفروع'],
                 ['k' => 'أفكار', 'v' => 'لو تفكر تضيف صنف، أقولك وقته وسعره'],
             ],
             'note' => 'اكتب أو سجّل بصوتك بلهجتك، وأنا أفهم.',

@@ -28,6 +28,7 @@ return [
             '/offers/',
             '/custom-requests',
             '/download',
+            '/family/cashier/zad-ai',
         ],
     ],
 ];

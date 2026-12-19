@@ -32,7 +32,9 @@ class NotificationCampaignController extends Controller
             'per_page' => ['nullable', 'integer', 'between:1,100'],
         ]);
 
-        $query = NotificationCampaign::query()->latest();
+        // «زاد AI» messages to one store owner are not campaigns: keep them out of this list.
+        $query = NotificationCampaign::query()->latest()
+            ->where(fn (Builder $b) => $b->whereNull('data->source')->orWhere('data->source', '!=', 'zad_ai'));
         if ($search = trim((string) ($validated['search'] ?? ''))) {
             $query->where(fn (Builder $builder) => $builder
                 ->where('title', 'like', "%{$search}%")

@@ -467,6 +467,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/cashier/product-sales', [\App\Http\Controllers\Api\App\CashierStaffController::class, 'productSales'])->middleware('throttle:30,1');
         Route::get('/cashier/staff-sales', [\App\Http\Controllers\Api\App\CashierStaffController::class, 'sales'])->middleware('throttle:30,1');
         Route::get('/cashier/products', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'products']);
+        Route::get('/cashier/suggest', \App\Http\Controllers\Api\App\CashierSuggestController::class)->middleware('throttle:60,1');
         Route::get('/cashier/family-goods', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'index']);
         Route::post('/cashier/family-goods/sales', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'sell'])->middleware('throttle:120,1');
         Route::post('/cashier/family-goods/merged-sales', [\App\Http\Controllers\Api\App\PartnerCashierGoodsController::class, 'sellMerged'])->middleware('throttle:60,1');
@@ -1764,6 +1765,7 @@ $zadCashierShared = function (): void {
     Route::post('/family-goods/sales/{sale}/returns', [\App\Http\Controllers\Api\App\PartnerReturnsController::class, 'cashierStore'])->whereNumber('sale')->middleware('throttle:30,1')->middleware(\App\Http\Middleware\PartnerFinanceV2Gate::class);
     Route::get('/', [$c, 'status']);
     Route::get('/products', [$c, 'products']);
+    Route::get('/suggest', \App\Http\Controllers\Api\App\CashierSuggestController::class)->middleware('throttle:60,1');
     Route::get('/owner-dashboard', \App\Http\Controllers\Api\App\OwnerDashboardController::class)->middleware('throttle:60,1');
     Route::get('/batches', [\App\Http\Controllers\Api\App\CashierBatchController::class, 'index']);
     Route::post('/batches', [\App\Http\Controllers\Api\App\CashierBatchController::class, 'store'])->middleware('throttle:60,1');

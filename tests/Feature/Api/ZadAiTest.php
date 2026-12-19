@@ -349,4 +349,18 @@ final class ZadAiTest extends TestCase
         $this->assertSame(1, ZadAiWatch::chatExpiry());
         $this->assertSame(0, ZadAiWatch::chatExpiry());
     }
+
+    public function test_sell_screen_suggestions_come_from_my_receipts_only(): void
+    {
+        $k = ['name' => 'كبسة', 'quantity' => 1, 'unit_price' => 28];
+        $l = ['name' => 'لبن', 'quantity' => 1, 'unit_price' => 3];
+        $this->sale($this->mine, 31, [$k, $l]);
+        $this->sale($this->mine, 31, [$k, $l]);
+        $this->sale($this->mine, 28, [$k]);
+        $this->sale($this->other, 31, [$k, ['name' => 'سرّي', 'quantity' => 1, 'unit_price' => 3]]);
+        $this->sale($this->other, 31, [$k, ['name' => 'سرّي', 'quantity' => 1, 'unit_price' => 3]]);
+        $pairs = $this->getJson('/api/v1/app/family/cashier/suggest')->assertOk()->json('data.pairs');
+        $this->assertSame(['a' => 'كبسة', 'b' => 'لبن', 'n' => 2, 'pct' => 67], collect($pairs)->firstWhere('a', 'كبسة'));
+        $this->assertNull(collect($pairs)->firstWhere('b', 'سرّي'));
+    }
 }

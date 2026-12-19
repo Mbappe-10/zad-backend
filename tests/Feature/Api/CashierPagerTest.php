@@ -159,11 +159,14 @@ class CashierPagerTest extends TestCase
             ->assertJsonPath('data.card_color', '#0B1B3A')->json('data.join_url');
         $path = parse_url($join, PHP_URL_PATH);
         $this->get($path)->assertOk()->assertSee('بطاقة ولاء سوبو');
-        $this->post($path, ['phone' => '0559876543', 'name' => 'نورة'])->assertRedirect();
+        // Without the customer's consent the number is not kept.
+        $this->post($path, ['phone' => '0559876543', 'name' => 'نورة'])->assertSessionHasErrors('consent');
+        $this->assertDatabaseMissing('cashier_loyalty_members', ['store_id' => $this->store->id, 'phone' => '966559876543']);
+        $this->post($path, ['phone' => '0559876543', 'name' => 'نورة', 'consent' => '1'])->assertRedirect();
         $this->assertDatabaseHas('cashier_loyalty_members', ['store_id' => $this->store->id, 'phone' => '966559876543']);
         // Joining again with the same number does not reveal the card.
-        $this->post($path, ['phone' => '0559876543'])->assertOk()->assertSee('مسجّل عندنا من قبل');
-        $this->post($path, ['phone' => '123'])->assertOk()->assertSee('رقم جوال سعودي');
+        $this->post($path, ['phone' => '0559876543', 'consent' => '1'])->assertOk()->assertSee('مسجّل عندنا من قبل');
+        $this->post($path, ['phone' => '123', 'consent' => '1'])->assertOk()->assertSee('رقم جوال سعودي');
     }
 
     public function test_a_crowd_on_one_wifi_keeps_getting_its_order_status(): void

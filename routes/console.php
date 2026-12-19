@@ -266,3 +266,6 @@ Schedule::command('queue:work --queue='.config('notifications.queue', 'notificat
     ->everyMinute()
     ->withoutOverlapping(5)
     ->runInBackground();
+
+// «زاد AI»: delete chat messages older than 24 hours (questions and answers only).
+Schedule::call(fn () => \App\Services\App\ZadAi\ZadAiService::purge())->hourly()->name('zad-ai-purge')->withoutOverlapping(10);

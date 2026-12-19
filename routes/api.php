@@ -480,6 +480,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/cashier', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'status']);
         Route::post('/cashier/launch-offer', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'claimLaunchOffer'])->middleware('throttle:5,1');
         Route::get('/cashier/owner-dashboard', \App\Http\Controllers\Api\App\OwnerDashboardController::class)->middleware('throttle:60,1');
+        // «زاد AI»: the owner's assistant (store from the signed-in context only).
+        Route::get('/cashier/zad-ai', [\App\Http\Controllers\Api\App\ZadAiController::class, 'index'])->middleware('throttle:60,1');
+        Route::post('/cashier/zad-ai/ask', [\App\Http\Controllers\Api\App\ZadAiController::class, 'ask'])->middleware('throttle:30,1');
+        Route::delete('/cashier/zad-ai', [\App\Http\Controllers\Api\App\ZadAiController::class, 'clear'])->middleware('throttle:10,1');
         Route::get('/cashier/zatca', [\App\Http\Controllers\Api\App\ZatcaController::class, 'show']);
         Route::put('/cashier/zatca/profile', [\App\Http\Controllers\Api\App\ZatcaController::class, 'saveProfile'])->middleware('throttle:20,1');
         Route::post('/cashier/zatca/onboard', [\App\Http\Controllers\Api\App\ZatcaController::class, 'onboard'])->middleware('throttle:6,1');
@@ -1728,6 +1732,10 @@ foreach (\Illuminate\Support\Facades\Route::getRoutes() as $zadRoute) {
  */
 $zadCashierShared = function (): void {
     $c = \App\Http\Controllers\Api\App\FamilyCashierController::class;
+    // «زاد AI» for an employee with «التقارير» from its own account (never a shared device).
+    Route::get('/zad-ai', [\App\Http\Controllers\Api\App\ZadAiController::class, 'index'])->middleware('throttle:60,1');
+    Route::post('/zad-ai/ask', [\App\Http\Controllers\Api\App\ZadAiController::class, 'ask'])->middleware('throttle:30,1');
+    Route::delete('/zad-ai', [\App\Http\Controllers\Api\App\ZadAiController::class, 'clear'])->middleware('throttle:10,1');
     // «شاشتك في جوالك» at an employee's or a linked device's counter.
     Route::get('/mirror/stations', [\App\Http\Controllers\Api\App\CashierMirrorController::class, 'index']);
     Route::put('/mirror/stations/{station}/cart', [\App\Http\Controllers\Api\App\CashierMirrorController::class, 'cart'])->whereNumber('station')->middleware('throttle:240,1');

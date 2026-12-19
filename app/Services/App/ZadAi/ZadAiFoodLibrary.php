@@ -96,7 +96,7 @@ final class ZadAiFoodLibrary
         $t = ' '.$clean.' ';
         $best = null;
         $bestLen = 0;
-        foreach (self::ITEMS as $item) {
+        foreach (self::all() as $item) {
             foreach ($item['n'] as $name) {
                 $n = ZadAiLanguage::normalize($name);
                 if ((str_contains($t, ' '.$n.' ') || str_contains($t, ' ال'.$n.' ')) && mb_strlen($n) > $bestLen) {
@@ -111,7 +111,32 @@ final class ZadAiFoodLibrary
 
     public static function count(): int
     {
-        return count(self::ITEMS);
+        return count(self::all());
+    }
+
+    /** @return array<int, array> */
+    public static function all(): array
+    {
+        return array_merge(self::ITEMS, ZadAiFoodLibraryMore::items());
+    }
+
+    /**
+     * Approximate Ramadan dates (Umm al-Qura) — the production server has no Hijri calendar.
+     * The two weeks before count too, since that is when shops prepare.
+     */
+    private const RAMADAN = [['2026-02-18', '2026-03-19'], ['2027-02-08', '2027-03-09'], ['2028-01-28', '2028-02-26'],
+        ['2029-01-16', '2029-02-14'], ['2030-01-06', '2030-02-04'], ['2030-12-26', '2031-01-24']];
+
+    public static function isRamadanTime(\Illuminate\Support\Carbon $date): bool
+    {
+        $d = $date->toDateString();
+        foreach (self::RAMADAN as [$start, $end]) {
+            if ($d >= \Illuminate\Support\Carbon::parse($start)->subDays(14)->toDateString() && $d <= $end) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function kindLabel(string $k): string
@@ -138,9 +163,13 @@ final class ZadAiFoodLibrary
     }
 
     /** Is a season «now» for this month (Gregorian; Ramadan is flagged by the caller if known). */
-    public static function inSeason(array $seasons, int $month): bool
+    public static function inSeason(array $seasons, int|\Illuminate\Support\Carbon $when): bool
     {
         if (in_array('all', $seasons, true)) {
+            return true;
+        }
+        $month = is_int($when) ? $when : $when->month;
+        if (! is_int($when) && in_array('ramadan', $seasons, true) && self::isRamadanTime($when)) {
             return true;
         }
 

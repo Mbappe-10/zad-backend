@@ -150,4 +150,28 @@ final class ZadAiController extends Controller
                 ->map(fn ($l) => ['name' => $l->name, 'at' => Carbon::parse($l->created_at, 'UTC')->setTimezone(ZadAiLanguage::TZ)->format('j/n H:i')])->all(),
         ]]);
     }
+
+    /**
+     * «اعرضه عرض اليوم»: puts a product on the menu screens' offer card with a discount, after the
+     * owner confirms in the app. Only the screens' card changes; the cashier applies the discount.
+     */
+    public function offer(Request $request, \App\Services\App\CashierScreenService $screens): JsonResponse
+    {
+        $ctx = $this->ctx($request);
+        abort_unless($ctx->isOwner(), 403, 'العروض على الشاشات للمالك.');
+        abort_unless($this->unlocked($request, $ctx), 423, 'زاد AI مقفل برمز المالك.');
+        $d = $request->validate(['product_id' => ['required', 'integer'], 'percent' => ['required', 'integer', 'between:5,50']]);
+        $product = \App\Models\Product::query()->where('store_id', $ctx->store->id)->whereNull('deleted_at')->findOrFail($d['product_id']);
+        abort_unless($screens->enabled($ctx->store), 403, 'شاشات المنيو من مزايا كاشير زاد برو.');
+        $price = round((float) $product->price * (100 - $d['percent']) / 100, 2);
+        $screens->saveMenu($ctx->store, [
+            'show_offer' => true,
+            'offer_product_id' => (int) $product->id,
+            'offer_title' => 'عرض اليوم 🔥',
+            'offer_text' => mb_substr($product->name_ar.' خصم '.$d['percent'].'٪', 0, 90),
+            'offer_price' => mb_substr(rtrim(rtrim(number_format($price, 2, '.', ''), '0'), '.').' ر.س', 0, 30),
+        ]);
+
+        return response()->json(['message' => 'انعرض «'.$product->name_ar.'» على شاشات المنيو بسعر '.ZadAiService::money($price).'. طبّق الخصم في الكاشير وقت البيع.']);
+    }
 }

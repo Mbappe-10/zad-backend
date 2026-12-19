@@ -139,6 +139,8 @@ final class ZadAiWatch
         $sent = 0;
         $enabled = fn (int $storeId) => ZadAiSettings::get($storeId)['alerts_enabled'];
 
+        $sent += self::chatExpiry($now);
+
         // 1) Every shift closed: expected vs counted cash.
         if (Schema::hasTable('cashier_shifts')) {
             foreach (DB::table('cashier_shifts')->whereNotNull('closed_at')->where('closed_at', '>=', $since->copy()->utc())->get() as $sh) {
@@ -209,6 +211,28 @@ final class ZadAiWatch
             }
             if (self::notifyOwner($store, 'discount', 'disc|'.$x->store_id.'|'.$x->cashier_staff_id.'|'.$dayStart->toDateString(),
                 '👁 خصومات '.($x->name ?: 'موظف').' اليوم '.round($d / $g * 100).'٪', 'خصم '.ZadAiService::money($d).' من مبيعات '.ZadAiService::money($g).'. أعلى من العادة.', 'الكاشيرات اليوم')) {
+                $sent++;
+            }
+        }
+
+        return $sent;
+    }
+
+    /** ⏳ The owner's chat with a report in it is deleted within the hour: one reminder a day. */
+    public static function chatExpiry(?Carbon $now = null): int
+    {
+        $now = ($now ?? now())->copy();
+        $sent = 0;
+        $rows = DB::table('zad_ai_messages')->where('staff_key', 'owner')->where('role', 'assistant')
+            ->whereBetween('created_at', [$now->copy()->subHours(ZadAiService::KEEP_HOURS)->utc(), $now->copy()->subHours(ZadAiService::KEEP_HOURS - 1)->utc()])
+            ->get(['store_id', 'answer']);
+        foreach ($rows->groupBy('store_id') as $storeId => $group) {
+            $hasReport = $group->contains(fn ($m) => (json_decode((string) $m->answer, true)['pdf'] ?? false) === true);
+            if (! $hasReport || ! ($store = Store::query()->find($storeId))) {
+                continue;
+            }
+            if (self::notifyOwner($store, 'expiry', 'expiry|'.$storeId.'|'.$now->copy()->setTimezone(ZadAiLanguage::TZ)->toDateString(),
+                '⏳ تقارير زاد AI بتنحذف خلال ساعة', 'فيه تقارير في دردشة زاد AI عمرها قرب ٢٤ ساعة. حمّلها PDF أو أرسلها لنفسك واتساب قبل ما تنحذف.')) {
                 $sent++;
             }
         }

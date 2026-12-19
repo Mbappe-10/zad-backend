@@ -328,4 +328,25 @@ final class ZadAiTest extends TestCase
         $this->assertSame('alerts', $a['intent']);
         $this->assertCount(3, $a['rows']);
     }
+
+    public function test_library_ramadan_offer_isolation_and_expiry_reminder(): void
+    {
+        $this->assertGreaterThanOrEqual(300, \App\Services\App\ZadAi\ZadAiFoodLibrary::count());
+        $this->assertTrue(\App\Services\App\ZadAi\ZadAiFoodLibrary::inSeason(['ramadan'], Carbon::parse('2027-02-20')));
+        $this->assertFalse(\App\Services\App\ZadAi\ZadAiFoodLibrary::inSeason(['ramadan'], Carbon::parse('2027-06-20')));
+        $a = $this->postJson(self::API.'/ask', ['text' => 'افكر اضيف شريك حجازي'])->assertOk()->json('data');
+        $this->assertSame('food_advice', $a['intent']);
+        $this->assertStringContainsString('الشريك', $a['title']);
+
+        // A product of another store can never be put on my screens.
+        $theirs = $this->product($this->other, 'منتج الجيران', 20);
+        $this->postJson(self::API.'/offer', ['product_id' => $theirs->id, 'percent' => 20])->assertNotFound();
+
+        Queue::fake();
+        $this->sale($this->mine, 40, [['name' => 'شاي', 'quantity' => 10, 'unit_price' => 4, 'total' => 40]]);
+        $this->postJson(self::API.'/ask', ['text' => 'مبيعات اليوم'])->assertOk();
+        DB::table('zad_ai_messages')->update(['created_at' => now()->subHours(23)->subMinutes(20)]);
+        $this->assertSame(1, ZadAiWatch::chatExpiry());
+        $this->assertSame(0, ZadAiWatch::chatExpiry());
+    }
 }

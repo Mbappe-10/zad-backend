@@ -309,7 +309,8 @@ final class ZadAiService
             'table' => ['title' => 'القائمة', 'columns' => ['المنتج', 'السعر', 'آخر بيعة'],
                 'rows' => array_map(fn ($p) => [$p['name'], self::money($p['price']), $p['days_since'] !== null ? 'قبل '.$p['days_since'].' يوم' : '—'], $items)],
             'note' => 'تبي أحلل لك ليش «'.$worst['name'].'» ما ينباع؟',
-            'actions' => [['label' => 'اعرضه في شاشات المنيو', 'target' => 'screens'], ['label' => 'مبيعات المنتجات', 'target' => 'products']],
+            'actions' => [['label' => 'اعرض «'.$worst['name'].'» عرض اليوم بخصم ٢٠٪', 'target' => 'offer', 'product_id' => $worst['product_id'], 'percent' => 20],
+                ['label' => 'شاشات المنيو', 'target' => 'screens'], ['label' => 'مبيعات المنتجات', 'target' => 'products']],
             'chips' => ['ليش ما انباع '.$worst['name'], 'أكثر منتج انباع'],
             'pdf' => true,
         ];
@@ -469,7 +470,7 @@ final class ZadAiService
             $tips[] = $line;
         }
         $food = ZadAiFoodLibrary::find(ZadAiLanguage::normalize((string) $p->name_ar));
-        if ($food && ! ZadAiFoodLibrary::inSeason($food['seasons'], $now->month)) {
+        if ($food && ! ZadAiFoodLibrary::inSeason($food['seasons'], $now)) {
             $tips[] = ['icon' => '🗓️', 'text' => $food['label'].' موسمه '.ZadAiFoodLibrary::seasonLabels($food['seasons']).'، فطبيعي يخف الحين.', 'tip' => 'رجّعه للواجهة في موسمه.'];
         }
         if ($food) {
@@ -516,7 +517,7 @@ final class ZadAiService
             ];
         }
 
-        $inSeason = ZadAiFoodLibrary::inSeason($food['seasons'], $now->month);
+        $inSeason = ZadAiFoodLibrary::inSeason($food['seasons'], $now);
         [$h1, $h2] = ZadAiFoodLibrary::hours($food['parts'][0]);
         $share = $r->hourShare($d30, $end, $h1, $h2);
         $avg = $r->summary($d30, $end)['average'];

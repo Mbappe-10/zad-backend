@@ -487,6 +487,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/cashier/zad-ai/unlock', [\App\Http\Controllers\Api\App\ZadAiController::class, 'unlock'])->middleware('throttle:10,1');
         Route::get('/cashier/zad-ai/receipts', [\App\Http\Controllers\Api\App\ZadAiController::class, 'receipts'])->middleware('throttle:30,1');
         Route::match(['get', 'put'], '/cashier/zad-ai/settings', [\App\Http\Controllers\Api\App\ZadAiController::class, 'settings'])->middleware('throttle:30,1');
+        Route::post('/cashier/zad-ai/offer', [\App\Http\Controllers\Api\App\ZadAiController::class, 'offer'])->middleware('throttle:20,1');
         Route::get('/cashier/zatca', [\App\Http\Controllers\Api\App\ZatcaController::class, 'show']);
         Route::put('/cashier/zatca/profile', [\App\Http\Controllers\Api\App\ZatcaController::class, 'saveProfile'])->middleware('throttle:20,1');
         Route::post('/cashier/zatca/onboard', [\App\Http\Controllers\Api\App\ZatcaController::class, 'onboard'])->middleware('throttle:6,1');
@@ -1742,6 +1743,7 @@ $zadCashierShared = function (): void {
     Route::post('/zad-ai/unlock', [\App\Http\Controllers\Api\App\ZadAiController::class, 'unlock'])->middleware('throttle:10,1');
     Route::get('/zad-ai/receipts', [\App\Http\Controllers\Api\App\ZadAiController::class, 'receipts'])->middleware('throttle:30,1');
     Route::match(['get', 'put'], '/zad-ai/settings', [\App\Http\Controllers\Api\App\ZadAiController::class, 'settings'])->middleware('throttle:30,1');
+    Route::post('/zad-ai/offer', [\App\Http\Controllers\Api\App\ZadAiController::class, 'offer'])->middleware('throttle:20,1');
     // «شاشتك في جوالك» at an employee's or a linked device's counter.
     Route::get('/mirror/stations', [\App\Http\Controllers\Api\App\CashierMirrorController::class, 'index']);
     Route::put('/mirror/stations/{station}/cart', [\App\Http\Controllers\Api\App\CashierMirrorController::class, 'cart'])->whereNumber('station')->middleware('throttle:240,1');

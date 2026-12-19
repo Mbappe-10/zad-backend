@@ -312,6 +312,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/admin/custom-requests/{customRequest}/stores/{store}/remove', [$kefAdmin, 'removeStore'])->whereNumber('customRequest')->whereNumber('store')->middleware('permission:orders.edit');
     Route::post('/admin/custom-requests/{customRequest}/replace-store', [$kefAdmin, 'replaceStore'])->whereNumber('customRequest')->middleware('permission:orders.edit');
     Route::post('/admin/custom-requests/{customRequest}/close', [$kefAdmin, 'close'])->whereNumber('customRequest')->middleware('permission:orders.edit');
+    Route::post('/admin/custom-requests/{customRequest}/adjustments/{index}/done', [$kefAdmin, 'adjustmentDone'])->whereNumber('customRequest')->whereNumber('index')->middleware('permission:orders.edit');
+    Route::post('/admin/custom-requests/{customRequest}/external-driver', [$kefAdmin, 'externalDriver'])->whereNumber('customRequest')->middleware('permission:orders.edit');
     Route::get('/admin/orders/{order}/schedule-contacts', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'index'])->middleware('permission:orders.view');
     Route::post('/admin/orders/{order}/schedule-contacts', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'store'])->middleware('permission:orders.edit');
     Route::patch('/admin/orders/{order}/schedule', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'updateSchedule'])->middleware('permission:orders.edit');

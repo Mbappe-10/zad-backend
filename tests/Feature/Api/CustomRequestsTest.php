@@ -211,6 +211,49 @@ class CustomRequestsTest extends TestCase
         $this->getJson("/api/admin/custom-requests/{$id}")->assertOk()->assertJsonPath('data.order.store_id', $second->id);
     }
 
+    public function test_replacing_the_family_with_a_new_price_and_an_outside_courier(): void
+    {
+        [$first, $firstUser] = $this->family('PR1', 21.4300, 39.8300);
+        [$second] = $this->family('PR2', 21.4302, 39.8302);
+        [$third] = $this->family('PR3', 21.4304, 39.8304);
+        $this->asGuest();
+        $id = $this->request()->assertCreated()->json('data.id');
+        $admin = User::factory()->create(['is_platform_owner' => true]);
+
+        Sanctum::actingAs($firstUser);
+        $offer = $this->postJson("/api/v1/app/family/custom-requests/{$id}/offer", ['price' => 150])->assertOk()->json('data.offer.id');
+        $this->asGuestAgain();
+        $orderId = $this->withHeaders($this->headers)->postJson("/api/v1/app/custom-requests/{$id}/offers/{$offer}/accept")->assertOk()->json('data.id');
+        $fee = (float) Order::query()->findOrFail($orderId)->delivery_fee;
+
+        // Not paid yet: the new family's price becomes what the customer pays.
+        Sanctum::actingAs($admin);
+        $this->postJson("/api/admin/custom-requests/{$id}/replace-store", ['store_id' => $second->id, 'reason' => 'اعتذرت', 'new_price' => 170])->assertOk()
+            ->assertJsonPath('data.price_adjustments.0.type', 'reprice');
+        $order = Order::query()->findOrFail($orderId);
+        $this->assertSame(170.0, (float) $order->subtotal);
+        $this->assertSame(round(170 + $fee, 2), (float) $order->total);
+
+        // Paid, and the next family is cheaper: the difference is a refund the admin confirms.
+        Order::query()->whereKey($orderId)->update(['payment_status' => Order::PAYMENT_PAID]);
+        $shown = $this->postJson("/api/admin/custom-requests/{$id}/replace-store", ['store_id' => $third->id, 'reason' => 'ما عندها وقت', 'new_price' => 140])->assertOk();
+        $this->assertSame('refund', $shown->json('data.price_adjustments.1.type'));
+        $this->assertEquals(30, $shown->json('data.price_adjustments.1.amount'));
+        $this->assertSame('pending', $shown->json('data.price_adjustments.1.status'));
+        $this->assertSame(170.0, (float) Order::query()->findOrFail($orderId)->subtotal); // a paid invoice is never rewritten
+        $this->postJson("/api/admin/custom-requests/{$id}/adjustments/1/done", ['note' => 'من لوحة ميسر'])->assertOk()
+            ->assertJsonPath('data.price_adjustments.1.status', 'done');
+        $this->postJson("/api/admin/custom-requests/{$id}/adjustments/1/done")->assertStatus(422);
+
+        // No Zad driver: an outside courier the customer can see.
+        $this->postJson("/api/admin/custom-requests/{$id}/external-driver", ['name' => 'أبو فهد', 'phone' => '0551234567', 'fee' => 25])->assertOk()
+            ->assertJsonPath('data.external_driver.name', 'أبو فهد');
+        $this->asGuestAgain();
+        $this->withHeaders($this->headers)->getJson("/api/v1/app/custom-requests/{$id}")->assertOk()
+            ->assertJsonPath('data.external_driver.phone', '0551234567')
+            ->assertJsonPath('data.refund_due.0.status', 'done');
+    }
+
     /** Re-authenticates the same guest after acting as a family user. */
     private function asGuestAgain(): void
     {

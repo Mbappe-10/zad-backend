@@ -504,7 +504,7 @@ class CustomRequestService
             ->whereIn('status', ['active', 'accepted'])->orderByDesc('id')->first();
         $commission = $this->commissionPercent($store);
         $base = $this->basePayload($request);
-        unset($base['contact_phone'], $base['address'], $base['latitude'], $base['longitude']);
+        unset($base['contact_phone'], $base['address'], $base['latitude'], $base['longitude'], $base['refund_due']);
 
         return $base + [
             'my_status' => $participant->status,
@@ -571,6 +571,8 @@ class CustomRequestService
             'longitude' => $request->longitude,
             'is_open_request' => $request->target_store_id === null,
             'expires_at' => $request->expires_at?->toIso8601String(),
+            'external_driver' => $request->external_driver ? ['name' => $request->external_driver['name'] ?? null, 'phone' => $request->external_driver['phone'] ?? null] : null,
+            'refund_due' => collect((array) ($request->price_adjustments ?? []))->where('type', 'refund')->map(fn ($a) => ['amount' => $a['amount'] ?? 0, 'status' => $a['status'] ?? 'pending'])->values()->all(),
             'order' => $request->order ? [
                 'id' => $request->order->id,
                 'number' => $request->order->number,

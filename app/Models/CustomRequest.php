@@ -21,6 +21,8 @@ class CustomRequest extends Model
             'latitude' => 'float',
             'longitude' => 'float',
             'address' => 'array',
+            'price_adjustments' => 'array',
+            'external_driver' => 'array',
         ];
     }
 

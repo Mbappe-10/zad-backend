@@ -95,6 +95,8 @@ class CustomRequestAdminController extends Controller
                 'voice_url' => $m->voice_url, 'voice_seconds' => $m->voice_seconds, 'created_at' => $m->created_at?->toIso8601String(),
             ])->values(),
             'driver' => $customRequest->order?->driver ? ['id' => $customRequest->order->driver->id, 'name' => $customRequest->order->driver->name] : null,
+            'external_driver' => $customRequest->external_driver,
+            'price_adjustments' => array_values((array) ($customRequest->price_adjustments ?? [])),
         ]]);
     }
 
@@ -170,6 +172,8 @@ class CustomRequestAdminController extends Controller
         $data = $request->validate([
             'store_id' => ['required', 'integer', 'exists:stores,id'],
             'reason' => ['required', 'string', 'max:300'],
+            // The new family's price, when it differs (empty = same price).
+            'new_price' => ['nullable', 'numeric', 'min:1', 'max:100000'],
         ], ['reason.required' => 'اكتب سبب الاستبدال.']);
         $this->service->refreshState($customRequest);
         $order = $customRequest->order;
@@ -192,7 +196,34 @@ class CustomRequestAdminController extends Controller
         DB::transaction(function () use ($customRequest, $order, $new, $oldStoreId, $oldName, $data, $request): void {
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
             $fromStatus = $order->status;
-            // Same agreed price and the delivery fee the customer already paid.
+            $oldPrice = round((float) $order->subtotal, 2);
+            $newPrice = isset($data['new_price']) ? round((float) $data['new_price'], 2) : $oldPrice;
+            $diff = round($newPrice - $oldPrice, 2);
+            $paid = $order->payment_status === Order::PAYMENT_PAID;
+            $adjustment = null;
+            $priceLine = 'سعرك وموعدك كما هم.';
+            if (abs($diff) >= 0.01) {
+                if (! $paid) {
+                    // Not paid yet: the new price is what the customer pays.
+                    $order->forceFill(['subtotal' => $newPrice, 'total' => round($newPrice + (float) $order->delivery_fee - (float) $order->discount, 2)]);
+                    \App\Models\OrderItem::query()->where('order_id', $order->id)->whereNull('product_id')->limit(1)->update(['unit_price' => $newPrice, 'total' => $newPrice]);
+                    $adjustment = ['type' => 'reprice', 'status' => 'done', 'note' => 'العميل لسه ما دفع: صار يدفع السعر الجديد.'];
+                    $priceLine = 'السعر الجديد '.$newPrice.' ر.س بدل '.$oldPrice.' ر.س، وتدفعه قبل التجهيز. ولك تلغي بدون أي رسوم.';
+                } elseif ($diff < 0) {
+                    // Paid more than the new price: the difference goes back to the customer (done in the payment provider).
+                    $adjustment = ['type' => 'refund', 'status' => 'pending', 'note' => 'استرداد الفرق للعميل من لوحة بوابة الدفع، ثم «تم».'];
+                    $priceLine = 'سعر الأسرة الجديدة أقل، وبنرجّع لك الفرق '.abs($diff).' ر.س على نفس طريقة الدفع.';
+                } else {
+                    // Paid, and the new family costs more: Zad Sync covers it, nothing more is asked of the customer.
+                    $adjustment = ['type' => 'platform', 'status' => 'pending', 'note' => 'زاد سينك تتحمّل الفرق للأسرة الجديدة في التسوية.'];
+                    $priceLine = 'سعرك كما هو، وزاد سينك تتحمّل أي فرق.';
+                }
+                $adjustment += ['from_price' => $oldPrice, 'to_price' => $newPrice, 'amount' => abs($diff), 'store_id' => $new->id,
+                    'at' => now()->toIso8601String(), 'by' => $request->user()?->name];
+                $list = (array) ($customRequest->price_adjustments ?? []);
+                $list[] = $adjustment;
+                $customRequest->forceFill(['price_adjustments' => $list])->save();
+            }
             $order->forceFill([
                 'store_id' => $new->id,
                 'pickup_address' => $new->pickup_address,
@@ -219,10 +250,66 @@ class CustomRequestAdminController extends Controller
             CustomOffer::query()->where('custom_request_id', $customRequest->id)->where('store_id', $oldStoreId)
                 ->where('status', 'accepted')->update(['store_id' => $new->id]);
             $this->service->system($customRequest, $new->id,
-                'اعتذرت '.$oldName.' ('.Str::limit($data['reason'], 100).') وأضافت إدارة زاد سينك '.$new->name_ar.'. سعرك وموعدك كما هم.', 'admin');
-            $this->service->notifyCustomer($customRequest, 'تغيّرت الأسرة لطلبك', 'أضافت إدارة زاد سينك '.$new->name_ar.' لطلبك بنفس السعر والموعد. تقدر تلغي باسترداد كامل لو تبي.');
-            $this->service->notifyFamily($new, $customRequest, 'طلب «على كيفك» محوّل لك', 'حوّلت لك الإدارة طلب '.$order->number.' بسعر '.(float) $order->subtotal.' ر.س. اطّلع على المحادثة كاملة.');
+                'اعتذرت '.$oldName.' ('.Str::limit($data['reason'], 100).') وأضافت إدارة زاد سينك '.$new->name_ar.'. '.$priceLine, 'admin');
+            $this->service->notifyCustomer($customRequest, 'تغيّرت الأسرة لطلبك', 'أضافت إدارة زاد سينك '.$new->name_ar.' لطلبك. '.$priceLine.' تقدر تلغي باسترداد كامل لو تبي.');
+            $this->service->notifyFamily($new, $customRequest, 'طلب «على كيفك» محوّل لك', 'حوّلت لك الإدارة طلب '.$order->number.' بسعر '.$newPrice.' ر.س. اطّلع على المحادثة كاملة.');
         });
+
+        return $this->show($customRequest->fresh());
+    }
+
+    /** Finance confirms a pending refund / platform top-up was done outside (payment provider, family payout). */
+    public function adjustmentDone(Request $request, CustomRequest $customRequest, int $index): JsonResponse
+    {
+        $data = $request->validate(['note' => ['nullable', 'string', 'max:200']]);
+        $list = array_values((array) ($customRequest->price_adjustments ?? []));
+        abort_unless(isset($list[$index]) && ($list[$index]['status'] ?? '') === 'pending', 422, 'هذا البند مو معلّق.');
+        $list[$index]['status'] = 'done';
+        $list[$index]['done_at'] = now()->toIso8601String();
+        $list[$index]['done_by'] = $request->user()?->name;
+        $list[$index]['done_note'] = $data['note'] ?? null;
+        $customRequest->forceFill(['price_adjustments' => $list])->save();
+        if (($list[$index]['type'] ?? '') === 'refund') {
+            $this->service->notifyCustomer($customRequest, 'رجّعنا لك فرق السعر', 'تم استرداد '.$list[$index]['amount'].' ر.س لطلبك '.$customRequest->number.'.');
+        }
+
+        return $this->show($customRequest->fresh());
+    }
+
+    /**
+     * «مندوب خارجي طوارئ»: when no Zad driver can take it, the admin records an outside courier.
+     * The customer sees the name and phone; the admin moves the order status from «الطلبات» as usual.
+     */
+    public function externalDriver(Request $request, CustomRequest $customRequest): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => ['required_unless:remove,true', 'nullable', 'string', 'max:80'],
+            'phone' => ['required_unless:remove,true', 'nullable', 'regex:/^05\d{8}$/'],
+            'fee' => ['nullable', 'numeric', 'min:0', 'max:5000'],
+            'note' => ['nullable', 'string', 'max:200'],
+            'remove' => ['nullable', 'boolean'],
+        ], ['phone.regex' => 'جوال المندوب يبدأ بـ 05 وعشرة أرقام.']);
+        $order = $customRequest->order;
+        abort_if($order === null, 422, 'الطلب لسه ما صار له فاتورة.');
+        abort_if(in_array($order->status, [Order::STATUS_DELIVERED, Order::STATUS_COMPLETED, Order::STATUS_CANCELLED, Order::STATUS_REJECTED], true), 422, 'الطلب منتهي.');
+        $value = ($data['remove'] ?? false) ? null : [
+            'name' => $data['name'], 'phone' => $data['phone'], 'fee' => isset($data['fee']) ? (float) $data['fee'] : null,
+            'note' => $data['note'] ?? null, 'at' => now()->toIso8601String(), 'by' => $request->user()?->name,
+        ];
+        $customRequest->forceFill(['external_driver' => $value])->save();
+        OrderStatusHistory::query()->create([
+            'order_id' => $order->id, 'from_status' => $order->status, 'to_status' => $order->status,
+            'note' => $value ? 'مندوب خارجي طوارئ: '.$value['name'].' '.$value['phone'].($value['fee'] !== null ? ' — أجرة '.$value['fee'].' ر.س على زاد سينك' : '') : 'شيل المندوب الخارجي',
+            'changed_by' => $request->user()?->id,
+        ]);
+        if ($value) {
+            $store = $order->store_id ? Store::query()->find($order->store_id) : null;
+            $this->service->system($customRequest, $order->store_id, 'مندوب التوصيل لطلبك: '.$value['name'].' ('.$value['phone'].').', 'admin');
+            $this->service->notifyCustomer($customRequest, 'مندوب طلبك', $value['name'].' بيوصل طلبك '.$customRequest->number.'. جواله: '.$value['phone']);
+            if ($store) {
+                $this->service->notifyFamily($store, $customRequest, 'مندوب خارجي لطلب '.$order->number, $value['name'].' بيستلم الطلب منك. جواله: '.$value['phone']);
+            }
+        }
 
         return $this->show($customRequest->fresh());
     }

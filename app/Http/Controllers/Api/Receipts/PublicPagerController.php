@@ -90,7 +90,8 @@ class PublicPagerController extends Controller
     public function join(Request $request, string $token)
     {
         $store = $this->joinStore($token);
-        $data = $request->validate(['phone' => ['required', 'string', 'max:20'], 'name' => ['nullable', 'string', 'max:60']]);
+        $data = $request->validate(['phone' => ['required', 'string', 'max:20'], 'name' => ['nullable', 'string', 'max:60'],
+            'consent' => ['accepted']], ['consent.accepted' => 'لازم توافق على حفظ رقمك عشان نسوي لك البطاقة.']);
         $phone = CashierGrowthService::normalizePhone($data['phone']);
         $view = fn (array $extra) => response()->view('pager.join', $extra + [
             'store' => $store, 'logo' => $this->pager->storeLogo($store), 'program' => $this->growth->program($store),
@@ -105,7 +106,7 @@ class PublicPagerController extends Controller
         }
         $id = DB::table('cashier_loyalty_members')->insertGetId([
             'store_id' => $store->id, 'phone' => $phone, 'name' => $data['name'] ?: null, 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        ] + (\Illuminate\Support\Facades\Schema::hasColumn('cashier_loyalty_members', 'phone_consent_at') ? ['phone_consent_at' => now()] : []));
 
         return redirect('/l/'.$this->pager->cardToken($id));
     }

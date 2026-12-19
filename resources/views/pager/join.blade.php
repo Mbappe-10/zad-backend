@@ -26,6 +26,10 @@
       @if($error)<div class="err">{{ $error }}</div>@endif
       <input name="phone" inputmode="tel" placeholder="رقم جوالك 05XXXXXXXX" required>
       <input name="name" placeholder="اسمك (اختياري)">
+      <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:14px;line-height:1.6;text-align:right">
+        <input type="checkbox" name="consent" value="1" required style="width:20px;height:20px;margin-top:3px">
+        <span>أوافق إن {{ $store->name_ar }} يحفظ رقمي لبطاقة الولاء ويرسل لي رسائل طلباتي وعروضه. أقدر ألغي متى ما بغيت.</span>
+      </label>
       <button>احصل على بطاقتي</button>
     </form>
   @endif

@@ -187,7 +187,7 @@ class CashierSelfOrderTest extends TestCase
         $latte = $this->product('لاتيه', 14);
         $token = $this->token();
         $r = $this->postJson('/api/v1/self-order/'.$token.'/orders', [
-            'items' => [['product_id' => $latte->id, 'quantity' => 1]], 'customer_phone' => '0551234567',
+            'items' => [['product_id' => $latte->id, 'quantity' => 1]], 'customer_phone' => '0551234567', 'phone_consent' => true,
         ])->assertCreated();
         $status = str_replace('/s/'.$token.'/o/', '/api/v1/self-order/'.$token.'/orders/', parse_url($r->json('data.url'), PHP_URL_PATH)).'/status';
         $id = $this->getJson(self::API.'/self-orders')->json('data.orders.0.id');
@@ -204,5 +204,26 @@ class CashierSelfOrderTest extends TestCase
         $this->patchJson(self::API.'/self-orders/'.$id, ['action' => 'collected'])->assertOk();
         $this->getJson($status)->assertJsonPath('data.collected', true)->assertJsonPath('data.ready', false);
         $this->patchJson(self::API.'/self-orders/'.$id, ['eta_minutes' => 0])->assertUnprocessable();
+    }
+
+    public function test_a_phone_without_the_customers_consent_is_not_kept(): void
+    {
+        $latte = $this->product('لاتيه', 14);
+        $token = $this->token();
+        $this->postJson('/api/v1/self-order/'.$token.'/orders', [
+            'items' => [['product_id' => $latte->id, 'quantity' => 1]], 'customer_phone' => '0551234567',
+        ])->assertCreated();
+        $this->getJson(self::API.'/self-orders')->assertOk()->assertJsonPath('data.orders.0.customer_phone', null);
+    }
+
+    public function test_the_menu_speaks_the_visitors_languages(): void
+    {
+        $latte = $this->product('لاتيه', 14);
+        $latte->forceFill(['name_en' => 'Latte'])->save();
+        $token = $this->token();
+        $this->get('/s/'.$token)->assertOk()->assertSee('أرسل الطلب للكاشير')->assertSee('dir="rtl"', false);
+        $this->get('/s/'.$token.'?lang=en')->assertOk()->assertSee('Send the order to the counter')->assertSee('Latte')->assertSee('dir="ltr"', false);
+        $this->get('/s/'.$token.'?lang=ur')->assertOk()->assertSee('آرڈر کاؤنٹر کو بھیجیں')->assertSee('dir="rtl"', false);
+        $this->get('/s/'.$token.'?lang=xx')->assertOk()->assertSee('أرسل الطلب للكاشير');
     }
 }

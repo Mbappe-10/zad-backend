@@ -33,6 +33,13 @@ class PublicSelfOrderController extends Controller
         }
 
         $menu = $this->orders->menu($store);
+        // Visitors' languages (Hajj / Umrah): names in English when the owner set one.
+        $lang = \App\Support\SelfOrderI18n::lang((string) $request->query('lang', ''));
+        if ($lang !== 'ar') {
+            $menu['store']['name'] = ($menu['store']['name_en'] ?? null) ?: $menu['store']['name'];
+            $menu['categories'] = collect($menu['categories'])->map(fn (array $c) => ['name' => ($c['name_en'] ?? null) ?: $c['name'],
+                'products' => collect($c['products'])->map(fn (array $p) => ['name' => ($p['name_en'] ?? null) ?: $p['name']] + $p)->all()] + $c)->all();
+        }
         // The looks draw the menu in the browser from this list.
         $cats = collect($menu['categories'])->map(fn (array $c) => [
             'name' => $c['name'],
@@ -54,6 +61,9 @@ class PublicSelfOrderController extends Controller
             'c' => $this->orders->palette($store, $theme),
             'look' => $look,
             'preview' => $preview !== null,
+            'lang' => $lang,
+            'langs' => \App\Support\SelfOrderI18n::LANGS,
+            't' => \App\Support\SelfOrderI18n::strings($lang),
         ])->header('X-Robots-Tag', 'noindex')->header('Cache-Control', 'no-store');
         if ($preview) {
             // Shown inside the owner's cashier (another origin) as a phone preview.
@@ -73,10 +83,16 @@ class PublicSelfOrderController extends Controller
             'customer_name' => ['nullable', 'string', 'max:60'],
             'customer_phone' => ['nullable', 'string', 'regex:/^\+?[0-9\s-]{9,15}$/'],
             'note' => ['nullable', 'string', 'max:200'],
+            'phone_consent' => ['nullable', 'boolean'],
         ], ['customer_phone.regex' => 'رقم الجوال غير صحيح.']);
+        // A phone is kept only with the customer's consent (PDPL); without it the order goes, without the phone.
+        $phone = ! empty($data['customer_phone']) && ($data['phone_consent'] ?? false) ? $data['customer_phone'] : null;
 
         $order = $this->orders->place($store, $data['items'], $data['customer_name'] ?? null,
-            $data['customer_phone'] ?? null, $data['note'] ?? null, $request->ip());
+            $phone, $data['note'] ?? null, $request->ip());
+        if ($phone !== null && \Illuminate\Support\Facades\Schema::hasColumn('cashier_self_orders', 'phone_consent_at')) {
+            $order->forceFill(['phone_consent_at' => now()])->save();
+        }
 
         return response()->json([
             'message' => 'وصل طلبك للكاشير.',

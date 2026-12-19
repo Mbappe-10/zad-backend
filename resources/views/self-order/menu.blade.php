@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="{{ $lang ?? 'ar' }}" dir="{{ ($langs[$lang ?? 'ar']['dir'] ?? 'rtl') }}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex">
 <meta name="theme-color" content="{{ $c['bg'] }}">
@@ -215,7 +215,17 @@
 <header>
   @if($logo)<img src="{{ $logo }}" alt="">@endif
   <h1>{{ $menu['store']['name'] }}</h1>
-  <p>اطلب بنفسك · ادفع عند الكاشير</p>
+  <p>{{ $t['tagline'] }}</p>
+  <form method="get" style="margin-top:6px">
+    @if(request('look'))<input type="hidden" name="look" value="{{ request('look') }}">@endif
+    @if(request('theme'))<input type="hidden" name="theme" value="{{ request('theme') }}">@endif
+    @if(request('preview'))<input type="hidden" name="preview" value="{{ request('preview') }}">@endif
+    <label style="font-size:13px">🌐 {{ $t['lang'] }}
+      <select name="lang" onchange="this.form.submit()" style="font:inherit;padding:4px 8px;border-radius:10px;border:1px solid #0002;background:#fff">
+        @foreach($langs as $code => $l)<option value="{{ $code }}" @selected($code === $lang)>{{ $l['name'] }}</option>@endforeach
+      </select>
+    </label>
+  </form>
 </header>
 @if($look === 'classic' && count($menu['categories']) > 1)
 <nav id="nav">@foreach($menu['categories'] as $i => $cat)<a href="#c{{ $i }}" data-c="{{ $i }}" class="{{ $i === 0 ? 'on' : '' }}">{{ $cat['name'] }}</a>@endforeach<span class="ind"></span></nav>
@@ -233,30 +243,31 @@
   <div class="item" style="animation-delay:{{ min($k, 6) * 60 }}ms" data-id="{{ $p['id'] }}" data-name="{{ $p['name'] }}" data-price="{{ $p['price'] }}" data-img="{{ $p['image_url'] ?? '' }}">
     <div class="ph">@if($p['image_url'])<img src="{{ $p['image_url'] }}" alt="" loading="lazy">@else<div class="no"></div>@endif<em></em></div>
     <div class="ctl"></div>
-    <div class="band"><b>{{ $p['name'] }}</b><span class="price">{{ rtrim(rtrim(number_format($p['price'], 2, '.', ''), '0'), '.') }} ر.س @if(isset($p['calories']))<small class="kc">{{ $p['calories'] }} سعرة</small>@endif</span></div>
+    <div class="band"><b>{{ $p['name'] }}</b><span class="price">{{ rtrim(rtrim(number_format($p['price'], 2, '.', ''), '0'), '.') }} {{ $t['sar'] }} @if(isset($p['calories']))<small class="kc">{{ $p['calories'] }} {{ $t['kcal'] }}</small>@endif</span></div>
   </div>
   @endforeach
   </div>
 </section>
 @empty
-<div class="empty">المنيو فاضي الحين، اطلب من الكاشير مباشرة.</div>
+<div class="empty">{{ $t['empty'] }}</div>
 @endforelse
 </main>
 @endif
 
-<div class="bar" id="bar"><span class="cnt" id="cnt">0</span><span class="tt"><small>المجموع</small><span id="barTotal"></span></span><button class="go" type="button" id="review">راجع وأرسل</button></div>
+<div class="bar" id="bar"><span class="cnt" id="cnt">0</span><span class="tt"><small>{{ $t['total'] }}</small><span id="barTotal"></span></span><button class="go" type="button" id="review">{{ $t['review'] }}</button></div>
 
 <div class="sheet" id="sheet"><div class="sc" id="scrim"></div><div class="card">
   <div class="gr"></div>
-  <h3>طلبك</h3>
+  <h3>{{ $t['your_order'] }}</h3>
   <div id="lines"></div>
-  <label for="name">اسمك (عشان ننادي عليك)</label><input id="name" maxlength="60" placeholder="اختياري">
-  <label for="phone">جوالك (لنقاط الولاء)</label><input id="phone" inputmode="tel" maxlength="15" placeholder="اختياري">
-  <label for="note">ملاحظة على الطلب</label><textarea id="note" maxlength="200" rows="2" placeholder="اختياري"></textarea>
-  <div class="total"><span>المجموع</span><span id="sumTotal"></span></div>
+  <label for="name">{{ $t['name'] }}</label><input id="name" maxlength="60" placeholder="{{ $t['optional'] }}">
+  <label for="phone">{{ $t['phone'] }}</label><input id="phone" inputmode="tel" maxlength="15" placeholder="{{ $t['optional'] }}">
+  <label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.6;margin-top:6px"><input type="checkbox" id="consent" style="width:18px;height:18px;margin-top:3px;flex:none"><span>{{ $t['consent'] }}</span></label>
+  <label for="note">{{ $t['note'] }}</label><textarea id="note" maxlength="200" rows="2" placeholder="{{ $t['optional'] }}"></textarea>
+  <div class="total"><span>{{ $t['total'] }}</span><span id="sumTotal"></span></div>
   <div class="err" id="err"></div>
-  <button class="send" type="button" id="send">أرسل الطلب للكاشير</button>
-  <p class="hint">الدفع عند الكاشير. بعد الإرسال يطلع لك رقم طلبك.</p>
+  <button class="send" type="button" id="send">{{ $t['send'] }}</button>
+  <p class="hint">{{ $t['hint'] }}</p>
 </div></div>
 <div class="toast" id="toast"></div>
 
@@ -264,15 +275,16 @@
 (function(){
   var cart = {}, last = null, morph = false, api = @json(url('/api/v1/self-order/'.$token.'/orders'));
   var LOOK = @json($look), PREVIEW = @json($preview), LOGO = @json($logo);
+  var T = {!! json_encode($t, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
   var CATS = {!! json_encode($cats, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!};
   var P = {}; CATS.forEach(function(c){ c.products.forEach(function(p){ P[p.id] = p; }); });
   var items = Array.prototype.slice.call(document.querySelectorAll('.item'));
-  var fmt = function(n){ return (Math.round(n*100)/100).toString() + ' ر.س'; };
+  var fmt = function(n){ return (Math.round(n*100)/100).toString() + ' ' + T.sar; };
   function total(){ var t=0; Object.keys(cart).forEach(function(k){ t += cart[k].price*cart[k].q; }); return t; }
   function count(){ var c=0; Object.keys(cart).forEach(function(k){ c += cart[k].q; }); return c; }
   function ctl(id){
     var it = cart[id], pop = (last === id && morph) ? ' pop' : '';
-    if (!it) return '<button type="button" class="add'+pop+'" data-a="+" data-id="'+id+'">أضف +</button>';
+    if (!it) return '<button type="button" class="add'+pop+'" data-a="+" data-id="'+id+'">'+T.add+'</button>';
     return '<div class="stp'+pop+'"><button type="button" class="p" data-a="+" data-id="'+id+'" aria-label="أضف">+</button><span><span class="'+(last===id?'roll':'')+'">'+it.q+'</span></span><button type="button" class="m" data-a="-" data-id="'+id+'" aria-label="أنقص">−</button></div>';
   }
   function refresh(){
@@ -316,7 +328,7 @@
     if (dir === '+') { if (it.q >= 20) return; it.q++; } else { it.q--; }
     last = String(id); morph = (dir === '+' && was === 0) || (dir === '-' && was === 1);
     if (it.q <= 0) delete cart[id]; else cart[id] = it;
-    if (dir === '+' && btn && !btn.closest('#lines')) { var card = btn.closest('[data-p]') || el; fly(card && card.querySelector('img')); say('انضاف ' + it.name); }
+    if (dir === '+' && btn && !btn.closest('#lines')) { var card = btn.closest('[data-p]') || el; fly(card && card.querySelector('img')); say(T.added + it.name); }
     refresh();
   }
   document.addEventListener('click', function(e){
@@ -359,21 +371,21 @@
     if (PREVIEW) { err.textContent = 'هذي معاينة: عند العميل يوصل الطلب للكاشير ويطلع له رقم طلبه.'; return; }
     send.disabled = true; err.textContent = '';
     var body = {items:Object.keys(cart).map(function(k){ return {product_id:parseInt(k,10), quantity:cart[k].q}; }),
-      customer_name:document.getElementById('name').value || null, customer_phone:document.getElementById('phone').value || null, note:document.getElementById('note').value || null};
+      customer_name:document.getElementById('name').value || null, customer_phone:document.getElementById('phone').value || null, phone_consent:document.getElementById('consent').checked, note:document.getElementById('note').value || null};
     fetch(api, {method:'POST', headers:{'Content-Type':'application/json','Accept':'application/json'}, body:JSON.stringify(body)})
       .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, status:r.status, j:j}; }); })
       .then(function(res){
         if (res.ok && res.j.data && res.j.data.url) { location.href = res.j.data.url; return; }
         var m = (res.j && (res.j.errors ? Object.values(res.j.errors)[0][0] : res.j.message)) || 'تعذّر الإرسال، حاول مرة ثانية.';
-        if (res.status === 429) m = 'محاولات كثيرة، انتظر دقيقة وحاول.'; err.textContent = m; send.disabled = false;
-      }).catch(function(){ err.textContent = 'تأكد من الإنترنت وحاول مرة ثانية.'; send.disabled = false; });
+        if (res.status === 429) m = T.busy; err.textContent = m; send.disabled = false;
+      }).catch(function(){ err.textContent = T.offline; send.disabled = false; });
   };
 
   // ---------- the ten looks ----------
   function esc2(t){ var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
   function img(p){ return p.img ? '<img class="im" src="'+esc2(p.img)+'" alt="" loading="lazy">' : '<div class="im0">'+esc2((p.name||'?').charAt(0))+'</div>'; }
   function ph(p){ return '<div class="ph2">'+img(p)+'</div>'; }
-  function pr(p){ return '<span class="pr">'+fmt(p.price)+(p.kcal!=null?' <small class="kc">'+p.kcal+' سعرة</small>':'')+'</span>'; }
+  function pr(p){ return '<span class="pr">'+fmt(p.price)+(p.kcal!=null?' <small class="kc">'+p.kcal+' '+T.kcal+'</small>':'')+'</span>'; }
   function box(p){ return '<div class="ctl2" data-ctl="'+p.id+'"></div>'; }
   function qb(p){ return '<span class="q" data-qb="'+p.id+'"></span>'; }
   var catIx = -1, spin = 0, timers = [];
@@ -389,7 +401,7 @@
     bento_tilt: function(L){ return '<div class="bt">'+L.map(function(p, i){ return '<div class="rise" data-p style="animation-delay:'+Math.min(i,8)*60+'ms">'+qb(p)+ph(p)+'<div class="row2"><div class="nm">'+esc2(p.name)+pr(p)+'</div>'+box(p)+'</div></div>'; }).join('')+'</div>'; },
     circular_plates: function(L){ return '<div class="cp">'+L.map(function(p, i){ return '<div class="rise" data-p style="position:relative;animation-delay:'+Math.min(i,8)*60+'ms"><div class="pl" style="animation-delay:'+Math.min(i,8)*70+'ms">'+qb(p)+ph(p)+'</div><div class="nm">'+esc2(p.name)+'</div><div class="rw">'+pr(p)+box(p)+'</div></div>'; }).join('')+'</div>'; },
     cinematic: function(L){ return '<div class="cn-h">'+(LOGO?'<img class="lg" src="'+esc2(LOGO)+'" alt="">':'')+'</div><div class="cn">'+L.map(function(p){ return '<div data-p>'+qb(p)+ph(p)+'<div class="ov"><div><b>'+esc2(p.name)+'</b><br>'+pr(p)+'</div>'+box(p)+'</div></div>'; }).join('')+'</div>'; },
-    heart_flip: function(L){ return '<p class="hintl">اضغط الصنف عشان ينقلب ويوريك التفاصيل</p><div class="hf">'+L.map(function(p){ return '<div data-p><div class="fl" data-flip>'+'<div class="fa">'+qb(p)+ph(p)+'<b>'+esc2(p.name)+'</b></div><div class="ba"><b>'+esc2(p.name)+'</b>'+(p.desc?'<small>'+esc2(p.desc)+'</small>':'')+pr(p)+box(p)+'</div></div></div>'; }).join('')+'</div>'; },
+    heart_flip: function(L){ return '<p class="hintl">'+T.flip+'</p><div class="hf">'+L.map(function(p){ return '<div data-p><div class="fl" data-flip>'+'<div class="fa">'+qb(p)+ph(p)+'<b>'+esc2(p.name)+'</b></div><div class="ba"><b>'+esc2(p.name)+'</b>'+(p.desc?'<small>'+esc2(p.desc)+'</small>':'')+pr(p)+box(p)+'</div></div></div>'; }).join('')+'</div>'; },
     vertical_story: function(L){ return '<div class="vs-dots" id="vsd">'+L.map(function(_, i){ return '<i class="'+(i?'':'on')+'"></i>'; }).join('')+'</div><div class="vs">'+L.map(function(p){ return '<section data-p>'+qb(p)+ph(p)+'<h3>'+esc2(p.name)+'</h3>'+(p.desc?'<small>'+esc2(p.desc)+'</small>':'')+'<div class="rw">'+pr(p)+box(p)+'</div></section>'; }).join('')+'</div>'; },
     rotating_shelf: function(L){ var m = L.slice(0, 8), n = m.length, z = Math.round(70 / Math.tan(Math.PI / Math.max(n, 3)));
       return '<div class="rs-s"><div class="rs" id="rs">'+m.map(function(p, i){ return '<div style="transform:rotateY('+(i*360/n)+'deg) translateZ('+z+'px)">'+img(p)+'</div>'; }).join('')+'</div></div><div class="rs-sh"></div><div class="rs-i" id="rsi" data-p></div><div class="nav2"><button type="button" data-rs="-1" aria-label="السابق">›</button><button type="button" data-rs="1" aria-label="التالي">‹</button></div>'
@@ -432,7 +444,7 @@
   function draw(){
     var lk = document.getElementById('lk'); if (!lk) return;
     var L = list();
-    if (!L.length) { lk.innerHTML = '<div class="empty">المنيو فاضي الحين، اطلب من الكاشير مباشرة.</div>'; return; }
+    if (!L.length) { lk.innerHTML = '<div class="empty">{{ $t['empty'] }}</div>'; return; }
     lk.innerHTML = (R[LOOK] || R.magazine)(L);
     after(L); refresh();
   }

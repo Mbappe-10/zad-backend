@@ -53,8 +53,7 @@ class FamilyCashierController extends Controller
             // «كاشير مستقل»: account management and sign-out live in the cashier itself.
             'cashier_only' => \App\Services\App\CashierAccountService::isCashierOnly($store),
             // A partner's cashier also sells its families' products.
-            'partner' => \Illuminate\Support\Facades\Schema::hasTable('partner_accounts')
-                && \App\Models\PartnerAccount::query()->where('productive_family_id', $store->productive_family_id)->exists(),
+            'partner' => $this->isPartner($store),
             'loyalty' => app(\App\Services\App\CashierGrowthService::class)->ready() ? app(\App\Services\App\CashierGrowthService::class)->program($store) : null,
             'trial_started' => $trialStarted ? ['days' => $this->cashier->settings()['trial_days'], 'ends_at' => $trialStarted->ends_at->toISOString()] : null,
         ]]);
@@ -169,7 +168,9 @@ class FamilyCashierController extends Controller
         $optionIds = collect($data['items'])->pluck('option_id')->filter()->unique();
         $options = $optionIds->isEmpty() ? collect()
             : \App\Models\CashierProductOption::query()->where('store_id', $store->id)->where('active', true)->whereIn('id', $optionIds)->get()->keyBy('id');
-        $items = collect($data['items'])->map(function (array $i) use ($products, $settings, $options, $pricing): array {
+        // A partner's cashier keeps its receipts as they are.
+        $showBase = ! $this->isPartner($store);
+        $items = collect($data['items'])->map(function (array $i) use ($products, $settings, $options, $pricing, $showBase): array {
             $product = isset($i['product_id']) ? $products->get($i['product_id']) : null;
             $option = empty($i['option_id']) ? null : $options->get($i['option_id']);
             abort_if(! empty($i['option_id']) && (! $option || $option->product_id !== $product?->id), 422, 'هذا الخيار تغيّر، حدّث الصفحة واختره من جديد.');
@@ -187,7 +188,7 @@ class FamilyCashierController extends Controller
                 'quantity' => (int) $i['quantity'],
                 'unit_price' => $percent > 0 ? $pricing::discounted($list, $percent) : $list,
                 'list_price' => $list,
-                'base_price' => max($list, $product && ! $option ? (float) $pricing::basePrice($product, $row) : 0),
+                'base_price' => $showBase ? max($list, $product && ! $option ? (float) $pricing::basePrice($product, $row) : 0) : 0,
                 'discount_percent' => $percent,
                 'option_id' => $option?->id,
                 'option_name' => $option?->name,
@@ -495,6 +496,12 @@ class FamilyCashierController extends Controller
         $snapshot = app(\App\Services\App\CashierInventoryService::class)->snapshot($store);
 
         return response()->json(['message' => 'تم حفظ الوصفة.', 'data' => collect($snapshot['products'])->firstWhere('id', $product->id)]);
+    }
+
+    private function isPartner(Store $store): bool
+    {
+        return \Illuminate\Support\Facades\Schema::hasTable('partner_accounts')
+            && \App\Models\PartnerAccount::query()->where('productive_family_id', $store->productive_family_id)->exists();
     }
 
     /** The product sheet: counter price, options, recipe in grams / ml / pieces, extra costs. Owner only. */

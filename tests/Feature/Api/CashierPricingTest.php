@@ -111,6 +111,14 @@ class CashierPricingTest extends TestCase
         $this->sell([['product_id' => $p->id, 'quantity' => 1, 'discount_percent' => 101]])->assertStatus(422);
     }
 
+    public function test_a_partner_cashier_keeps_its_receipts_as_they_are(): void
+    {
+        \App\Models\PartnerAccount::query()->create(['productive_family_id' => $this->store->productive_family_id, 'legal_name' => 'بيت سوبو', 'status' => 'active', 'zad_commission_rate' => 5]);
+        $p = $this->product('كركديه', 2, 3);
+        $sale = $this->sell([['product_id' => $p->id, 'quantity' => 1]])->assertCreated()->assertJsonPath('data.total', 2)->json('data');
+        $this->assertFalse($sale['has_base']);
+    }
+
     public function test_an_employee_stays_within_the_limit_the_owner_set(): void
     {
         $p = $this->product('تمر هندي', 10);

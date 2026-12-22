@@ -34,7 +34,7 @@
 </table>
 <div class="hr"></div>
 <table width="100%">
-    <tr style="font-size:7pt" class="mu"><td width="10%">الكمية</td><td>المنتج</td><td class="n" width="22%">سعر الوحدة</td><td class="n" width="22%">{{ $tax ? 'شامل الضريبة' : 'المبلغ' }}</td></tr>
+    <tr style="font-size:7pt" class="mu"><td width="14%">الكمية</td><td>المنتج</td><td class="n" width="22%">سعر الوحدة</td><td class="n" width="22%">{{ $tax ? 'شامل الضريبة' : 'المبلغ' }}</td></tr>
     @foreach($r['items'] as $item)
         @php $en = $t['english'][$item['product_id'] ?? 0] ?? null; @endphp
         <tr><td>{{ $item['quantity'] }}</td><td>{{ $item['name'] }}@if($en)<br><span class="mu" style="font-size:7pt">{{ $en }}</span>@endif</td>

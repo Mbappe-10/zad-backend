@@ -157,4 +157,23 @@ class PartnerTradeTest extends TestCase
         $this->getJson('/api/v1/app/partner/supply')->assertOk()->assertJsonCount(0, 'data');
         $this->postJson("/api/v1/app/partner/family-products/{$pid}", ['price' => 1])->assertNotFound();
     }
+
+    public function test_shelf_waste_is_shared_and_taken_from_the_partner_profit(): void
+    {
+        $pid = $this->stocked('a', 10); // 3 on the shelf, the partner keeps 20%
+        $this->asPartner()->postJson('/api/v1/app/partner/shelf-waste', ['product_id' => $pid, 'quantity' => 9])->assertStatus(422);
+        // 2 pieces × 8 (the family's part) = 16: the family bears 10%, the partner 14.40.
+        $this->asPartner()->postJson('/api/v1/app/partner/shelf-waste', ['product_id' => $pid, 'quantity' => 2])->assertCreated()
+            ->assertJsonPath('data.family_amount', 1.6)->assertJsonPath('data.partner_amount', 14.4);
+        $this->assertSame(1, (int) PartnerFamilyProduct::query()->findOrFail($pid)->stock);
+        $this->asPartner()->postJson('/api/v1/app/partner/expenses', ['category' => 'rent', 'amount' => 5,
+            'spent_on' => now('Asia/Riyadh')->toDateString()])->assertCreated();
+        $data = $this->asPartner()->getJson('/api/v1/app/partner/profit')->assertOk()->json('data');
+        $this->assertEqualsWithDelta(-19.4, $data['net_profit'], 0.001);
+        $this->deleteJson('/api/v1/app/partner/expenses/'.$data['expense_items'][0]['id'])->assertOk();
+        $family = PartnerFamily::query()->where('phone', '0559998877')->value('id');
+        $this->asPartner()->putJson("/api/v1/app/partner/families/{$family}/waste-share", ['percent' => 50])->assertOk();
+        $this->asPartner()->postJson('/api/v1/app/partner/shelf-waste', ['product_id' => $pid, 'quantity' => 1])->assertCreated()
+            ->assertJsonPath('data.family_amount', 4);
+    }
 }

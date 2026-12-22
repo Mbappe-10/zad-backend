@@ -1921,6 +1921,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->g
     Route::get('/family-products', [$c, 'products']);
     Route::post('/family-products', [$c, 'storeProduct'])->middleware('throttle:60,1');
     Route::post('/family-products/{product}', [$c, 'updateProduct'])->whereNumber('product')->middleware('throttle:60,1');
+    $p = \App\Http\Controllers\Api\App\PartnerProfitController::class;
+    Route::get('/profit', [$p, 'show'])->middleware('throttle:60,1,partner-profit');
+    Route::post('/expenses', [$p, 'storeExpense'])->middleware('throttle:30,1,partner-expense');
+    Route::delete('/expenses/{expense}', [$p, 'deleteExpense'])->whereNumber('expense')->middleware('throttle:30,1,partner-expense');
+    Route::post('/shelf-waste', [$p, 'storeWaste'])->middleware('throttle:60,1,partner-waste');
+    Route::put('/families/{family}/waste-share', [$p, 'familyShare'])->whereNumber('family')->middleware('throttle:30,1,partner-waste');
     Route::get('/supply', [$c, 'supply']);
     Route::post('/supply/{supply}/receive', [$c, 'receive'])->whereNumber('supply')->middleware('throttle:60,1');
     Route::post('/supply/{supply}/reject', [$c, 'rejectSupply'])->whereNumber('supply')->middleware('throttle:60,1');

@@ -163,7 +163,12 @@ class CashierGrowthController extends Controller
     {
         $store = $this->store($request, 'reports');
 
-        return response()->json(['data' => $this->growth->profit($store, $this->month($request))]);
+        $profit = $this->growth->profit($store, $this->month($request));
+        if (! app(\App\Services\App\CashierStaffService::class)->resolve($request)->isOwner()) {
+            unset($profit['waste_cost']); // the waste figures are the owner's
+        }
+
+        return response()->json(['data' => $profit]);
     }
 
     private function month(Request $request): string

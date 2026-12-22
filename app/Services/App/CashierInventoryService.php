@@ -99,11 +99,13 @@ class CashierInventoryService
     }
 
     /** Production run: product stock up, materials down by the recipe. */
-    public function produce(Store $store, Product $product, int $quantity, ?int $by): CashierProduction
+    public function produce(Store $store, Product $product, int $quantity, ?int $by, ?int $planned = null, ?\App\Models\CashierStaff $staff = null): CashierProduction
     {
         abort_unless($product->store_id === $store->id, 404);
 
-        return DB::transaction(function () use ($store, $product, $quantity, $by): CashierProduction {
+        return DB::transaction(function () use ($store, $product, $quantity, $by, $planned, $staff): CashierProduction {
+            // The materials are spent on what was meant to come out; what is missing is waste.
+            $expected = max($quantity, (int) $planned);
             $items = CashierRecipeItem::query()->where('product_id', $product->id)->get();
             $materials = CashierMaterial::query()->whereIn('id', $items->pluck('material_id'))->where('store_id', $store->id)
                 ->lockForUpdate()->get()->keyBy('id');
@@ -114,7 +116,7 @@ class CashierInventoryService
                 if (! $material) {
                     continue;
                 }
-                $amount = round($item->per_unit * $quantity, 3);
+                $amount = round($item->per_unit * $expected, 3);
                 $cost = round($amount * $material->unit_cost, 2);
                 $total += $cost;
                 $short = $material->quantity < $amount;
@@ -125,13 +127,26 @@ class CashierInventoryService
             if (! $product->track_stock) {
                 $product->forceFill(['track_stock' => true, 'stock_quantity' => 0])->save();
             }
-            $this->moveProduct($product->id, $quantity, 'production', 'product:'.$product->id);
+            if ($quantity > 0) {
+                $this->moveProduct($product->id, $quantity, 'production', 'product:'.$product->id);
+            }
+            $waste = $expected - $quantity;
+            $extra = [];
+            $wasteService = app(CashierWasteService::class);
+            if ($wasteService->ready()) {
+                $extra = [
+                    'planned_quantity' => $expected, 'waste_quantity' => $waste,
+                    'waste_cost' => $expected > 0 ? round($total / $expected * $waste, 2) : 0,
+                    'over_tolerance' => $waste > 0 && $waste / $expected * 100 > $wasteService->tolerance($store) + 0.0001,
+                    'staff_id' => $staff?->id, 'staff_name' => $staff?->name,
+                ];
+            }
 
             return CashierProduction::query()->create([
                 'store_id' => $store->id, 'product_id' => $product->id, 'quantity' => $quantity,
-                'unit_cost' => $quantity > 0 ? round($total / $quantity, 3) : 0, 'total_cost' => round($total, 2),
+                'unit_cost' => $expected > 0 ? round($total / $expected, 3) : 0, 'total_cost' => round($total, 2),
                 'materials' => $used, 'created_by' => $by,
-            ]);
+            ] + $extra);
         });
     }
 

@@ -519,6 +519,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::patch('/cashier/materials/{material}', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'saveMaterial'])->whereNumber('material');
         Route::delete('/cashier/materials/{material}', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'deleteMaterial'])->whereNumber('material');
         Route::post('/cashier/productions', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'produce'])->middleware('throttle:60,1');
+        Route::get('/cashier/waste', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'waste']);
+        Route::put('/cashier/waste', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'saveWasteTolerance']);
         Route::get('/cashier/loyalty', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'loyalty']);
         Route::put('/cashier/loyalty', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'saveLoyalty'])->middleware('throttle:30,1');
         Route::get('/cashier/loyalty/lookup', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'lookup'])->middleware('throttle:120,1');
@@ -1788,6 +1790,8 @@ $zadCashierShared = function (): void {
     Route::patch('/materials/{material}', [$c, 'saveMaterial'])->whereNumber('material');
     Route::delete('/materials/{material}', [$c, 'deleteMaterial'])->whereNumber('material');
     Route::post('/productions', [$c, 'produce'])->middleware('throttle:60,1');
+    Route::get('/waste', [$c, 'waste']);
+    Route::put('/waste', [$c, 'saveWasteTolerance']);
     Route::get('/loyalty', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'loyalty']);
     Route::put('/loyalty', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'saveLoyalty'])->middleware('throttle:30,1');
     Route::get('/loyalty/lookup', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'lookup'])->middleware('throttle:120,1');

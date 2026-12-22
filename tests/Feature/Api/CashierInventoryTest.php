@@ -141,4 +141,32 @@ class CashierInventoryTest extends TestCase
             ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         $this->get('/api/v1/app/family/cashier/inventory/export?format=pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
     }
+
+    public function test_batch_waste_is_costed_attributed_and_taken_from_profit(): void
+    {
+        FamilyCashierGrant::query()->create(['productive_family_id' => $this->family->id, 'source' => 'owner_grant',
+            'starts_at' => now()->subMinute(), 'ends_at' => now()->addDays(5)]);
+        $cans = $this->postJson('/api/v1/app/family/cashier/materials', ['name' => 'علب', 'unit' => 'حبة', 'quantity' => 500, 'unit_cost' => 0.5])
+            ->assertCreated()->json('data.id');
+        $p = $this->product('عصير', 6);
+        $this->putJson("/api/v1/app/family/cashier/products/{$p->id}/recipe", ['items' => [['material_id' => $cans, 'per_unit' => 1]]])->assertOk();
+
+        $this->postJson('/api/v1/app/family/cashier/productions', ['product_id' => $p->id, 'planned_quantity' => 200, 'quantity' => 190])
+            ->assertCreated()->assertJsonPath('data.waste_quantity', 10)->assertJsonPath('data.over_tolerance', true);
+        $this->assertSame(190, $p->fresh()->stock_quantity);
+        $this->assertEqualsWithDelta(300.0, CashierMaterial::query()->find($cans)->quantity, 0.001);
+
+        $this->getJson('/api/v1/app/family/cashier/waste')->assertOk()
+            ->assertJsonPath('data.waste_quantity', 10)->assertJsonPath('data.waste_cost', 5)
+            ->assertJsonPath('data.waste_percent', 5)->assertJsonPath('data.by_staff.0.name', 'المالك');
+        $this->getJson('/api/v1/app/family/cashier/profit')->assertOk()->assertJsonPath('data.waste_cost', 5)->assertJsonPath('data.net_profit', -5);
+
+        // A higher tolerance: the same shortfall is no longer flagged.
+        $this->putJson('/api/v1/app/family/cashier/waste', ['tolerance_percent' => 6])->assertOk();
+        $this->postJson('/api/v1/app/family/cashier/productions', ['product_id' => $p->id, 'planned_quantity' => 100, 'quantity' => 95])
+            ->assertCreated()->assertJsonPath('data.over_tolerance', false);
+        // Older apps send only the quantity: nothing is counted as waste.
+        $this->postJson('/api/v1/app/family/cashier/productions', ['product_id' => $p->id, 'quantity' => 3])
+            ->assertCreated()->assertJsonPath('data.waste_quantity', 0);
+    }
 }

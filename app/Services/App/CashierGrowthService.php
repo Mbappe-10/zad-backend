@@ -408,7 +408,9 @@ class CashierGrowthService
             : 0.0;
         $revenue = round($directSales + $onlineSales - $returns, 2);
         $gross = round($revenue - $commission - $cogs, 2);
-        $net = round($gross - $expenses['total'], 2);
+        // Materials spent on units that never came out: a loss the sold-goods cost does not include.
+        $waste = app(CashierWasteService::class)->cost($store, $from, $to);
+        $net = round($gross - $expenses['total'] - $waste, 2);
 
         return [
             'month' => $month,
@@ -422,6 +424,7 @@ class CashierGrowthService
             'gross_profit' => $gross,
             'expenses' => $expenses['total'],
             'expenses_by_category' => $expenses['by_category'],
+            'waste_cost' => $waste,
             'net_profit' => $net,
             'margin' => $revenue > 0 ? round($net / $revenue * 100, 1) : null,
             'purchases' => $purchases,

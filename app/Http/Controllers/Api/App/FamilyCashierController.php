@@ -445,10 +445,15 @@ class FamilyCashierController extends Controller
         $this->requireFeature($store, 'recipes');
         $data = $request->validate([
             'product_id' => ['required', 'integer'],
-            'quantity' => ['required', 'integer', 'min:1', 'max:100000'],
+            // What actually came out; «planned_quantity» is what should have (older apps send only the first).
+            'quantity' => ['required', 'integer', 'min:0', 'max:100000'],
+            'planned_quantity' => ['nullable', 'integer', 'min:1', 'max:100000'],
         ]);
+        abort_if($data['quantity'] === 0 && empty($data['planned_quantity']), 422, 'اكتب كم طلع.');
         $product = Product::query()->where('store_id', $store->id)->findOrFail($data['product_id']);
-        $production = app(\App\Services\App\CashierInventoryService::class)->produce($store, $product, $data['quantity'], $request->user()->id);
+        $ctx = $this->ctx($request);
+        $production = app(\App\Services\App\CashierInventoryService::class)->produce($store, $product, $data['quantity'], $request->user()?->id,
+            $data['planned_quantity'] ?? null, $ctx->isOwner() ? null : $ctx->staff);
         $short = collect($production->materials)->where('short', true)->pluck('name');
         app(\App\Services\App\CashierSupplyService::class)->afterMaterialsUsed($store);
 
@@ -456,6 +461,34 @@ class FamilyCashierController extends Controller
             'message' => $short->isEmpty() ? 'تم تسجيل الإنتاج.' : 'تم تسجيل الإنتاج، وبعض المواد ما كانت كافية: '.$short->implode('، '),
             'data' => $production,
         ], 201);
+    }
+
+    /** «الهدر»: names and amounts are for the owner only. */
+    public function waste(Request $request): JsonResponse
+    {
+        $store = $this->wasteStore($request);
+        $month = $request->validate(['month' => ['nullable', 'date_format:Y-m']])['month'] ?? now(self::TZ)->format('Y-m');
+
+        return response()->json(['data' => app(\App\Services\App\CashierWasteService::class)->report($store, $month)]);
+    }
+
+    public function saveWasteTolerance(Request $request): JsonResponse
+    {
+        $store = $this->wasteStore($request);
+        $data = $request->validate(['tolerance_percent' => ['required', 'numeric', 'min:0', 'max:50']]);
+        app(\App\Services\App\CashierWasteService::class)->setTolerance($store, (float) $data['tolerance_percent']);
+
+        return response()->json(['message' => 'تم الحفظ.', 'data' => $data]);
+    }
+
+    private function wasteStore(Request $request): Store
+    {
+        $store = $this->store($request);
+        $this->requireFeature($store, 'recipes');
+        abort_unless($this->ctx($request)->isOwner(), 403, 'تقرير الهدر للمالك فقط.');
+        abort_unless(app(\App\Services\App\CashierWasteService::class)->ready(), 503, 'تقرير الهدر يتفعّل بعد تحديث الخادم.');
+
+        return $store;
     }
 
     /** Inventory report: products, materials and the last productions, as xlsx, pdf or doc. */

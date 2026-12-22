@@ -141,13 +141,31 @@ class CashierGrowthController extends Controller
             'spent_on' => ['required', 'date', 'before_or_equal:'.now(CashierGrowthService::TZ)->addDay()->toDateString()],
             'method' => ['sometimes', 'in:cash,transfer,card'],
             'note' => ['nullable', 'string', 'max:200'],
+            'period_from' => ['nullable', 'date', 'required_with:period_to'],
+            'period_to' => ['nullable', 'date', 'after_or_equal:period_from'],
         ]);
+        if (! \Illuminate\Support\Facades\Schema::hasColumn('cashier_expenses', 'period_from')) {
+            unset($data['period_from'], $data['period_to']);
+        }
         $id = DB::table('cashier_expenses')->insertGetId($data + [
             'store_id' => $store->id, 'method' => $data['method'] ?? 'cash', 'created_by' => $request->user()?->id,
             'created_at' => now(), 'updated_at' => now(),
         ]);
 
         return response()->json(['message' => 'تم تسجيل المصروف.', 'data' => ['id' => $id]], 201);
+    }
+
+    /** «خلصت الأسطوانة»: the day it ran out, so its cost spreads over the days it served. */
+    public function finishExpense(Request $request, int $expense): JsonResponse
+    {
+        $store = $this->store($request, 'reports');
+        $row = DB::table('cashier_expenses')->where('store_id', $store->id)->where('id', $expense)->first();
+        abort_unless($row !== null, 404);
+        $from = substr((string) ($row->period_from ?? $row->spent_on), 0, 10);
+        $data = $request->validate(['finished_on' => ['required', 'date', 'after_or_equal:'.$from]]);
+        DB::table('cashier_expenses')->where('id', $row->id)->update(['period_from' => $from, 'period_to' => $data['finished_on'], 'updated_at' => now()]);
+
+        return response()->json(['message' => 'تم توزيع المصروف على أيامه.']);
     }
 
     public function deleteExpense(Request $request, int $expense): JsonResponse

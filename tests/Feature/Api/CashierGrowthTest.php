@@ -160,4 +160,23 @@ class CashierGrowthTest extends TestCase
         $this->assertEqualsWithDelta(70, $this->getJson(self::API.'/profit')->json('data.net_profit'), 0.001);
         $this->getJson(self::API)->assertOk()->assertJsonPath('data.support_whatsapp', '966598990748');
     }
+
+    public function test_an_expense_with_a_period_is_spread_over_its_days(): void
+    {
+        $sugar = CashierMaterial::query()->create(['store_id' => $this->store->id, 'name' => 'سكر', 'unit' => 'كيس', 'quantity' => 10, 'unit_cost' => 12]);
+        CashierRecipeItem::query()->create(['product_id' => $cup->id, 'material_id' => $sugar->id, 'per_unit' => 0.25]); // 3 SAR a cup
+        $this->
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-15 12:00', 'Asia/Riyadh'));
+        // A 310 bill covering 31 days from 17 November: 14 days in November, 17 in December.
+        $this->postJson(self::API.'/expenses', ['category' => 'utilities', 'amount' => 310, 'spent_on' => '2026-12-10',
+            'period_from' => '2026-11-17', 'period_to' => '2026-12-17'])->assertCreated();
+        $this->getJson(self::API.'/expenses?month=2026-11')->assertOk()->assertJsonPath('data.total', 140);
+        $this->getJson(self::API.'/expenses?month=2026-12')->assertOk()->assertJsonPath('data.total', 170);
+        // A gas cylinder counts when paid, until it is marked finished.
+        $gas = $this->postJson(self::API.'/expenses', ['category' => 'gas', 'amount' => 30, 'spent_on' => '2026-11-29'])->assertCreated()->json('data.id');
+        $this->getJson(self::API.'/expenses?month=2026-11')->assertJsonPath('data.total', 170);
+        $this->postJson(self::API."/expenses/{$gas}/finish", ['finished_on' => '2026-12-04'])->assertOk();
+        $this->getJson(self::API.'/expenses?month=2026-11')->assertJsonPath('data.total', 150);
+        $this->getJson(self::API.'/expenses?month=2026-12')->assertJsonPath('data.total', 190);
+    }
 }

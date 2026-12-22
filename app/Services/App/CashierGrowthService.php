@@ -23,7 +23,7 @@ class CashierGrowthService
     public const SUPPORT_WHATSAPP = '966598990748';
 
     public const EXPENSE_CATEGORIES = [
-        'rent' => 'إيجار', 'salaries' => 'رواتب', 'utilities' => 'كهرباء وماء ونت', 'supplies' => 'مستلزمات',
+        'rent' => 'إيجار', 'salaries' => 'رواتب', 'utilities' => 'كهرباء وماء ونت', 'gas' => 'غاز', 'supplies' => 'مستلزمات',
         'marketing' => 'تسويق', 'transport' => 'نقل وتوصيل', 'maintenance' => 'صيانة', 'other' => 'أخرى',
     ];
 
@@ -338,21 +338,55 @@ class CashierGrowthService
     public function expenses(Store $store, string $month): array
     {
         [$start, $end] = $this->monthRange($month);
+        $from = $start->toDateString();
+        $to = $end->toDateString();
+        $periods = Schema::hasColumn('cashier_expenses', 'period_from');
         $rows = DB::table('cashier_expenses')->where('store_id', $store->id)
-            ->whereBetween('spent_on', [$start->toDateString(), $end->toDateString()])->orderByDesc('spent_on')->orderByDesc('id')->get();
+            ->where(function ($q) use ($from, $to, $periods): void {
+                if (! $periods) {
+                    $q->whereBetween('spent_on', [$from, $to]);
+
+                    return;
+                }
+                // With a period: every month it touches. Without: the month it was paid.
+                $q->where(fn ($w) => $w->whereNull('period_to')->whereBetween('spent_on', [$from, $to]))
+                    ->orWhere(fn ($w) => $w->whereNotNull('period_to')->whereDate('period_from', '<=', $to)->whereDate('period_to', '>=', $from));
+            })->orderByDesc('spent_on')->orderByDesc('id')->get()
+            ->map(function ($e) use ($from, $to) {
+                $e->share = $this->shareWithin($e, $from, $to);
+
+                return $e;
+            });
 
         return [
             'month' => $month,
-            'total' => round((float) $rows->sum('amount'), 2),
+            'total' => round((float) $rows->sum('share'), 2),
             'by_category' => $rows->groupBy('category')->map(fn ($g, $k) => [
-                'category' => $k, 'label' => self::EXPENSE_CATEGORIES[$k] ?? $k, 'total' => round((float) $g->sum('amount'), 2),
+                'category' => $k, 'label' => self::EXPENSE_CATEGORIES[$k] ?? $k, 'total' => round((float) $g->sum('share'), 2),
             ])->values()->all(),
             'items' => $rows->map(fn ($e) => [
                 'id' => (int) $e->id, 'category' => $e->category, 'label' => self::EXPENSE_CATEGORIES[$e->category] ?? $e->category,
                 'amount' => (float) $e->amount, 'spent_on' => $e->spent_on, 'method' => $e->method, 'note' => $e->note,
+                'share' => (float) $e->share, 'period_from' => $e->period_from ?? null, 'period_to' => $e->period_to ?? null,
             ])->values()->all(),
             'categories' => self::EXPENSE_CATEGORIES,
         ];
+    }
+
+    /** The part of an expense that belongs to the days between two dates (both included). */
+    private function shareWithin(object $expense, string $from, string $to): float
+    {
+        if (empty($expense->period_from) || empty($expense->period_to)) {
+            return (float) $expense->amount;
+        }
+        $start = Carbon::parse(substr((string) $expense->period_from, 0, 10));
+        $end = Carbon::parse(substr((string) $expense->period_to, 0, 10));
+        $days = (int) $start->diffInDays($end) + 1;
+        $first = $start->max(Carbon::parse($from));
+        $last = $end->min(Carbon::parse($to));
+        $inside = $first->greaterThan($last) ? 0 : (int) $first->diffInDays($last) + 1;
+
+        return $days > 0 ? round((float) $expense->amount * $inside / $days, 2) : 0.0;
     }
 
     /**

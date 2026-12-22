@@ -535,6 +535,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/cashier/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'expenses']);
         Route::post('/cashier/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'storeExpense'])->middleware('throttle:60,1');
         Route::delete('/cashier/expenses/{expense}', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'deleteExpense'])->whereNumber('expense');
+        Route::post('/cashier/expenses/{expense}/finish', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'finishExpense'])->whereNumber('expense')->middleware('throttle:30,1');
         Route::get('/cashier/profit', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'profit'])->middleware('throttle:30,1');
         // «فواتير المشتريات والمصروفات» (photographed) and «الملف الضريبي والمحاسبي».
         Route::get('/cashier/bills', [\App\Http\Controllers\Api\App\CashierBillController::class, 'index']);
@@ -1809,6 +1810,7 @@ $zadCashierShared = function (): void {
     Route::get('/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'expenses']);
     Route::post('/expenses', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'storeExpense'])->middleware('throttle:60,1');
     Route::delete('/expenses/{expense}', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'deleteExpense'])->whereNumber('expense');
+    Route::post('/expenses/{expense}/finish', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'finishExpense'])->whereNumber('expense')->middleware('throttle:30,1');
     Route::get('/profit', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'profit'])->middleware('throttle:30,1');
     Route::get('/supply', [\App\Http\Controllers\Api\App\CashierSupplyController::class, 'overview']);
     Route::post('/suppliers', [\App\Http\Controllers\Api\App\CashierSupplyController::class, 'saveSupplier'])->middleware('throttle:60,1');

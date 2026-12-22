@@ -514,6 +514,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/cashier/inventory', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'inventory']);
         Route::get('/cashier/inventory/export', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'exportInventory'])->middleware('throttle:10,1');
         Route::patch('/cashier/products/{product}/stock', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'updateStock'])->whereNumber('product');
+        Route::put('/cashier/products/{product}/pricing', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'savePricing'])->whereNumber('product')->middleware('throttle:60,1');
         Route::put('/cashier/products/{product}/recipe', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'saveRecipe'])->whereNumber('product');
         Route::post('/cashier/materials', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'saveMaterial']);
         Route::patch('/cashier/materials/{material}', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'saveMaterial'])->whereNumber('material');

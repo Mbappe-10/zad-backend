@@ -76,12 +76,16 @@
             <tr>
                 <td>{{ $item['quantity'] }}</td>
                 <td>{{ $item['name'] }}@if($en)<small>{{ $en }}</small>@endif</td>
-                <td class="n">{{ $money($item['unit_price']) }}</td>
+                <td class="n">@if(isset($item['base_price']))<s class="mu">{{ $money($item['base_price']) }}</s><br>@endif{{ $money($item['unit_price']) }}</td>
                 <td class="n">{{ $money($tax ? $item['total'] * (1 + $vatRate) : $item['total']) }}</td>
             </tr>
         @endforeach
     </table>
     <div class="hr2"></div>
+    @if($r['has_base'] ?? false)
+        <div class="row"><span>قبل الخصم</span><s class="n mu">{{ $money($r['base_total']) }}</s></div>
+        <div class="row" style="color:#1BAA4B"><b>وفّرت</b><b class="n">{{ $money($r['savings']) }}</b></div>
+    @endif
     <div class="row"><span>المجموع الفرعي</span><b class="n">{{ $money($r['subtotal']) }}</b></div>
     @if($r['discount'] > 0)<div class="row"><span>الخصم</span><b class="n">-{{ $money($r['discount']) }}</b></div>@endif
     @if($tax)

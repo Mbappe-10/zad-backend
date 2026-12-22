@@ -27,7 +27,7 @@ final class ZadAiReports
 
     public function summary(Carbon $from, Carbon $to): array
     {
-        $r = $this->receipts($from, $to, ['total', 'subtotal', 'discount', 'payment_method', 'sale_type', 'issued_at', 'vat_amount']);
+        $r = $this->receipts($from, $to, ['total', 'subtotal', 'discount', 'line_discount', 'payment_method', 'sale_type', 'issued_at', 'vat_amount']);
         $total = round((float) $r->sum('total'), 2);
         $count = $r->count();
         $hours = $r->groupBy(fn ($x) => Carbon::parse($x->issued_at)->setTimezone(ZadAiLanguage::TZ)->hour)->map->count()->sortDesc();
@@ -41,7 +41,7 @@ final class ZadAiReports
             'network' => round((float) $r->whereIn('payment_method', ['network', 'card', 'mada'])->sum('total'), 2),
             'other' => round((float) $r->whereNotIn('payment_method', ['cash', 'network', 'card', 'mada'])->sum('total'), 2),
             'online' => round((float) $r->where('sale_type', SaleReceipt::TYPE_PLATFORM)->sum('total'), 2),
-            'discounts' => round((float) $r->sum('discount'), 2),
+            'discounts' => round((float) $r->sum(fn ($x) => $x->discountGiven()), 2),
             'vat' => round((float) $r->sum('vat_amount'), 2),
             'returns' => $returns['total'],
             'returns_count' => $returns['count'],
@@ -60,7 +60,10 @@ final class ZadAiReports
                 $pid = isset($i['product_id']) && $i['product_id'] ? (int) $i['product_id'] : null;
                 $key = $pid ? 'p'.$pid : 'n'.($i['name'] ?? '');
                 $qty = (int) ($i['quantity'] ?? 0);
-                $rows[$key] ??= ['product_id' => $pid, 'name' => (string) ($i['name'] ?? ''), 'quantity' => 0, 'revenue' => 0.0];
+                $rows[$key] ??= ['product_id' => $pid, 'name' => \App\Services\App\CashierPricingService::productName($i), 'quantity' => 0, 'revenue' => 0.0, 'options' => []];
+                if (! empty($i['option_id'])) {
+                    $rows[$key]['options'][(int) $i['option_id']] = ($rows[$key]['options'][(int) $i['option_id']] ?? 0) + $qty;
+                }
                 $rows[$key]['quantity'] += $qty;
                 $rows[$key]['revenue'] += (float) ($i['total'] ?? ((float) ($i['unit_price'] ?? 0) * $qty));
             }
@@ -118,7 +121,7 @@ final class ZadAiReports
         $rows = SaleReceipt::query()->where('store_id', $this->storeId)->where('status', 'paid')
             ->where('sale_type', '!=', SaleReceipt::TYPE_PLATFORM)
             ->whereBetween('issued_at', [$from->copy()->utc(), $to->copy()->utc()])
-            ->get(['cashier_staff_id', 'staff_name', 'total', 'discount']);
+            ->get(['cashier_staff_id', 'staff_name', 'total', 'discount', 'line_discount']);
         $diffs = [];
         if (Schema::hasTable('cashier_shifts')) {
             foreach (DB::table('cashier_shifts')->where('store_id', $this->storeId)
@@ -132,7 +135,7 @@ final class ZadAiReports
             'name' => $g->first()->staff_name ?: 'المالك',
             'count' => $g->count(),
             'total' => round((float) $g->sum('total'), 2),
-            'discounts' => round((float) $g->sum('discount'), 2),
+            'discounts' => round((float) $g->sum(fn ($x) => $x->discountGiven()), 2),
             'cash_difference' => round((float) ($diffs[(int) $id] ?? 0), 2),
         ])->sortByDesc('total')->values()->all();
     }

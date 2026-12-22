@@ -448,7 +448,7 @@ class CashierStaffService
     public function summary(CashierShift $shift): array
     {
         $receipts = SaleReceipt::query()->where('cashier_shift_id', $shift->id)->where('status', 'paid')
-            ->get(['payment_method', 'total', 'discount']);
+            ->get(['payment_method', 'total', 'discount', 'line_discount']);
         $methods = [];
         foreach ($receipts->groupBy('payment_method') as $method => $group) {
             $methods[] = [
@@ -467,7 +467,7 @@ class CashierStaffService
         return [
             'sales_count' => $receipts->count(),
             'sales_total' => round((float) $receipts->sum('total'), 2),
-            'discounts' => round((float) $receipts->sum('discount'), 2),
+            'discounts' => round((float) $receipts->sum(fn ($r) => $r->discountGiven()), 2),
             'cash_sales' => $cash,
             'returns_count' => $returns->count(),
             'returns_total' => round((float) $returns->sum('total'), 2),

@@ -22,12 +22,19 @@ class SaleReceipt extends Model
             'subtotal' => 'decimal:2',
             'delivery_fee' => 'decimal:2',
             'discount' => 'decimal:2',
+            'line_discount' => 'decimal:2',
             'total' => 'decimal:2',
             'vat_rate' => 'decimal:2',
             'vat_amount' => 'decimal:2',
             'issued_at' => 'datetime',
             'opened_at' => 'datetime',
         ];
+    }
+
+    /** Everything taken off this sale: on the whole bill and on single lines. */
+    public function discountGiven(): float
+    {
+        return round((float) $this->discount + (float) $this->line_discount, 2);
     }
 
     public function order(): BelongsTo

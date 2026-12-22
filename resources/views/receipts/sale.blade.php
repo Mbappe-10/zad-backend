@@ -4,6 +4,7 @@
     $money = fn ($v) => number_format((float) $v, 2);
     $paid = $r['status'] === 'paid';
     $tax = $r['tax'] ?? null;
+    $base = $r['has_base'] ?? false;
     $lineVat = $tax && (float) $r['discount'] <= 0;
 @endphp
 <!doctype html>
@@ -61,19 +62,20 @@
     <td width="50%" class="box"><span class="label">العميل</span><br>
         @if(!empty($r['customer_name']))<span class="value">{{ $r['customer_name'] }}</span><br>@endif
         @if(!empty($r['customer_vat_number']))<span class="label">الرقم الضريبي</span> <b>{{ $r['customer_vat_number'] }}</b><br>@endif
+        @if(!empty($r['customer_address']))<span class="label">العنوان</span> {{ $r['customer_address'] }}<br>@endif
         <span class="value" style="direction:ltr">{{ $r['customer'] ?: (empty($r['customer_name']) ? '—' : '') }}</span></td>
 </tr></table>
 
 <table class="items">
-    <thead><tr><th style="text-align:right">المنتج</th><th class="c">الكمية</th><th class="c">السعر</th><th class="{{ $lineVat ? 'c' : 'l' }}">{{ $tax ? 'قبل الضريبة' : 'المجموع' }}</th>
+    <thead><tr><th style="text-align:right">المنتج</th><th class="c">الكمية</th>@if($base)<th class="c">السعر الأساسي</th><th class="c">بعد الخصم</th>@else<th class="c">السعر</th>@endif<th class="{{ $lineVat ? 'c' : 'l' }}">{{ $tax ? 'قبل الضريبة' : 'المجموع' }}</th>
         @if($lineVat)<th class="c">الضريبة {{ (int) $tax['rate'] }}٪</th><th class="l">الإجمالي</th>@endif</tr></thead>
     <tbody>
     @forelse($r['items'] as $item)
         @php $lv = $lineVat ? round($item['total'] * $tax['rate'] / 100, 2) : 0; @endphp
-        <tr><td>{{ $item['name'] }}</td><td class="c">{{ $item['quantity'] }}</td><td class="c">{{ $money($item['unit_price']) }}</td><td class="{{ $lineVat ? 'c' : 'l' }}"><b>{{ $money($item['total']) }}</b></td>
+        <tr><td>{{ $item['name'] }}</td><td class="c">{{ $item['quantity'] }}</td>@if($base)<td class="c">@if(isset($item['base_price']))<s style="color:#788292">{{ $money($item['base_price']) }}</s>@else{{ $money($item['unit_price']) }}@endif</td>@endif<td class="c">{{ $money($item['unit_price']) }}</td><td class="{{ $lineVat ? 'c' : 'l' }}"><b>{{ $money($item['total']) }}</b></td>
             @if($lineVat)<td class="c">{{ $money($lv) }}</td><td class="l"><b>{{ $money($item['total'] + $lv) }}</b></td>@endif</tr>
     @empty
-        <tr><td colspan="{{ $lineVat ? 6 : 4 }}" class="c muted">لا توجد أصناف</td></tr>
+        <tr><td colspan="{{ ($lineVat ? 6 : 4) + ($base ? 1 : 0) }}" class="c muted">لا توجد أصناف</td></tr>
     @endforelse
     </tbody>
 </table>
@@ -85,9 +87,11 @@
     </td>
     <td width="60%">
         <table width="100%" class="sum" cellspacing="0">
+            @if($base)<tr><td>قبل الخصم</td><td class="l"><s>{{ $money($r['base_total']) }}</s> ر.س</td></tr>
+            <tr><td style="color:#1BAA4B"><b>وفّرت</b></td><td class="l" style="color:#1BAA4B"><b>{{ $money($r['savings']) }} ر.س</b></td></tr>@endif
             <tr><td>المجموع الفرعي</td><td class="l">{{ $money($r['subtotal']) }} ر.س</td></tr>
             @if($r['delivery_fee'] > 0)<tr><td>التوصيل</td><td class="l">{{ $money($r['delivery_fee']) }} ر.س</td></tr>@endif
-            <tr><td>الخصم</td><td class="l">{{ $money($r['discount']) }} ر.س</td></tr>
+            @if(! $base || $r['discount'] > 0)<tr><td>{{ $base ? 'خصم إضافي' : 'الخصم' }}</td><td class="l">{{ $money($r['discount']) }} ر.س</td></tr>@endif
             @if($tax)
             <tr><td>المجموع الخاضع للضريبة</td><td class="l">{{ $money($tax['net']) }} ر.س</td></tr>
             <tr><td>ضريبة القيمة المضافة {{ (int) $tax['rate'] }}٪</td><td class="l">{{ $money($tax['vat']) }} ر.س</td></tr>

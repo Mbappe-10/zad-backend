@@ -83,6 +83,7 @@ class CashierMirrorController extends Controller
             'items.*.name' => ['required', 'string', 'max:120'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'items.*.base_price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'items.*.image_url' => ['nullable', 'string', 'max:600'],
             'discount' => ['nullable', 'numeric', 'min:0'],
         ]);

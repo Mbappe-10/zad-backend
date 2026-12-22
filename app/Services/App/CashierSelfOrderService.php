@@ -180,6 +180,7 @@ class CashierSelfOrderService
 
         $allowed = collect($this->menu($store)['categories'])->flatMap(fn ($c) => $c['products'])->keyBy('id');
         $products = Product::query()->where('store_id', $store->id)->whereIn('id', array_keys($quantities))->get()->keyBy('id');
+        $settings = app(CashierPricingService::class)->settings($store->id);
         $items = [];
         $total = 0.0;
         foreach ($quantities as $id => $qty) {
@@ -187,7 +188,7 @@ class CashierSelfOrderService
             if (! $product || ! $allowed->has($id)) {
                 throw ValidationException::withMessages(['items' => 'أحد الأصناف ما عاد متوفر، حدّث الصفحة.']);
             }
-            $price = round((float) $product->price, 2);
+            $price = round(CashierPricingService::shopPrice($product, $settings->get($id)), 2);
             $items[] = ['product_id' => $id, 'name' => (string) $product->name_ar, 'unit_price' => $price, 'quantity' => $qty];
             $total += $price * $qty;
         }

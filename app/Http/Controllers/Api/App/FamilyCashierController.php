@@ -107,6 +107,8 @@ class FamilyCashierController extends Controller
             'items.*.name' => ['required_without:items.*.product_id', 'nullable', 'string', 'max:120'],
             'items.*.unit_price' => ['required_without:items.*.product_id', 'nullable', 'numeric', 'min:0', 'max:100000'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:10000'],
+            'items.*.option_id' => ['nullable', 'integer'],
+            'items.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'payment_method' => ['required', 'in:cash,network,transfer,apple_pay,other'],
             'channel' => ['required', 'in:door,shop,bazaar'],
             'customer_phone' => ['nullable', 'string', 'regex:/^\+?[0-9\s-]{9,15}$/'],
@@ -162,17 +164,39 @@ class FamilyCashierController extends Controller
                     : 'نفذت كمية '.$product->name_ar.'.');
             }
         }
-        $items = collect($data['items'])->map(function (array $i) use ($products): array {
+        $pricing = \App\Services\App\CashierPricingService::class;
+        $settings = app($pricing)->settings($store->id);
+        $optionIds = collect($data['items'])->pluck('option_id')->filter()->unique();
+        $options = $optionIds->isEmpty() ? collect()
+            : \App\Models\CashierProductOption::query()->where('store_id', $store->id)->where('active', true)->whereIn('id', $optionIds)->get()->keyBy('id');
+        $items = collect($data['items'])->map(function (array $i) use ($products, $settings, $options, $pricing): array {
             $product = isset($i['product_id']) ? $products->get($i['product_id']) : null;
+            $option = empty($i['option_id']) ? null : $options->get($i['option_id']);
+            abort_if(! empty($i['option_id']) && (! $option || $option->product_id !== $product?->id), 422, 'هذا الخيار تغيّر، حدّث الصفحة واختره من جديد.');
+            $row = $product ? $settings->get($product->id) : null;
+            $list = match (true) {
+                $option !== null => $option->price,
+                $product !== null => $pricing::shopPrice($product, $row),
+                default => (float) $i['unit_price'],
+            };
+            $percent = (float) ($i['discount_percent'] ?? 0);
 
             return [
                 'product_id' => $product?->id,
-                'name' => $product ? (string) $product->name_ar : trim((string) $i['name']),
+                'name' => ($product ? (string) $product->name_ar : trim((string) $i['name'])).($option ? ' — '.$option->name : ''),
                 'quantity' => (int) $i['quantity'],
-                'unit_price' => $product ? (float) $product->price : (float) $i['unit_price'],
+                'unit_price' => $percent > 0 ? $pricing::discounted($list, $percent) : $list,
+                'list_price' => $list,
+                'base_price' => max($list, $product && ! $option ? (float) $pricing::basePrice($product, $row) : 0),
+                'discount_percent' => $percent,
+                'option_id' => $option?->id,
+                'option_name' => $option?->name,
             ];
         })->all();
         $discount = (float) ($data['discount'] ?? 0);
+        $linePercent = max(array_column($items, 'discount_percent'));
+        // One way or the other: a return could not tell which line a mixed discount belongs to.
+        abort_if($discount > 0 && $linePercent > 0, 422, 'اختر خصم الأصناف أو خصم الفاتورة، مو الاثنين.');
         $growth = app(\App\Services\App\CashierGrowthService::class);
         $redeem = null;
         if (! empty($data['loyalty_redeem'])) {
@@ -180,11 +204,11 @@ class FamilyCashierController extends Controller
             $gross = array_sum(array_map(fn ($i) => $i['quantity'] * $i['unit_price'], $items));
             $redeem = $growth->previewRedeem($store, $data['customer_phone'] ?? null, max(0, $gross - $discount));
         }
-        if ($discount > 0 && ! $ctx->isOwner()) {
+        if (($discount > 0 || $linePercent > 0) && ! $ctx->isOwner()) {
             abort_unless($ctx->can('discount'), 403, 'ما عندك صلاحية الخصم.');
             $subtotal = array_sum(array_map(fn ($i) => $i['quantity'] * $i['unit_price'], $items));
             $max = (int) ($ctx->staff?->max_discount_percent ?? 0);
-            abort_if($max > 0 && $subtotal > 0 && $discount > $subtotal * $max / 100 + 0.001, 422, "أقصى خصم لك {$max}٪.");
+            abort_if($linePercent > $max || $discount > $subtotal * $max / 100 + 0.011, 422, "أقصى خصم لك {$max}٪.");
         }
         $shift = $this->staffService->openShift($ctx);
         abort_if($shift === null && ! $ctx->isOwner(), 422, 'افتح الوردية أول.');
@@ -240,14 +264,21 @@ class FamilyCashierController extends Controller
             // A partner's families' products sell at the cashier through «منتجات الأسر» (agency invoice), never here.
             ->when(\Illuminate\Support\Facades\Schema::hasColumn('products', 'partner_family_product_id'), fn ($q) => $q->whereNull('partner_family_product_id'))
             ->latest()->get();
+        $pricing = app(\App\Services\App\CashierPricingService::class);
+        $settings = $pricing->settings($store->id);
+        $options = $pricing->options($store->id);
 
-        return response()->json(['data' => $products->map(function (Product $p): array {
+        return response()->json(['data' => $products->map(function (Product $p) use ($settings, $options, $pricing): array {
             $first = is_array($p->images) ? ($p->images[0] ?? null) : null;
+            $row = $settings->get($p->id);
 
             return [
                 'id' => $p->id,
                 'name_ar' => $p->name_ar,
-                'price' => (float) $p->price,
+                // The counter price: what the sale will charge.
+                'price' => $pricing::shopPrice($p, $row),
+                'base_price' => $pricing::basePrice($p, $row),
+                'options' => $options->get($p->id, collect())->map(fn ($o) => ['id' => $o->id, 'name' => $o->name, 'price' => $o->price])->values(),
                 'status' => $p->status,
                 'is_available' => (bool) $p->is_available,
                 'cashier_only' => (bool) ($p->cashier_only ?? false),
@@ -299,11 +330,12 @@ class FamilyCashierController extends Controller
         abort_unless($ctx->can('inventory') || $ctx->can('sell'), 403, 'ما عندك صلاحية المخزون.');
         $snapshot = app(\App\Services\App\CashierInventoryService::class)->snapshot($store);
         if (! $ctx->can('reports')) {
-            $snapshot['products'] = array_map(fn ($p) => array_diff_key($p, array_flip(['unit_cost', 'profit', 'recipe'])), (array) $snapshot['products']);
+            $snapshot['products'] = array_map(fn ($p) => array_diff_key($p, array_flip(['unit_cost', 'profit', 'recipe', 'options', 'shop_extra_cost', 'online_extra_cost'])), (array) $snapshot['products']);
             $snapshot['materials'] = array_map(fn ($m) => array_diff_key($m, array_flip(['unit_cost', 'value'])), (array) $snapshot['materials']);
         }
 
         return response()->json(['data' => $snapshot + [
+            'coverage' => $ctx->can('reports') ? app(\App\Services\App\CashierPricingService::class)->coverage($store) : null,
             'features' => $this->cashier->entitlement($store->productiveFamily)['features'],
         ]]);
     }
@@ -371,6 +403,9 @@ class FamilyCashierController extends Controller
             'add_quantity' => ['sometimes', 'numeric', 'min:0', 'max:10000000'],
             'unit_cost' => ['sometimes', 'numeric', 'min:0', 'max:1000000'],
             'low_alert' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:10000000'],
+            // What one bought unit holds, in the unit recipes use: a 20 kg bag is 20000 جم.
+            'pack_size' => ['sometimes', 'nullable', 'numeric', 'gt:0', 'max:100000000'],
+            'use_unit' => ['required_with:pack_size', 'nullable', \Illuminate\Validation\Rule::in(\App\Services\App\CashierPricingService::USE_UNITS)],
         ]);
         $inventory = app(\App\Services\App\CashierInventoryService::class);
         $material = DB::transaction(function () use ($data, $material, $store, $inventory): \App\Models\CashierMaterial {
@@ -379,13 +414,17 @@ class FamilyCashierController extends Controller
                 $material = \App\Models\CashierMaterial::query()->create([
                     'store_id' => $store->id, 'name' => $data['name'], 'unit' => $data['unit'],
                     'kind' => $data['kind'] ?? 'raw', 'unit_cost' => $data['unit_cost'] ?? 0, 'low_alert' => $data['low_alert'] ?? null,
+                    'pack_size' => $data['pack_size'] ?? null, 'use_unit' => $data['use_unit'] ?? null,
                 ]);
                 $inventory->moveMaterial($material, (float) ($data['quantity'] ?? 0), 'purchase', 'new');
 
                 return $material->fresh();
             }
             $material = \App\Models\CashierMaterial::query()->whereKey($material->id)->lockForUpdate()->firstOrFail();
-            $material->fill(array_intersect_key($data, array_flip(['name', 'kind', 'unit', 'unit_cost', 'low_alert'])))->save();
+            $material->fill(array_intersect_key($data, array_flip(['name', 'kind', 'unit', 'unit_cost', 'low_alert', 'pack_size', 'use_unit'])))->save();
+            if ($material->wasChanged('pack_size')) {
+                app(\App\Services\App\CashierPricingService::class)->repack($material);
+            }
             if (isset($data['add_quantity'])) {
                 $inventory->moveMaterial($material, (float) $data['add_quantity'], 'purchase', 'restock');
             } elseif (isset($data['quantity'])) {
@@ -422,6 +461,7 @@ class FamilyCashierController extends Controller
         $this->requireFeature($store, 'materials');
         abort_unless($material->store_id === $store->id, 404);
         \App\Models\CashierRecipeItem::query()->where('material_id', $material->id)->delete();
+        \App\Models\CashierOptionRecipeItem::query()->where('material_id', $material->id)->delete();
         $material->delete();
 
         return response()->json(['message' => 'تم حذف المادة.']);
@@ -448,13 +488,43 @@ class FamilyCashierController extends Controller
                 abort_if($perUnit === null, 422, 'حدد الكمية لكل مادة.');
                 \App\Models\CashierRecipeItem::query()->updateOrCreate(
                     ['product_id' => $product->id, 'material_id' => $item['material_id']],
-                    ['per_unit' => round($perUnit, 5)],
+                    ['per_unit' => round($perUnit, 10)],
                 );
             }
         });
         $snapshot = app(\App\Services\App\CashierInventoryService::class)->snapshot($store);
 
         return response()->json(['message' => 'تم حفظ الوصفة.', 'data' => collect($snapshot['products'])->firstWhere('id', $product->id)]);
+    }
+
+    /** The product sheet: counter price, options, recipe in grams / ml / pieces, extra costs. Owner only. */
+    public function savePricing(Request $request, Product $product): JsonResponse
+    {
+        $store = $this->store($request);
+        $this->requireFeature($store, 'recipes');
+        abort_unless($this->ctx($request)->isOwner(), 403, 'تعديل الأسعار والتكلفة لمالك المحل فقط.');
+        abort_unless($product->store_id === $store->id, 404);
+        $line = ['material_id' => ['required', 'integer'], 'amount' => ['required', 'numeric', 'gt:0', 'max:10000000']];
+        $data = $request->validate([
+            'shop_price' => ['present', 'nullable', 'numeric', 'min:0', 'max:100000'],
+            'shop_extra_cost' => ['sometimes', 'numeric', 'min:0', 'max:100000'],
+            'online_extra_cost' => ['sometimes', 'numeric', 'min:0', 'max:100000'],
+            'made_to_order' => ['sometimes', 'boolean'],
+            'recipe' => ['present', 'array', 'max:30'],
+            'recipe.*.material_id' => $line['material_id'],
+            'recipe.*.amount' => $line['amount'],
+            'options' => ['present', 'array', 'max:20'],
+            'options.*.id' => ['nullable', 'integer'],
+            'options.*.name' => ['required', 'string', 'max:60', 'distinct'],
+            'options.*.price' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'options.*.recipe' => ['present', 'array', 'max:30'],
+            'options.*.recipe.*.material_id' => $line['material_id'],
+            'options.*.recipe.*.amount' => $line['amount'],
+        ], ['options.*.name.required' => 'اكتب اسم كل خيار.', 'options.*.name.distinct' => 'فيه خيارين بنفس الاسم.', 'options.*.price.required' => 'اكتب سعر كل خيار.']);
+        app(\App\Services\App\CashierPricingService::class)->save($store, $product, $data);
+        $snapshot = app(\App\Services\App\CashierInventoryService::class)->snapshot($store);
+
+        return response()->json(['message' => 'تم حفظ المنتج.', 'data' => collect($snapshot['products'])->firstWhere('id', $product->id)]);
     }
 
     public function produce(Request $request): JsonResponse
@@ -466,12 +536,14 @@ class FamilyCashierController extends Controller
             // What actually came out; «planned_quantity» is what should have (older apps send only the first).
             'quantity' => ['required', 'integer', 'min:0', 'max:100000'],
             'planned_quantity' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'option_id' => ['nullable', 'integer'],
         ]);
         abort_if($data['quantity'] === 0 && empty($data['planned_quantity']), 422, 'اكتب كم طلع.');
         $product = Product::query()->where('store_id', $store->id)->findOrFail($data['product_id']);
+        abort_if(! empty($data['option_id']) && ! \App\Models\CashierProductOption::query()->where('product_id', $product->id)->where('active', true)->whereKey($data['option_id'])->exists(), 422, 'الخيار غير موجود.');
         $ctx = $this->ctx($request);
         $production = app(\App\Services\App\CashierInventoryService::class)->produce($store, $product, $data['quantity'], $request->user()?->id,
-            $data['planned_quantity'] ?? null, $ctx->isOwner() ? null : $ctx->staff);
+            $data['planned_quantity'] ?? null, $ctx->isOwner() ? null : $ctx->staff, $data['option_id'] ?? null);
         $short = collect($production->materials)->where('short', true)->pluck('name');
         app(\App\Services\App\CashierSupplyService::class)->afterMaterialsUsed($store);
 

@@ -38,11 +38,13 @@
     @foreach($r['items'] as $item)
         @php $en = $t['english'][$item['product_id'] ?? 0] ?? null; @endphp
         <tr><td>{{ $item['quantity'] }}</td><td>{{ $item['name'] }}@if($en)<br><span class="mu" style="font-size:7pt">{{ $en }}</span>@endif</td>
-            <td class="n">{{ $money($item['unit_price']) }}</td><td class="n">{{ $money($tax ? $item['total'] * (1 + $vatRate) : $item['total']) }}</td></tr>
+            <td class="n">@if(isset($item['base_price']))<s class="mu">{{ $money($item['base_price']) }}</s><br>@endif{{ $money($item['unit_price']) }}</td><td class="n">{{ $money($tax ? $item['total'] * (1 + $vatRate) : $item['total']) }}</td></tr>
     @endforeach
 </table>
 <div class="hr2"></div>
 <table width="100%">
+    @if($r['has_base'] ?? false)<tr><td>قبل الخصم</td><td class="n"><s>{{ $money($r['base_total']) }}</s></td></tr>
+    <tr><td><b>وفّرت</b></td><td class="n"><b>{{ $money($r['savings']) }}</b></td></tr>@endif
     <tr><td>المجموع الفرعي</td><td class="n">{{ $money($r['subtotal']) }}</td></tr>
     @if($r['discount'] > 0)<tr><td>الخصم</td><td class="n">-{{ $money($r['discount']) }}</td></tr>@endif
     @if($tax)

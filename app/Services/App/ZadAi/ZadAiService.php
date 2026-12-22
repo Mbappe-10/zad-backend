@@ -111,6 +111,13 @@ final class ZadAiService
             $intent = 'why_unsold';
         }
 
+        // «كم يكلفني كوب الثلج؟»، «كم ربحي في الكركديه بعد خصم 17%؟»
+        $costAsked = (bool) preg_match('/(^| )(ال|و|ب)?(ي|ت)?كلف/u', $clean);
+        $costProduct = $costAsked || in_array($intent, ['profit', null], true) ? ($product ?? $this->productNamed($reports, $clean, true)) : null;
+        if ($intent !== 'waste' && ($costAsked || $costProduct && ($intent === 'profit' || preg_match('/(^| )(ال|ب)?خصم/u', $clean)))) {
+            $intent = 'product_cost';
+        }
+
         // Follow-up: «وأمس؟» repeats the last question for the new days.
         if ($intent === null && $period !== null) {
             $intent = $this->lastIntent($ctx);
@@ -144,6 +151,7 @@ final class ZadAiService
             'health' => $insights->health($now),
             'profit' => $insights->profit($now),
             'waste' => $this->waste($ctx, $period),
+            'product_cost' => $insights->productCost($costProduct ? (int) $costProduct->id : null, $clean),
             'goal' => $insights->goal($now),
             'tax' => $insights->tax($now),
             'forecast' => $insights->forecast($now),
@@ -201,13 +209,15 @@ final class ZadAiService
         return in_array($intent, ['summary', 'top', 'unsold', 'staff', 'purchases', 'expenses', 'returns', 'branches', 'why_drop'], true) ? $intent : null;
     }
 
-    private function productNamed(ZadAiReports $reports, string $clean): ?object
+    private function productNamed(ZadAiReports $reports, string $clean, bool $loose = false): ?object
     {
-        $t = ' '.$clean.' ';
+        // Loose: «كوب الثلج» is the product «كوب ثلج».
+        $plain = fn (string $x) => $loose ? preg_replace('/(^| )ال(?=\p{L}{2})/u', '$1', $x) : $x;
+        $t = ' '.$plain($clean).' ';
         $best = null;
         $len = 0;
         foreach ($reports->products() as $p) {
-            $n = ZadAiLanguage::normalize((string) $p->name_ar);
+            $n = $plain(ZadAiLanguage::normalize((string) $p->name_ar));
             if (mb_strlen($n) >= 3 && str_contains($t, ' '.$n) && mb_strlen($n) > $len) {
                 $best = $p;
                 $len = mb_strlen($n);

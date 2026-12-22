@@ -30,6 +30,6 @@ class CashierMaterial extends Model
 
     protected function casts(): array
     {
-        return ['quantity' => 'float', 'unit_cost' => 'float', 'low_alert' => 'float'];
+        return ['quantity' => 'float', 'unit_cost' => 'float', 'low_alert' => 'float', 'pack_size' => 'float'];
     }
 }

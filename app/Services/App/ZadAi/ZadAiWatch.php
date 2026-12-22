@@ -201,7 +201,7 @@ final class ZadAiWatch
             }
         }
         $disc = DB::table('sale_receipts')->where('status', 'paid')->where('issued_at', '>=', $dayStart->copy()->utc())->whereNotNull('cashier_staff_id')
-            ->select('store_id', 'cashier_staff_id', DB::raw('MAX(staff_name) as name'), DB::raw('SUM(discount) as d'), DB::raw('SUM(subtotal) as g'))
+            ->select('store_id', 'cashier_staff_id', DB::raw('MAX(staff_name) as name'), DB::raw('SUM(discount + line_discount) as d'), DB::raw('SUM(subtotal + line_discount) as g'))
             ->groupBy('store_id', 'cashier_staff_id')->get();
         foreach ($disc as $x) {
             $g = (float) $x->g;

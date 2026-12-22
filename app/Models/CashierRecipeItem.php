@@ -11,7 +11,7 @@ class CashierRecipeItem extends Model
 
     protected function casts(): array
     {
-        return ['per_unit' => 'float'];
+        return ['per_unit' => 'float', 'use_quantity' => 'float'];
     }
 
     public function material(): BelongsTo

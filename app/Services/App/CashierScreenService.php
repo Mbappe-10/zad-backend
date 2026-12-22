@@ -491,9 +491,14 @@ class CashierScreenService
             ->when(\Illuminate\Support\Facades\Schema::hasColumn('products', 'partner_family_product_id'), fn ($q) => $q->whereNull('partner_family_product_id'));
     }
 
+    /** @var array<int, \Illuminate\Support\Collection> counter prices per store, read once */
+    private array $pricing = [];
+
     public function productPayload(Product $p): array
     {
         $first = is_array($p->images) ? ($p->images[0] ?? null) : null;
+        $this->pricing[$p->store_id] ??= app(CashierPricingService::class)->settings((int) $p->store_id);
+        $row = $this->pricing[$p->store_id]->get($p->id);
         $soldOut = (bool) ($p->track_stock ?? false) && (int) $p->stock_quantity <= 0;
 
         return [
@@ -502,10 +507,11 @@ class CashierScreenService
             'name' => $p->name_ar,
             'name_en' => $p->name_en,
             'description' => $p->description_ar,
-            'price' => (float) $p->price,
+            // Screens and self-order are the shop's own: they show the counter price.
+            'price' => CashierPricingService::shopPrice($p, $row),
             // Per serving, shown next to the price on every menu look (Saudi FDA).
             'calories' => $p->calories === null ? null : (int) $p->calories,
-            'compare_at_price' => $p->compare_at_price === null ? null : (float) $p->compare_at_price,
+            'compare_at_price' => CashierPricingService::basePrice($p, $row),
             'image_url' => is_string($first) ? $this->url($first) : null,
             'sold_out' => $soldOut,
             'stock_left' => ($p->track_stock ?? false) ? max(0, (int) $p->stock_quantity) : null,

@@ -140,10 +140,10 @@ class CashierStaffController extends Controller
         $shiftRows = CashierShift::query()->where('store_id', $store->id)
             ->whereBetween('opened_at', [$from->copy()->utc(), $to->copy()->utc()])->get();
         $staffRows = CashierStaff::query()->where('store_id', $store->id)->get()->keyBy('id');
-        foreach ((clone $base)->get(['cashier_staff_id', 'staff_name', 'payment_method', 'total', 'discount', 'subtotal'])->groupBy(fn ($r) => (int) $r->cashier_staff_id) as $staffId => $group) {
+        foreach ((clone $base)->get(['cashier_staff_id', 'staff_name', 'payment_method', 'total', 'discount', 'line_discount', 'subtotal'])->groupBy(fn ($r) => (int) $r->cashier_staff_id) as $staffId => $group) {
             $total = round((float) $group->sum('total'), 2);
-            $gross = (float) $group->sum('subtotal');
-            $discounts = round((float) $group->sum('discount'), 2);
+            $gross = (float) $group->sum(fn ($r) => (float) $r->subtotal + (float) $r->line_discount);
+            $discounts = round((float) $group->sum(fn ($r) => $r->discountGiven()), 2);
             $shifts = $shiftRows->where('staff_id', $staffId ?: -1);
             $diff = round((float) $shifts->sum(fn ($sh) => (float) ($sh->summary['difference'] ?? 0)), 2);
             $member = $staffRows->get($staffId);
@@ -248,7 +248,7 @@ class CashierStaffController extends Controller
             $channel = $r->sale_type === SaleReceipt::TYPE_PLATFORM ? 'online' : 'direct';
             foreach ((array) $r->items as $i) {
                 $key = ($i['product_id'] ?? null) ? 'p'.$i['product_id'] : 'n'.($i['name'] ?? '');
-                $rows[$key] ??= ['product_id' => $i['product_id'] ?? null, 'name' => $i['name'] ?? '', 'quantity' => 0, 'revenue' => 0.0, 'direct' => 0, 'online' => 0];
+                $rows[$key] ??= ['product_id' => $i['product_id'] ?? null, 'name' => \App\Services\App\CashierPricingService::productName($i), 'quantity' => 0, 'revenue' => 0.0, 'direct' => 0, 'online' => 0];
                 $rows[$key]['quantity'] += (int) ($i['quantity'] ?? 0);
                 $rows[$key]['revenue'] += (float) ($i['total'] ?? ((float) ($i['unit_price'] ?? 0) * (int) ($i['quantity'] ?? 0)));
                 $rows[$key][$channel] += (int) ($i['quantity'] ?? 0);

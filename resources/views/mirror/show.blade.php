@@ -142,7 +142,7 @@
       now[k] = l.quantity;
       var cls = prev[k] == null ? ' new' : (prev[k] !== l.quantity ? ' chg' : '');
       html += '<div class="it' + cls + '"><div class="th">' + (l.image_url ? '<img src="' + esc(l.image_url) + '" alt="">' : '🧾') + '</div>'
-        + '<div class="n"><b>' + esc(l.name) + '</b><em>' + l.quantity + ' × ' + money(l.unit_price) + ' ر.س</em></div><strong>' + money(l.line_total) + '</strong></div>';
+        + '<div class="n"><b>' + esc(l.name) + '</b><em>' + l.quantity + ' × ' + (l.base_price ? '<s style="opacity:.6">' + money(l.base_price) + '</s> ' : '') + money(l.unit_price) + ' ر.س</em></div><strong>' + money(l.line_total) + '</strong></div>';
     });
     Object.keys(now).forEach(function (k) { if (prev[k] == null && Object.keys(prev).length) toast('انضاف لطلبك: ' + k.split('|')[0]); });
     Object.keys(prev).forEach(function (k) { if (now[k] == null) toast('انشال من طلبك: ' + k.split('|')[0]); });

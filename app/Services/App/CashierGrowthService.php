@@ -415,8 +415,7 @@ class CashierGrowthService
                 ->where('beneficiary_type', 'platform')->sum('commission_amount'), 2);
         }
 
-        $inventory = app(CashierInventoryService::class);
-        $costs = [];
+        $costs = app(CashierPricingService::class)->costs($store->id);
         $cogs = 0.0;
         $uncosted = 0;
         foreach ($receipts as $r) {
@@ -426,12 +425,12 @@ class CashierGrowthService
                     $uncosted++;
                     continue;
                 }
-                $costs[$pid] ??= $inventory->unitCost($pid);
-                if ($costs[$pid] <= 0) {
+                $cost = CashierPricingService::itemCost($item, $costs);
+                if ($cost === null) {
                     $uncosted++;
                     continue;
                 }
-                $cogs += $costs[$pid] * (float) ($item['quantity'] ?? 0);
+                $cogs += $cost * (float) ($item['quantity'] ?? 0);
             }
         }
         $cogs = round($cogs, 2);

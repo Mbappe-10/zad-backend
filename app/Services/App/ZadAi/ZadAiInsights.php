@@ -5,6 +5,8 @@ namespace App\Services\App\ZadAi;
 use App\Models\SaleReceipt;
 use App\Models\Store;
 use App\Services\App\CashierBillService;
+use App\Services\App\CashierInventoryService;
+use App\Services\App\CashierPricingService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -402,19 +404,86 @@ final class ZadAiInsights
 
     // ------------------------------------------------------------------ menu
 
-    /** Product cost per unit from its recipe (materials × unit cost), when recorded. */
-    private function costs(): array
+    /**
+     * What one piece costs and earns, from the same sheet the inventory shows. «خصم 17» in the question
+     * gives the profit after that discount. No product named: every product with a recipe.
+     */
+    public function productCost(?int $productId, string $clean): array
     {
-        if (! Schema::hasTable('cashier_recipe_items') || ! Schema::hasTable('cashier_materials')) {
-            return [];
+        $products = app(CashierInventoryService::class)->snapshot($this->store)['products'];
+        $chips = ['هل أنا رابح؟', 'هندسة المنيو'];
+        if ($productId === null) {
+            $rows = [];
+            foreach ($products as $p) {
+                foreach ([['name' => $p['name'], 'price' => $p['shop_price'] ?? $p['price']] + $p,
+                    ...array_map(fn ($o) => ['name' => $p['name'].' — '.$o['name']] + $o, $p['options'])] as $x) {
+                    if ($x['unit_cost'] !== null) {
+                        $rows[] = [$x['name'], self::m($x['unit_cost']), self::m($x['price']), self::m($x['profit'])];
+                    }
+                }
+            }
+
+            return $rows === [] ? [
+                'title' => 'ما عندك وصفات مسجّلة للحين',
+                'note' => 'افتح «المخزون»، ثم «الوصفة والسعر» في المنتج، واكتب مكوناته بالجرام أو المل، وأحسب لك التكلفة والربح.',
+                'actions' => [['label' => 'المخزون', 'target' => 'inventory']], 'chips' => $chips,
+            ] : [
+                'title' => 'تكلفة وربح القطعة لكل منتج',
+                'table' => ['title' => 'بسعر المحل', 'columns' => ['المنتج', 'التكلفة', 'السعر', 'ربح القطعة'], 'rows' => $rows],
+                'note' => 'ربح القطعة ما يشمل الإيجار والرواتب والكهرباء.', 'chips' => $chips, 'pdf' => true,
+            ];
+        }
+        $p = collect($products)->firstWhere('id', $productId);
+        $variants = collect($p === null ? [] : [['name' => null, 'price' => $p['shop_price'] ?? $p['price']] + $p, ...$p['options']])
+            ->filter(fn ($x) => $x['unit_cost'] !== null)->values();
+        if ($variants->isEmpty()) {
+            return [
+                'title' => '«'.($p['name'] ?? 'هذا المنتج').'» ما له وصفة مسجّلة',
+                'note' => 'اكتب مكوناته من «المخزون»، ثم «الوصفة والسعر»، وأعطيك تكلفته وربحه بالهللة.',
+                'actions' => [['label' => 'المخزون', 'target' => 'inventory']], 'chips' => $chips,
+            ];
+        }
+        $percent = preg_match('/خصم\s*(?:ال|ب)?\s*(\d{1,3})(?!\d)/u', $clean, $m) ? min(100, (int) $m[1]) : 0;
+        $rows = [];
+        $line = function (string $label, float $price, float $cost, float $extra) use (&$rows, $percent): void {
+            $net = CashierPricingService::discounted($price, $percent);
+            $profit = round($net - $cost - $extra, 2);
+            $rows[] = ['k' => ($profit >= 0 ? 'ربح ' : 'خسارة ').$label, 'v' => self::m(abs($profit)),
+                'hint' => ($percent > 0 ? 'بعد خصم '.$percent.'٪: ' : 'السعر ').self::m($net).($extra > 0 ? ' • مصاريف '.self::m($extra) : '')];
+        };
+        foreach ($variants as $x) {
+            $rows[] = ['k' => 'تكلفة '.($x['name'] ?? 'القطعة'), 'v' => self::m($x['unit_cost']),
+                'hint' => implode('، ', array_map(fn ($r) => $r['name'].' '.rtrim(rtrim(number_format($r['amount'], 3, '.', ''), '0'), '.').' '.$r['amount_unit'], $x['recipe']))];
+            $line($x['name'] !== null ? '«'.$x['name'].'»' : 'القطعة في المحل', (float) $x['price'], (float) $x['unit_cost'], (float) $p['shop_extra_cost']);
+        }
+        if ($p['unit_cost'] !== null && ! $p['cashier_only']) {
+            $line('القطعة أونلاين', (float) $p['price'], (float) $p['unit_cost'], (float) $p['online_extra_cost']);
+        }
+        $cover = app(CashierPricingService::class)->coverage($this->store);
+
+        return [
+            'title' => 'تكلفة وربح «'.$p['name'].'»',
+            'rows' => $rows,
+            'tips' => $cover['units'] ? [['icon' => '📌', 'text' => 'تحتاج تبيع تقريباً '.number_format($cover['units']).' قطعة بالشهر عشان تغطي مصاريفك الثابتة.',
+                'tip' => 'على متوسط ربح مبيعاتك آخر ٣٠ يوم: '.self::m($cover['average_profit']).' للقطعة.']] : [],
+            'note' => 'ربح القطعة ما يشمل الإيجار والرواتب والكهرباء.',
+            'actions' => [['label' => 'المخزون', 'target' => 'inventory']],
+            'chips' => $percent > 0 ? $chips : ['كم ربح '.$p['name'].' بعد خصم 10%؟', ...$chips],
+            'pdf' => true,
+        ];
+    }
+
+    /** Average cost of one sold unit of a product line: by the options sold, else by its own recipe. */
+    private static function lineCost(array $line, array $costs): ?float
+    {
+        $qty = $line['quantity'];
+        $optionQty = array_sum($line['options']);
+        $sum = max(0, $qty - $optionQty) * ($costs['products'][$line['product_id']] ?? 0);
+        foreach ($line['options'] as $id => $n) {
+            $sum += $n * ($costs['options'][$id] ?? 0);
         }
 
-        return DB::table('cashier_recipe_items')->join('cashier_materials', 'cashier_materials.id', '=', 'cashier_recipe_items.material_id')
-            ->join('products', 'products.id', '=', 'cashier_recipe_items.product_id')
-            ->where('products.store_id', $this->store->id)->where('cashier_materials.store_id', $this->store->id)
-            ->groupBy('cashier_recipe_items.product_id')
-            ->select('cashier_recipe_items.product_id', DB::raw('SUM(cashier_recipe_items.per_unit * cashier_materials.unit_cost) as cost'))
-            ->pluck('cost', 'product_id')->map(fn ($c) => (float) $c)->all();
+        return $qty > 0 && $sum > 0 ? $sum / $qty : null;
     }
 
     public function menu(Carbon $now): array
@@ -423,11 +492,11 @@ final class ZadAiInsights
         if (count($lines) < 4) {
             return ['title' => 'أحتاج مبيعات أكثر لهندسة المنيو', 'note' => 'أحتاج ٤ منتجات على الأقل انباعت في آخر ٣٠ يوم.', 'chips' => ['أكثر منتج انباع']];
         }
-        $costs = $this->costs();
+        $costs = app(CashierPricingService::class)->costs($this->store->id);
         $withCost = 0;
         foreach ($lines as &$l) {
             $unit = $l['quantity'] ? $l['revenue'] / $l['quantity'] : 0;
-            $c = $l['product_id'] ? ($costs[$l['product_id']] ?? null) : null;
+            $c = $l['product_id'] ? self::lineCost($l, $costs) : null;
             if ($c !== null && $c > 0) {
                 $withCost++;
             }

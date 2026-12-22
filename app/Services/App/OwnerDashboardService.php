@@ -5,7 +5,6 @@ namespace App\Services\App;
 use App\Models\CashierBatch;
 use App\Models\CashierDevice;
 use App\Models\CashierMaterial;
-use App\Models\CashierRecipeItem;
 use App\Models\Product;
 use App\Models\SaleReceipt;
 use App\Models\Store;
@@ -29,7 +28,7 @@ class OwnerDashboardService
         $start = $now->copy()->subDays(35)->startOfDay();
         $receipts = SaleReceipt::query()->where('store_id', $store->id)->where('status', 'paid')
             ->where('issued_at', '>=', $start->copy()->utc())
-            ->get(['id', 'sale_type', 'channel', 'payment_method', 'customer_phone', 'total', 'discount', 'items', 'issued_at', 'staff_name'])
+            ->get(['id', 'sale_type', 'channel', 'payment_method', 'customer_phone', 'total', 'discount', 'line_discount', 'items', 'issued_at', 'staff_name'])
             ->each(fn ($r) => $r->local = $r->issued_at->copy()->setTimezone(self::TZ));
 
         $today = $receipts->filter(fn ($r) => $r->local->isSameDay($now));
@@ -38,7 +37,7 @@ class OwnerDashboardService
         $lastWeek = $receipts->filter(fn ($r) => $r->local->isSameDay($lastWeekDay) && $r->local->lte($lastWeekDay));
         $yesterday = $receipts->filter(fn ($r) => $r->local->isSameDay($now->copy()->subDay()));
 
-        $costs = $this->unitCosts($store);
+        $costs = app(CashierPricingService::class)->costs($store->id);
         $todayTotals = $this->totals($today, $costs);
         $lastWeekTotals = $this->totals($lastWeek, $costs);
 
@@ -62,19 +61,6 @@ class OwnerDashboardService
         ];
     }
 
-    /** @return array<int, float> product id => unit cost from its recipe */
-    private function unitCosts(Store $store): array
-    {
-        if (! Schema::hasTable('cashier_recipe_items')) {
-            return [];
-        }
-        $ids = Product::query()->where('store_id', $store->id)->pluck('id');
-
-        return CashierRecipeItem::query()->whereIn('product_id', $ids)->with('material')->get()->groupBy('product_id')
-            ->map(fn ($items) => round((float) $items->sum(fn ($i) => $i->per_unit * (float) ($i->material?->unit_cost ?? 0)), 3))
-            ->all();
-    }
-
     private function totals(Collection $rows, array $costs): array
     {
         $total = round((float) $rows->sum('total'), 2);
@@ -83,9 +69,8 @@ class OwnerDashboardService
         foreach ($rows as $r) {
             foreach ((array) $r->items as $item) {
                 $line = (float) ($item['total'] ?? ((float) ($item['unit_price'] ?? 0) * (int) ($item['quantity'] ?? 0)));
-                $pid = (int) ($item['product_id'] ?? 0);
-                if ($pid && isset($costs[$pid])) {
-                    $profit += $line - $costs[$pid] * (int) ($item['quantity'] ?? 0);
+                if (($cost = CashierPricingService::itemCost($item, $costs)) !== null) {
+                    $profit += $line - $cost * (int) ($item['quantity'] ?? 0);
                     $known += $line;
                 }
             }
@@ -95,7 +80,7 @@ class OwnerDashboardService
             'total' => $total,
             'count' => $rows->count(),
             'average' => $rows->count() ? round($total / $rows->count(), 2) : 0,
-            'discount' => round((float) $rows->sum('discount'), 2),
+            'discount' => round((float) $rows->sum(fn ($r) => $r->discountGiven()), 2),
             'profit' => round($profit, 2),
             // Share of sales whose cost is known from a recipe (profit is estimated on that part).
             'profit_coverage_pct' => $total > 0 ? (int) round($known / $total * 100) : 0,
@@ -136,7 +121,7 @@ class OwnerDashboardService
         foreach ($rows as $r) {
             foreach ((array) $r->items as $item) {
                 $key = (string) ($item['product_id'] ?? $item['name'] ?? '');
-                $acc[$key] ??= ['product_id' => $item['product_id'] ?? null, 'name' => (string) ($item['name'] ?? ''), 'quantity' => 0, 'total' => 0.0];
+                $acc[$key] ??= ['product_id' => $item['product_id'] ?? null, 'name' => CashierPricingService::productName($item), 'quantity' => 0, 'total' => 0.0];
                 $acc[$key]['quantity'] += (int) ($item['quantity'] ?? 0);
                 $acc[$key]['total'] += (float) ($item['total'] ?? 0);
             }

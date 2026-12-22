@@ -163,7 +163,14 @@ class SaleReceiptService
                     'quantity' => $i['quantity'],
                     'unit_price' => round($i['unit_price'], 2),
                     'total' => round($i['quantity'] * $i['unit_price'], 2),
-                ], $items),
+                ] + array_filter([
+                    // The price before any discount, shown struck through on the invoice.
+                    'base_price' => round((float) ($i['base_price'] ?? 0), 2) > round($i['unit_price'], 2) ? round((float) $i['base_price'], 2) : null,
+                    'discount_percent' => ($i['discount_percent'] ?? 0) > 0 ? (float) $i['discount_percent'] : null,
+                    'option_id' => $i['option_id'] ?? null,
+                    'option_name' => $i['option_name'] ?? null,
+                ], fn ($v) => $v !== null), $items),
+                'line_discount' => round(array_sum(array_map(fn ($i) => $i['quantity'] * max(0, ($i['list_price'] ?? $i['unit_price']) - $i['unit_price']), $items)), 2),
                 'status' => 'paid',
                 'issued_at' => now(),
             ] + $extra + array_intersect_key($actor, array_flip(array_filter(['cashier_staff_id', 'cashier_shift_id', 'staff_name',
@@ -279,6 +286,11 @@ class SaleReceiptService
             'staff_name' => $receipt->sale_type === SaleReceipt::TYPE_PLATFORM ? null : ($receipt->staff_name ?? null),
             'customer_name' => $receipt->customer_name ?? null,
             'customer_vat_number' => $receipt->customer_vat_number ?? null,
+            'customer_address' => implode('، ', array_filter([$receipt->customer_street ?? null, ($receipt->customer_building ?? null) ? 'مبنى '.$receipt->customer_building : null,
+                $receipt->customer_district ?? null, $receipt->customer_city ?? null, $receipt->customer_postal ?? null])) ?: null,
+            'base_total' => $base = round(array_sum(array_map(fn ($i) => (float) ($i['base_price'] ?? $i['unit_price'] ?? 0) * (float) ($i['quantity'] ?? 0), $receipt->items ?? [])), 2),
+            'has_base' => $hasBase = collect($receipt->items ?? [])->contains(fn ($i) => isset($i['base_price'])),
+            'savings' => $hasBase ? round($base - (float) $receipt->subtotal + (float) $receipt->discount, 2) : 0.0,
             'tax' => $this->taxPayload($receipt),
             'returned_total' => (float) ($receipt->returned_total ?? 0),
             'zatca_status' => app(\App\Services\App\ZatcaService::class)->documentFor($receipt)?->status,
@@ -312,7 +324,7 @@ class SaleReceiptService
         File::ensureDirectoryExists($temp);
         $thermal = app(\App\Services\App\ReceiptStyleService::class)->thermalFor($receipt);
         // The long receipt prints on an 80 mm roll; its height grows with the number of items.
-        $format = $thermal ? [80, 150 + 11 * count($receipt->items ?? []) + ($receipt->seller_vat_number ? 45 : 0) + ($thermal['hide_zad_branding'] ? 0 : 30)] : 'A4';
+        $format = $thermal ? [80, 160 + 11 * count($receipt->items ?? []) + 5 * collect($receipt->items ?? [])->where('base_price', '>', 0)->count() + ($receipt->seller_vat_number ? 45 : 0) + ($thermal['hide_zad_branding'] ? 0 : 30)] : 'A4';
         $margins = $thermal ? ['margin_left' => 4, 'margin_right' => 4, 'margin_top' => 4, 'margin_bottom' => 4]
             : ['margin_left' => 14, 'margin_right' => 14, 'margin_top' => 12, 'margin_bottom' => 12];
         $pdf = new Mpdf(['mode' => 'utf-8', 'format' => $format, 'tempDir' => $temp,

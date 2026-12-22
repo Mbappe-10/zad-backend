@@ -125,6 +125,7 @@ class CashierMirrorService
             $lines[] = [
                 'name' => mb_substr(trim((string) ($i['name'] ?? '')), 0, 80),
                 'quantity' => $qty, 'unit_price' => $price, 'line_total' => round($qty * $price, 2),
+                'base_price' => (float) ($i['base_price'] ?? 0) > $price ? round((float) $i['base_price'], 2) : null,
                 'image_url' => isset($i['image_url']) && str_starts_with((string) $i['image_url'], 'https://') ? (string) $i['image_url'] : null,
             ];
         }

@@ -39,9 +39,13 @@
         @if(!empty($r['staff_name']))<div class="row"><span class="muted">الكاشير</span><b>{{ $r['staff_name'] }}</b></div>@endif
         <div style="border-top:1px dashed #E6E9EE;margin:10px 0"></div>
         @foreach($r['items'] as $item)
-            <div class="row"><span>{{ $item['quantity'] }} × {{ $item['name'] }}</span><b>{{ $money($item['total']) }} ر.س</b></div>
+            <div class="row"><span>{{ $item['quantity'] }} × {{ $item['name'] }}@if(isset($item['base_price']))<br><small class="muted"><s>{{ $money($item['base_price']) }}</s> {{ $money($item['unit_price']) }} ر.س</small>@endif</span><b>{{ $money($item['total']) }} ر.س</b></div>
         @endforeach
         <div style="border-top:1px dashed #E6E9EE;margin:10px 0"></div>
+        @if($r['has_base'] ?? false)
+            <div class="row"><span class="muted">قبل الخصم</span><s class="muted">{{ $money($r['base_total']) }} ر.س</s></div>
+            <div class="row" style="color:#1BAA4B"><b>وفّرت</b><b>{{ $money($r['savings']) }} ر.س</b></div>
+        @endif
         @if($r['discount'] > 0)<div class="row"><span class="muted">الخصم</span><b>{{ $money($r['discount']) }} ر.س</b></div>@endif
         @if($tax)
             <div class="row"><span class="muted">المجموع قبل الضريبة</span><b>{{ $money($tax['net']) }} ر.س</b></div>

@@ -6,6 +6,8 @@
 return [
     'rate_limits' => [
         'api' => (int) env('API_RATE_LIMIT_PER_MINUTE', 120),
+        'cashier' => (int) env('CASHIER_RATE_LIMIT_PER_MINUTE', 600),
+        'cashier_sale' => (int) env('CASHIER_SALE_RATE_LIMIT_PER_MINUTE', 240),
         'login' => (int) env('LOGIN_RATE_LIMIT_PER_MINUTE', 5),
         'social_auth' => (int) env('SOCIAL_AUTH_RATE_LIMIT_PER_MINUTE', 20),
         'social_auth_ip' => (int) env('SOCIAL_AUTH_IP_RATE_LIMIT_PER_MINUTE', 60),

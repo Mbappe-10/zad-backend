@@ -14,7 +14,7 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => [],
+    'exposed_headers' => ['X-Sale-Dedupe'],
 
     'max_age' => 0,
 

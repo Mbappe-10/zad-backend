@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\DedupeCashierSale;
+use App\Models\PartnerSale;
+use App\Models\SaleReceipt;
 use App\Contracts\OtpDeliveryProvider;
 use App\Filesystems\CloudinaryStorageAdapter;
 use App\Services\PhoneVerification\InternalTestOtpProvider;
@@ -112,11 +115,37 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('api', function (Request $request): array {
             $identity = $request->user()?->getAuthIdentifier() ?: $request->ip();
 
+            // The cashier's screens (several devices on one account, some refreshing every few
+            // seconds) count apart from the market, with more room.
+            if ($request->is('api/v1/app/family/cashier', 'api/v1/app/family/cashier/*', 'api/v1/app/staff/*', 'api/v1/app/partner', 'api/v1/app/partner/*')) {
+                return [
+                    Limit::perMinute((int) config('zad_runtime.rate_limits.cashier', 600))
+                        ->by('cashier|'.$identity),
+                ];
+            }
+
             return [
                 Limit::perMinute((int) config('zad_runtime.rate_limits.api', 120))
                     ->by((string) $identity),
             ];
         });
+
+        // Selling has its own counter: screens that poll can never use it up.
+        RateLimiter::for('cashier-sale', fn (Request $request): array => [
+            Limit::perMinute((int) config('zad_runtime.rate_limits.cashier_sale', 240))
+                ->by('sale|'.DedupeCashierSale::actor($request)),
+            Limit::perMinute(1200)->by('sale-ip|'.$request->ip()),
+        ]);
+
+        // Remembers what a sale request wrote, for DedupeCashierSale.
+        foreach ([SaleReceipt::class, PartnerSale::class] as $saleModel) {
+            $saleModel::created(function ($sale): void {
+                request()->attributes->set(DedupeCashierSale::WRITTEN, [
+                    ...(array) request()->attributes->get(DedupeCashierSale::WRITTEN, []),
+                    [$sale::class, $sale->getKey()],
+                ]);
+            });
+        }
 
         // ZAD_SPONSORED_CHECKOUT_RATE_LIMIT_V1
         RateLimiter::for('sponsored-checkout', function (Request $request): array {

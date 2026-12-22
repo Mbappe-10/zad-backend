@@ -163,7 +163,6 @@ class CashierGrowthTest extends TestCase
 
     public function test_an_expense_with_a_period_is_spread_over_its_days(): void
     {
-        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-15 12:00', 'Asia/Riyadh'));
         // A 310 bill covering 31 days from 17 November: 14 days in November, 17 in December.
         $this->postJson(self::API.'/expenses', ['category' => 'utilities', 'amount' => 310, 'spent_on' => '2026-12-10',
             'period_from' => '2026-11-17', 'period_to' => '2026-12-17'])->assertCreated();

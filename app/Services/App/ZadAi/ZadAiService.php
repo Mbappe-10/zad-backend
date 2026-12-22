@@ -143,6 +143,7 @@ final class ZadAiService
             'alerts' => $insights->alerts(),
             'health' => $insights->health($now),
             'profit' => $insights->profit($now),
+            'waste' => $this->waste($ctx, $period),
             'goal' => $insights->goal($now),
             'tax' => $insights->tax($now),
             'forecast' => $insights->forecast($now),
@@ -156,7 +157,7 @@ final class ZadAiService
             'unsold' => $this->unsold($reports, $period),
             'staff' => $this->staff($reports, $period),
             'purchases' => $this->bills($reports, 'purchase', $period),
-            'expenses' => $this->bills($reports, 'expense', $period),
+            'expenses' => $this->withRecorded($ctx, $this->bills($reports, 'expense', $period), $period),
             'stock' => $this->stock($reports),
             'returns' => $this->returnsAnswer($reports, $period),
             'why_unsold' => $this->why($reports, $product, $clean, $now),
@@ -334,6 +335,57 @@ final class ZadAiService
                 : 'الأعلى مبيعاً: '.$rows[0]['name'].'.',
             'chips' => ['مبيعات '.$period['label'], 'المرتجعات '.$period['label']],
             'pdf' => true,
+        ];
+    }
+
+    /** Expenses typed into the cashier (rent, gas, power…), next to the photographed bills. */
+    private function withRecorded(CashierContext $ctx, array $answer, array $period): array
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('cashier_expenses')) {
+            return $answer;
+        }
+        $month = $period['from']->format('Y-m');
+        $e = app(\App\Services\App\CashierGrowthService::class)->expenses($ctx->store, $month);
+        if ($e['total'] > 0) {
+            $answer['rows'][] = ['k' => 'المصاريف المسجّلة يدوياً لشهر '.$month, 'v' => self::money($e['total'])];
+            foreach ($e['by_category'] as $c) {
+                $answer['rows'][] = ['k' => '— '.$c['label'], 'v' => self::money($c['total'])];
+            }
+        }
+
+        return $answer;
+    }
+
+    /** Batch waste, for the owner only. */
+    private function waste(CashierContext $ctx, array $period): array
+    {
+        $service = app(\App\Services\App\CashierWasteService::class);
+        if (! $ctx->isOwner()) {
+            return ['title' => 'تقرير الهدر لمالك المحل فقط.'];
+        }
+        if (! $service->ready()) {
+            return ['title' => 'تقرير الهدر لسه ما تفعّل.'];
+        }
+        $month = $period['from']->format('Y-m');
+        $w = $service->report($ctx->store, $month);
+        $tips = [];
+        if ($w['by_staff'] !== [] && $w['by_staff'][0]['waste_cost'] > 0) {
+            $tips[] = ['icon' => '👀', 'text' => 'أعلى هدر مسجّل عند '.$w['by_staff'][0]['name'].'.', 'tip' => 'راجع معه طريقة التحضير قبل ما تحكم.'];
+        }
+
+        return [
+            'title' => $w['batches'] === 0 ? 'ما فيه دفعات إنتاج مسجّلة لشهر '.$month : 'هدر شهر '.$month.': '.self::money($w['waste_cost']),
+            'rows' => $w['batches'] === 0 ? [] : [
+                ['k' => 'دفعات الإنتاج', 'v' => (string) $w['batches']],
+                ['k' => 'المفروض يطلع', 'v' => (string) $w['expected_quantity']],
+                ['k' => 'الناقص (هدر)', 'v' => $w['waste_quantity'].' ('.$w['waste_percent'].'٪)'],
+                ['k' => 'تكلفة الهدر', 'v' => self::money($w['waste_cost'])],
+            ],
+            'table' => $w['by_staff'] === [] ? null : ['title' => 'حسب الموظف', 'columns' => ['الموظف', 'الدفعات', 'الهدر', 'تكلفته'],
+                'rows' => array_map(fn ($s) => [$s['name'], (string) $s['batches'], (string) $s['waste_quantity'], self::money($s['waste_cost'])], $w['by_staff'])],
+            'tips' => $tips,
+            'note' => 'الهدر يُحسب من الدفعات اللي سجّلت فيها «المفروض» و«طلع فعلاً».',
+            'chips' => ['هل أنا رابح؟', 'مصاريف هالشهر'],
         ];
     }
 

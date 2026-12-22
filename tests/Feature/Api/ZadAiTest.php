@@ -188,6 +188,18 @@ final class ZadAiTest extends TestCase
         $this->assertSame(1, SaleReceipt::query()->count());
     }
 
+    public function test_it_answers_about_waste_and_typed_expenses(): void
+    {
+        $this->assertSame('waste', \App\Services\App\ZadAi\ZadAiLanguage::intent(\App\Services\App\ZadAi\ZadAiLanguage::courtesy('كم الهدر هالشهر')['clean']));
+        $service = app(\App\Services\App\ZadAi\ZadAiService::class);
+        $context = new \App\Services\App\CashierContext($this->mine, null);
+        $this->assertStringContainsString('ما فيه دفعات', $service->answer($context, 'كم الهدر هالشهر')['title']);
+        \Illuminate\Support\Facades\DB::table('cashier_expenses')->insert(['store_id' => $this->mine->id, 'category' => 'gas', 'amount' => 30,
+            'spent_on' => now('Asia/Riyadh')->toDateString(), 'method' => 'cash', 'created_at' => now(), 'updated_at' => now()]);
+        $rows = $service->answer($context, 'كم مصاريف الغاز هالشهر')['rows'];
+        $this->assertContains('— غاز', array_column($rows, 'k'));
+    }
+
     public function test_language_periods(): void
     {
         $now = Carbon::create(2026, 12, 18, 20, 0, 0, 'Asia/Riyadh'); // a Friday

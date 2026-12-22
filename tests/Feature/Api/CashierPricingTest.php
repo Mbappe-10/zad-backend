@@ -33,8 +33,8 @@ class CashierPricingTest extends TestCase
         $plan = \App\Models\FamilyStorePlan::query()->where('code', 'cashier_pro')->first();
         $plan?->update(['capabilities' => array_replace((array) $plan->capabilities, ['trial_enabled' => false])]);
         $family = ProductiveFamily::query()->create(['code' => 'PF-PRC', 'owner_name' => 'سلطان', 'phone' => '0551112222', 'status' => 'approved']);
-        $this->store = Store::query()->create(['productive_family_id' => $family->id, 'name_ar' => 'سوبو', 'slug' => 'prc', 'status' => 'active', 'is_open' => true,
-            'vat_number' => '300987654300003', 'tax_trade_name' => 'مؤسسة سوبو']);
+        $this->store = Store::query()->create(['productive_family_id' => $family->id, 'name_ar' => 'سوبو', 'slug' => 'prc', 'status' => 'active', 'is_open' => true]);
+        $this->store->forceFill(['vat_number' => '300987654300003', 'tax_trade_name' => 'مؤسسة سوبو'])->save();
         $this->owner = User::factory()->create();
         AppProfile::query()->create(['user_id' => $this->owner->id, 'productive_family_id' => $family->id, 'roles' => ['productive_family'], 'active_mode' => 'productive_family']);
         FamilyStoreGrant::query()->create(['productive_family_id' => $family->id, 'plan_code' => 'gold', 'source' => 'owner_grant', 'starts_at' => now()->subMinute(), 'ends_at' => now()->addDays(30)]);
@@ -80,7 +80,12 @@ class CashierPricingTest extends TestCase
 
         $path = parse_url($sale['url'], PHP_URL_PATH);
         $this->get($path)->assertOk()->assertSee('وفّرت')->assertSee('21.70')->assertSee('1.66');
-        $this->assertStringStartsWith('%PDF', $this->get($path.'/pdf')->assertOk()->getContent());
+        $this->assertStringStartsWith('%PDF', $pdf = $this->get($path.'/pdf')->assertOk()->getContent());
+        \Illuminate\Support\Facades\File::ensureDirectoryExists(base_path('ci-previews'));
+        file_put_contents(base_path('ci-previews/invoice-a4.pdf'), $pdf);
+        $this->putJson(self::BASE.'/receipt-style', ['style' => 'thermal'])->assertOk();
+        $this->get($path)->assertOk()->assertSee('وفّرت');
+        file_put_contents(base_path('ci-previews/invoice-long.pdf'), $this->get($path.'/pdf')->assertOk()->getContent());
         $html = view('receipts.sale', ['r' => $sale, 'images' => [], 'qr' => false])->render();
         $this->assertStringContainsString('السعر الأساسي', $html);
         $this->assertStringContainsString('خالد نحاس، مكة', $html);
@@ -123,7 +128,7 @@ class CashierPricingTest extends TestCase
         $this->sell([['product_id' => $p->id, 'quantity' => 1, 'discount_percent' => 17]], [], $base)->assertStatus(422);
         $this->sell([['product_id' => $p->id, 'quantity' => 1, 'discount_percent' => 10]], [], $base)->assertCreated()->assertJsonPath('data.total', 9);
         $this->sell([['product_id' => $p->id, 'quantity' => 1]], ['discount' => 2], $base)->assertStatus(422);
-        $this->putJson($base.'/products/'.$p->id.'/pricing', ['shop_price' => 1, 'recipe' => [], 'options' => []])->assertForbidden();
+        $this->putJson($base.'/products/'.$p->id.'/pricing', ['shop_price' => 1, 'recipe' => [], 'options' => []])->assertNotFound(); // the sheet is not on the employees' routes
         // Permission with a limit of zero gives nothing.
         $base = $join(0);
         $this->sell([['product_id' => $p->id, 'quantity' => 1]], ['discount' => 1], $base)->assertStatus(422);

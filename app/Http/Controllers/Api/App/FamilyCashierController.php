@@ -398,6 +398,24 @@ class FamilyCashierController extends Controller
         return response()->json(['message' => 'تم حفظ المادة.', 'data' => $material], $request->isMethod('post') ? 201 : 200);
     }
 
+    /** A material's price changes, newest first. Owner only. */
+    public function materialPrices(Request $request, \App\Models\CashierMaterial $material): JsonResponse
+    {
+        $store = $this->store($request);
+        $this->requireFeature($store, 'materials');
+        abort_unless($material->store_id === $store->id, 404);
+        abort_unless($this->ctx($request)->isOwner(), 403, 'سجل الأسعار لمالك المحل فقط.');
+        $rows = \Illuminate\Support\Facades\Schema::hasTable('cashier_material_prices')
+            ? DB::table('cashier_material_prices')->where('material_id', $material->id)->orderByDesc('id')->limit(100)->get()
+            : collect();
+
+        return response()->json(['data' => $rows->map(fn ($r) => [
+            'unit_cost' => (float) $r->unit_cost,
+            'previous_cost' => $r->previous_cost === null ? null : (float) $r->previous_cost,
+            'at' => \Illuminate\Support\Carbon::parse($r->created_at, 'UTC')->toIso8601String(),
+        ])->values()]);
+    }
+
     public function deleteMaterial(Request $request, \App\Models\CashierMaterial $material): JsonResponse
     {
         $store = $this->store($request);

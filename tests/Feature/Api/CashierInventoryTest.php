@@ -169,4 +169,14 @@ class CashierInventoryTest extends TestCase
         $this->postJson('/api/v1/app/family/cashier/productions', ['product_id' => $p->id, 'quantity' => 3])
             ->assertCreated()->assertJsonPath('data.waste_quantity', 0);
     }
+
+    public function test_material_price_changes_are_kept(): void
+    {
+        $material = \App\Models\CashierMaterial::query()->create(['store_id' => $this->store->id, 'name' => 'كركديه', 'unit' => 'كيس', 'unit_cost' => 200]);
+        $material->update(['unit_cost' => 400]);
+        $material->update(['name' => 'كركديه أحمر']);
+        $rows = \Illuminate\Support\Facades\DB::table('cashier_material_prices')->where('material_id', $material->id)->orderBy('id')->get();
+        $this->assertCount(2, $rows);
+        $this->assertEqualsWithDelta(200, (float) $rows[1]->previous_cost, 0.001);
+    }
 }

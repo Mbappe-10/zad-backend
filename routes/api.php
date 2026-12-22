@@ -518,6 +518,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/cashier/materials', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'saveMaterial']);
         Route::patch('/cashier/materials/{material}', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'saveMaterial'])->whereNumber('material');
         Route::delete('/cashier/materials/{material}', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'deleteMaterial'])->whereNumber('material');
+        Route::get('/cashier/materials/{material}/prices', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'materialPrices'])->whereNumber('material');
         Route::post('/cashier/productions', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'produce'])->middleware('throttle:60,1');
         Route::get('/cashier/waste', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'waste']);
         Route::put('/cashier/waste', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'saveWasteTolerance']);
@@ -1790,6 +1791,7 @@ $zadCashierShared = function (): void {
     Route::post('/materials', [$c, 'saveMaterial']);
     Route::patch('/materials/{material}', [$c, 'saveMaterial'])->whereNumber('material');
     Route::delete('/materials/{material}', [$c, 'deleteMaterial'])->whereNumber('material');
+    Route::get('/materials/{material}/prices', [$c, 'materialPrices'])->whereNumber('material');
     Route::post('/productions', [$c, 'produce'])->middleware('throttle:60,1');
     Route::get('/waste', [$c, 'waste']);
     Route::put('/waste', [$c, 'saveWasteTolerance']);

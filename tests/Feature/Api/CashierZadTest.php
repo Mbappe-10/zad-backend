@@ -328,6 +328,7 @@ class CashierZadTest extends TestCase
         // An app that does not know the periods still buys the month at the month's price.
         $this->buy()->assertCreated()->assertJsonPath('data.amount_halalas', 5900)->assertJsonPath('data.duration_days', 30);
         // Same price, other length: never the same attempt.
+        $this->travel(2)->minutes(); // past the limit on payment attempts a minute
         \App\Models\FamilyStorePlan::query()->where('code', 'cashier_pro')->update(['price' => 19.5]);
         $this->buy()->assertCreated()->assertJsonPath('data.duration_days', 30);
         $this->buy(['period' => 'week'])->assertCreated()->assertJsonPath('data.duration_days', 7);

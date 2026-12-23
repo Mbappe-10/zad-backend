@@ -4,7 +4,7 @@
   <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
     <tr><td style="padding: 6px 0; color: #5A6270;">رقم الفاتورة</td><td style="padding: 6px 0; text-align: left;">{{ $purchase->receipt_number }}</td></tr>
     <tr><td style="padding: 6px 0; color: #5A6270;">المبلغ</td><td style="padding: 6px 0; text-align: left;">{{ $amount }} ر.س</td></tr>
-    <tr><td style="padding: 6px 0; color: #5A6270;">المدة</td><td style="padding: 6px 0; text-align: left;">{{ $purchase->duration_days }} يوم</td></tr>
+    <tr><td style="padding: 6px 0; color: #5A6270;">المدة</td><td style="padding: 6px 0; text-align: left;">{{ $purchase->plan_code === 'cashier_pro' ? \App\Services\App\CashierZadService::periodLabel((int) $purchase->duration_days) : $purchase->duration_days.' يوم' }}</td></tr>
     <tr><td style="padding: 6px 0; color: #5A6270;">تاريخ الدفع</td><td style="padding: 6px 0; text-align: left;">{{ optional($purchase->paid_at)->timezone('Asia/Riyadh')->format('Y-m-d H:i') }}</td></tr>
   </table>
   <p style="color: #5A6270; font-size: 13px;">لأي استفسار تواصل معنا من «حسابي ← الدعم» في التطبيق.</p>

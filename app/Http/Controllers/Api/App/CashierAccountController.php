@@ -76,6 +76,7 @@ class CashierAccountController extends Controller
             'price' => $s['price'],
             'compare_at_price' => $s['compare_at_price'],
             'duration_days' => $s['duration_days'],
+            'periods' => $cashier->offers($s),
             'trial_enabled' => $s['trial_enabled'],
             'trial_days' => $s['trial_days'],
             'selling_enabled' => $s['selling_enabled'],

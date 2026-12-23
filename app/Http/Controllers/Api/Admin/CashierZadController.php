@@ -38,6 +38,10 @@ class CashierZadController extends Controller
             'price' => ['sometimes', 'numeric', 'min:1', 'max:100000'],
             'duration_days' => ['sometimes', 'integer', 'between:1,3650'],
             'selling_enabled' => ['sometimes', 'boolean'],
+            'periods' => ['sometimes', 'array:week,day'],
+            'periods.*' => ['array:enabled,price'],
+            'periods.*.enabled' => ['sometimes', 'boolean'],
+            'periods.*.price' => ['sometimes', 'numeric', 'min:1', 'max:100000'],
             'available_for' => ['sometimes', 'array'],
             'available_for.*' => ['in:free,silver,gold'],
             'cashier_only_limit' => ['sometimes', 'integer', 'between:0,10000'],
@@ -66,6 +70,12 @@ class CashierZadController extends Controller
             $caps = is_array($plan->capabilities) ? $plan->capabilities : [];
             foreach ($data['features'] ?? [] as $key => $row) {
                 $caps['features'][$key] = array_replace($caps['features'][$key] ?? [], array_intersect_key($row, array_flip(['basic', 'pro'])));
+            }
+            foreach ($data['periods'] ?? [] as $key => $row) {
+                if (isset($row['price'])) {
+                    $row['price'] = number_format((float) $row['price'], 2, '.', '');
+                }
+                $caps['periods'][$key] = array_replace((array) ($caps['periods'][$key] ?? []), $row);
             }
             if (array_key_exists('available_for', $data)) {
                 $caps['available_for'] = array_values(array_unique($data['available_for']));

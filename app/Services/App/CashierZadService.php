@@ -42,6 +42,15 @@ class CashierZadService
     /** Stock (quantities, materials, recipes, batches) belongs to Pro only; normal stores stay simple. */
     public const PRO_ONLY = ['inventory', 'materials', 'recipes', 'batches', 'batch_costing', 'owner_dashboard', 'receipt_style', 'zatca'];
 
+    /**
+     * Shorter subscriptions beside the monthly one (which is the plan row itself). The owner edits
+     * their price and turns each on or off from the dashboard; the length never changes.
+     */
+    public const SHORT_PERIODS = [
+        'week' => ['label' => 'أسبوع', 'days' => 7, 'price' => '19.00'],
+        'day' => ['label' => 'يوم', 'days' => 1, 'price' => '4.80'],
+    ];
+
     public function __construct(private readonly FamilyStorefrontService $storefront) {}
 
     public function ready(): bool
@@ -69,12 +78,22 @@ class CashierZadService
             ];
         }
         $offer = (array) ($caps['launch_offer'] ?? []);
+        $periods = [];
+        foreach (self::SHORT_PERIODS as $key => $default) {
+            $row = (array) ($caps['periods'][$key] ?? []);
+            $periods[$key] = [
+                'enabled' => (bool) ($row['enabled'] ?? true),
+                'price' => (string) ($row['price'] ?? $default['price']),
+                'duration_days' => $default['days'],
+            ];
+        }
 
         return [
             'name' => $plan?->name ?? 'كاشير زاد برو',
             'description' => $plan?->description,
             'price' => (string) ($plan?->price ?? '19.00'),
             'duration_days' => (int) ($plan?->duration_days ?? 30),
+            'periods' => $periods,
             'selling_enabled' => (bool) ($plan?->is_visible ?? false),
             'available_for' => array_values((array) ($caps['available_for'] ?? ['free', 'silver', 'gold'])),
             // How many cashier-only products a family with the cashier may add.
@@ -99,6 +118,40 @@ class CashierZadService
                 'until' => $offer['until'] ?? null,
             ],
         ];
+    }
+
+    /** What a buyer may choose from right now: the monthly plan, then the shorter ones that are on. */
+    public function offers(?array $settings = null): array
+    {
+        $settings ??= $this->settings();
+        $offers = [[
+            'key' => 'month',
+            'label' => $settings['duration_days'] === 30 ? 'شهر' : $settings['duration_days'].' يوم',
+            'price' => $settings['price'],
+            'compare_at_price' => $settings['compare_at_price'],
+            'duration_days' => $settings['duration_days'],
+        ]];
+        foreach ($settings['periods'] as $key => $row) {
+            if ($row['enabled']) {
+                $offers[] = ['key' => $key, 'label' => self::SHORT_PERIODS[$key]['label'], 'price' => $row['price'],
+                    'compare_at_price' => null, 'duration_days' => $row['duration_days']];
+            }
+        }
+
+        return $offers;
+    }
+
+    /** Price and length of one period, or null when the owner does not sell it. */
+    public function offer(string $period): ?array
+    {
+        return collect($this->offers())->firstWhere('key', $period);
+    }
+
+    public static function periodLabel(int $days): string
+    {
+        return match ($days) {
+            1 => 'يوم واحد (24 ساعة)', 7 => 'أسبوع (7 أيام)', default => $days.' يوم',
+        };
     }
 
     public function activeProGrant(int $familyId): ?FamilyCashierGrant
@@ -140,6 +193,8 @@ class CashierZadService
             'trial' => $pro?->source === 'trial',
             'trial_days' => $settings['trial_days'],
             'duration_days' => $settings['duration_days'],
+            // A partner's cashier comes with the partner plan, so there is nothing to choose.
+            'periods' => $partnerEnds ? [] : $this->offers($settings),
             'launch_offer' => $family ? $this->launchOfferFor($family, $storePlan, $settings) : null,
         ];
     }

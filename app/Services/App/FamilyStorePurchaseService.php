@@ -81,7 +81,7 @@ class FamilyStorePurchaseService
         $this->partners->assertCanSubscribe($partner);
     }
 
-    public function start(ProductiveFamily $family, int $userId, string $code, ?string $couponCode = null, ?int $expectedFinalHalalas = null): FamilyStorePurchase
+    public function start(ProductiveFamily $family, int $userId, string $code, ?string $couponCode = null, ?int $expectedFinalHalalas = null, string $period = 'month'): FamilyStorePurchase
     {
         abort_unless($this->purchasingEnabled(), 503, 'شراء الباقات غير متاح حالياً.');
         abort_if($code === CashierZadService::PLAN_CODE && ! FamilyStorePlan::query()->where('code', $code)->where('is_visible', true)->exists(),
@@ -92,13 +92,25 @@ class FamilyStorePurchaseService
         if ($code === CashierZadService::PLAN_CODE) {
             abort_unless(app(CashierZadService::class)->entitlement($family)['can_buy_pro'], 403, 'كاشير زاد برو غير متاح لباقتك حالياً.');
         }
-        $original = $this->halalas((string) $plan->price);
+        $price = (string) $plan->price;
+        $days = (int) $plan->duration_days;
+        if ($period !== 'month') {
+            // Only the cashier is sold by the day or the week, at the price the owner set for it.
+            abort_unless($code === CashierZadService::PLAN_CODE, 422, 'هذه المدة خاصة بكاشير زاد برو.');
+            $offer = app(CashierZadService::class)->offer($period);
+            abort_unless($offer !== null, 403, 'هذه المدة غير متاحة حالياً. اختر مدة ثانية.');
+            [$price, $days] = [(string) $offer['price'], (int) $offer['duration_days']];
+        }
+        $original = $this->halalas($price);
         abort_unless($original >= FamilySubscriptionCouponService::MIN_CHARGE_HALALAS
-            && $plan->duration_days >= 1 && $plan->duration_days <= 3650, 422);
+            && $days >= 1 && $days <= 3650, 422);
         $couponCode = FamilySubscriptionCouponService::normalize($couponCode);
         // Validates the coupon first, so a wrong code never opens a payment attempt.
         $coupons = $this->couponsFor($code);
         $preview = $coupons->quote($couponCode, $plan, $family, $original);
+        // A fixed amount is sized for the monthly price: on a day or a week it would make them free.
+        abort_if($period !== 'month' && $preview['coupon'] && $preview['coupon']->discount_type !== 'percentage', 422,
+            'هذا الكود للاشتراك الشهري.');
         // The price the buyer agreed to on screen. If it changed meanwhile, ask again instead of charging.
         abort_if($expectedFinalHalalas !== null && $expectedFinalHalalas !== $preview['final_halalas'], 409,
             'تغيّر السعر. راجع المبلغ الجديد ووافق عليه من جديد.');
@@ -109,7 +121,7 @@ class FamilyStorePurchaseService
         }
         $mode = $free ? 'coupon' : $this->modes->currentMode();
 
-        $purchase = DB::transaction(function () use ($family, $userId, $plan, $original, $mode, $couponCode, $coupons, $expectedFinalHalalas): FamilyStorePurchase {
+        $purchase = DB::transaction(function () use ($family, $userId, $plan, $original, $days, $mode, $couponCode, $coupons, $expectedFinalHalalas): FamilyStorePurchase {
             ProductiveFamily::query()->whereKey($family->id)->lockForUpdate()->firstOrFail();
             $quote = $coupons->quote($couponCode, $plan, $family, $original, true);
             abort_if($expectedFinalHalalas !== null && $expectedFinalHalalas !== $quote['final_halalas'], 409,
@@ -124,6 +136,7 @@ class FamilyStorePurchaseService
                 ->whereIn('status', ['pending', 'unknown'])->latest('id')->lockForUpdate()->first();
             if ($previous && $previous->expires_at->isFuture() && $previous->status === 'pending'
                 && $previous->plan_code === $plan->code && $previous->amount_halalas === $quote['final_halalas']
+                && $previous->duration_days === $days
                 && $previous->mode === $mode && (string) $previous->coupon_code === $quotedCode) {
                 return $previous;
             }
@@ -143,7 +156,7 @@ class FamilyStorePurchaseService
                 'coupon_id' => $partnerPlan ? null : $quote['coupon']?->id,
                 'partner_coupon_id' => $partnerPlan ? $quote['coupon']?->id : null,
                 'coupon_code' => $quote['coupon']?->code,
-                'duration_days' => $plan->duration_days,
+                'duration_days' => $days,
                 'currency' => 'SAR',
                 'mode' => $mode,
                 'status' => 'pending',

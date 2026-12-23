@@ -76,7 +76,7 @@
     <thead><tr><th width="46%">البيان</th><th width="30%">فترة الاشتراك</th><th width="24%" class="num">المبلغ (ر.س)</th></tr></thead>
     <tbody>
         <tr>
-            <td>{{ $planName }} — متجر {{ $receipt['store_name'] }}<br><span class="muted">{{ $receipt['duration_days'] }} يوم</span></td>
+            <td>{{ $planName }} — متجر {{ $receipt['store_name'] }}<br><span class="muted">{{ $receipt['plan_code'] === 'cashier_pro' ? \App\Services\App\CashierZadService::periodLabel((int) $receipt['duration_days']) : $receipt['duration_days'].' يوم' }}</span></td>
             <td>{{ $starts?->format('Y/m/d h:i A') }}<br><span class="muted">حتى {{ $ends?->format('Y/m/d h:i A') }}</span></td>
             <td class="num">{{ $sar($original) }}</td>
         </tr>

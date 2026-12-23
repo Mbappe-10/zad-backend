@@ -246,4 +246,106 @@ class CashierZadTest extends TestCase
         $this->getJson('/api/v1/app/productive-family/storefront')->assertJsonPath('tax.enabled', false);
         $this->sale(['vat' => true])->assertStatus(422);
     }
+
+    /** Moyasar says the given purchase was paid exactly as asked. */
+    private function paid(FamilyStorePurchase $p): void
+    {
+        Http::fake(['api.moyasar.com/v1/payments/*' => function ($request) {
+            $p = FamilyStorePurchase::query()->where('given_id', basename($request->url()))->firstOrFail();
+
+            return Http::response(['id' => $p->given_id, 'status' => 'paid', 'amount' => $p->amount_halalas, 'currency' => 'SAR',
+                'metadata' => ['family_store_purchase_id' => (string) $p->id,
+                    'productive_family_id' => (string) $p->productive_family_id, 'environment' => 'sandbox']]);
+        }]);
+        $this->postJson('/api/v1/app/productive-family/storefront/purchases/'.$p->id.'/verify')
+            ->assertOk()->assertJsonPath('data.status', 'paid');
+    }
+
+    private function buy(array $data = []): \Illuminate\Testing\TestResponse
+    {
+        return $this->postJson('/api/v1/app/productive-family/storefront/purchases', ['plan' => 'cashier_pro'] + $data);
+    }
+
+    public function test_a_day_costs_its_own_price_and_opens_the_cashier_for_exactly_24_hours(): void
+    {
+        $this->sellingOn();
+        $this->freezeSecond();
+        $this->getJson('/api/v1/app/family/cashier')->assertJsonPath('data.periods.*.key', ['month', 'week', 'day'])
+            ->assertJsonPath('data.periods.1.price', '19.00')->assertJsonPath('data.periods.2.price', '4.80');
+        $this->buy(['period' => 'day', 'expected_final_halalas' => 480])->assertCreated()
+            ->assertJsonPath('data.amount_halalas', 480)->assertJsonPath('data.duration_days', 1)
+            ->assertJsonPath('data.payment_config.amount_halalas', 480);
+        $this->getJson('/api/v1/app/family/cashier')->assertJsonPath('data.tier', 'none');
+        $this->paid(FamilyStorePurchase::query()->firstOrFail());
+
+        $grant = FamilyCashierGrant::query()->sole();
+        $this->assertSame(86400, (int) $grant->starts_at->diffInSeconds($grant->ends_at));
+        $this->assertSame(1, FamilyStorePurchase::query()->sole()->receipt_snapshot['duration_days']);
+        $this->travel(86399)->seconds();
+        $this->getJson('/api/v1/app/family/cashier')->assertJsonPath('data.tier', 'pro');
+        $this->travel(2)->seconds();
+        $this->getJson('/api/v1/app/family/cashier')->assertJsonPath('data.tier', 'none');
+        // The shop's products and sales stay; another day opens it again.
+        $this->buy(['period' => 'day'])->assertCreated();
+    }
+
+    public function test_a_week_lasts_seven_days_and_is_added_after_time_already_paid(): void
+    {
+        $this->sellingOn();
+        $this->freezeSecond();
+        $this->buy(['period' => 'day'])->assertCreated();
+        $this->paid(FamilyStorePurchase::query()->latest('id')->firstOrFail());
+        $this->buy(['period' => 'week'])->assertCreated()->assertJsonPath('data.amount_halalas', 1900);
+        $week = FamilyStorePurchase::query()->latest('id')->firstOrFail();
+        $this->paid($week);
+        [$day, $grant] = FamilyCashierGrant::query()->orderBy('id')->get()->all();
+        $this->assertTrue($grant->starts_at->equalTo($day->ends_at));
+        $this->assertSame(7 * 86400, (int) $grant->starts_at->diffInSeconds($grant->ends_at));
+        // The same payment checked again never adds time twice.
+        $this->postJson('/api/v1/app/productive-family/storefront/purchases/'.$week->id.'/verify')->assertOk();
+        $this->assertSame(2, FamilyCashierGrant::query()->count());
+    }
+
+    public function test_owner_edits_day_and_week_prices_and_a_changed_or_closed_period_is_never_charged(): void
+    {
+        $this->sellingOn();
+        Sanctum::actingAs($this->owner());
+        $this->getJson('/api/admin/cashier-zad/settings')->assertJsonPath('data.periods.week.price', '19.00')
+            ->assertJsonPath('data.periods.day.enabled', true);
+        $this->patchJson('/api/admin/cashier-zad/settings', ['price' => 59, 'periods' => ['week' => ['price' => 19.5], 'day' => ['enabled' => false]]])
+            ->assertOk()->assertJsonPath('data.price', '59.00')->assertJsonPath('data.periods.week.price', '19.50')
+            ->assertJsonPath('data.periods.week.enabled', true)->assertJsonPath('data.periods.day.price', '4.80')
+            ->assertJsonPath('data.periods.day.enabled', false);
+        $this->patchJson('/api/admin/cashier-zad/settings', ['periods' => ['day' => ['price' => 0.5]]])->assertUnprocessable();
+        $this->patchJson('/api/admin/cashier-zad/settings', ['periods' => ['year' => ['price' => 5]]])->assertUnprocessable();
+
+        Sanctum::actingAs($this->member);
+        $this->getJson('/api/v1/app/cashier-account/offer')->assertOk()->assertJsonPath('data.periods.*.key', ['month', 'week']);
+        $this->buy(['period' => 'day'])->assertForbidden();
+        $this->buy(['period' => 'week', 'expected_final_halalas' => 1900])->assertStatus(409);
+        $this->assertSame(0, FamilyStorePurchase::query()->count());
+        $this->buy(['period' => 'week', 'expected_final_halalas' => 1950])->assertCreated();
+        // An app that does not know the periods still buys the month at the month's price.
+        $this->buy()->assertCreated()->assertJsonPath('data.amount_halalas', 5900)->assertJsonPath('data.duration_days', 30);
+        // Same price, other length: never the same attempt.
+        \App\Models\FamilyStorePlan::query()->where('code', 'cashier_pro')->update(['price' => 19.5]);
+        $this->buy()->assertCreated()->assertJsonPath('data.duration_days', 30);
+        $this->buy(['period' => 'week'])->assertCreated()->assertJsonPath('data.duration_days', 7);
+        // Store plans and the partner plan are not sold by the day.
+        $this->postJson('/api/v1/app/productive-family/storefront/purchases', ['plan' => 'gold', 'period' => 'day'])->assertStatus(422);
+    }
+
+    public function test_a_fixed_coupon_is_for_the_month_and_a_percentage_works_on_a_day(): void
+    {
+        Http::fake();
+        $this->sellingOn();
+        foreach ([['TEN', 'fixed', 10], ['HALF', 'percentage', 50]] as [$code, $type, $value]) {
+            \App\Models\FamilySubscriptionCoupon::query()->create(['code' => $code, 'discount_type' => $type, 'discount_value' => $value,
+                'per_family_limit' => 0, 'is_active' => true, 'plan_codes' => ['cashier_pro']]);
+        }
+        $this->buy(['period' => 'day', 'coupon' => 'TEN'])->assertStatus(422);
+        $this->assertSame(0, FamilyStorePurchase::query()->count());
+        $this->buy(['period' => 'day', 'coupon' => 'HALF'])->assertCreated()->assertJsonPath('data.amount_halalas', 240);
+        $this->buy(['coupon' => 'TEN'])->assertCreated()->assertJsonPath('data.amount_halalas', 900);
+    }
 }

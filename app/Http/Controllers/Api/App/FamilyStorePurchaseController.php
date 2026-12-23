@@ -27,9 +27,10 @@ class FamilyStorePurchaseController extends Controller
             'plan' => ['required', 'in:silver,gold,cashier_pro,partner'],
             'coupon' => ['sometimes', 'nullable', 'string', 'max:40'],
             'expected_final_halalas' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000000'],
+            'period' => ['sometimes', 'in:month,week,day'],
         ]);
         $purchase = $this->purchases->start($family, $request->user()->id, $data['plan'], $data['coupon'] ?? null,
-            isset($data['expected_final_halalas']) ? (int) $data['expected_final_halalas'] : null);
+            isset($data['expected_final_halalas']) ? (int) $data['expected_final_halalas'] : null, $data['period'] ?? 'month');
 
         return response()->json(['data' => $this->summary($purchase)], $purchase->wasRecentlyCreated ? 201 : 200);
     }
@@ -182,6 +183,7 @@ class FamilyStorePurchaseController extends Controller
         return [
             'id' => $purchase->id,
             'plan' => $purchase->plan_code,
+            'duration_days' => $purchase->duration_days,
             'amount_halalas' => $purchase->amount_halalas,
             'original_amount_halalas' => $purchase->original_amount_halalas ?? $purchase->amount_halalas,
             'discount_halalas' => (int) $purchase->discount_halalas,

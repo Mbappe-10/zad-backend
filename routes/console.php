@@ -61,6 +61,12 @@ Schedule::command('order-chat:purge-expired')
         storage_path('logs/order-chat-retention.log'),
     );
 
+// «على كيفك»: photos, voice notes and chat text go with the same retention days as order chats.
+Schedule::command('custom-requests:purge-expired')
+    ->dailyAt('03:30')
+    ->timezone(config('app.timezone'))
+    ->withoutOverlapping(30);
+
 Schedule::command('order-settlement:release-due')
     ->everyTenMinutes()
     ->withoutOverlapping(30)

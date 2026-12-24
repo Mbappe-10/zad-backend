@@ -45,11 +45,10 @@ class CustomRequestController extends Controller
     public function store(Request $request): JsonResponse
     {
         $guest = $this->guest($request);
-        $voiceMax = (int) $this->service->settings()['voice_max_seconds'];
         $data = $request->validate([
-            'description' => ['required_without:voice', 'nullable', 'string', 'max:1000'],
-            'voice' => ['nullable', 'file', 'max:2048', 'mimetypes:audio/webm,audio/ogg,audio/mpeg,audio/mp4,audio/x-m4a,audio/aac,audio/wav,audio/x-wav,video/webm,video/mp4,application/octet-stream'],
-            'voice_seconds' => ['nullable', 'integer', 'min:1', 'max:'.$voiceMax],
+            'description' => ['required', 'string', 'max:1000'],
+            // Speech is written down in the app; audio never reaches a family (it could carry a phone number).
+            'voice' => ['prohibited'],
             'image' => ['nullable', 'file', 'image', 'max:6144'],
             'delivery_at' => ['required', 'date'],
             'budget_min' => ['required', 'numeric', 'min:1', 'max:100000'],
@@ -61,12 +60,12 @@ class CustomRequestController extends Controller
             'city_id' => ['nullable', 'integer', 'exists:cities,id'],
             'store_id' => ['nullable', 'integer', 'exists:stores,id'],
         ], [
-            'description.required_without' => 'اكتب أو سجّل وش خاطرك تاكل.',
+            'description.required' => 'اكتب أو قل بصوتك وش خاطرك تاكل.',
+            'voice.prohibited' => CustomRequestService::VOICE_AS_TEXT,
             'contact_phone.regex' => 'اكتب رقم جوال سعودي يبدأ بـ 05.',
         ]);
-        $data['description'] = trim((string) ($data['description'] ?? '')) ?: '🎙 طلب برسالة صوتية';
 
-        $created = $this->service->create($guest->id, $request->user()?->id, $data, $request->file('voice'), $request->file('image'));
+        $created = $this->service->create($guest->id, $request->user()?->id, $data, $request->file('image'));
 
         return response()->json(['message' => 'وصل طلبك للأسر.', 'data' => $this->service->customerPayload($created)], 201);
     }

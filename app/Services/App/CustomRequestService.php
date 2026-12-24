@@ -51,6 +51,8 @@ class CustomRequestService
         'over_budget_warn_percent' => 50,
     ];
 
+    public const VOICE_AS_TEXT = 'صوتك صار ينكتب قدامك بدل ما ينرسل. حدّث الصفحة وجرّب مرة ثانية.';
+
     public const STORE_DEFAULTS = [
         'enabled' => true,
         'open_requests' => true,
@@ -102,8 +104,8 @@ class CustomRequestService
 
     // ───────────────────────── customer ─────────────────────────
 
-    /** @param array{description:string,delivery_at:string,budget_min:numeric,budget_max:numeric,contact_phone:string,latitude:numeric,longitude:numeric,address?:array,city_id?:int|null,store_id?:int|null,voice_seconds?:int|null} $data */
-    public function create(string $guestSessionId, ?int $userId, array $data, ?UploadedFile $voice, ?UploadedFile $image): CustomRequest
+    /** @param array{description:string,delivery_at:string,budget_min:numeric,budget_max:numeric,contact_phone:string,latitude:numeric,longitude:numeric,address?:array,city_id?:int|null,store_id?:int|null} $data */
+    public function create(string $guestSessionId, ?int $userId, array $data, ?UploadedFile $image): CustomRequest
     {
         $settings = $this->settings();
         if (! $settings['enabled']) {
@@ -137,18 +139,15 @@ class CustomRequestService
                 : 'ما فيه أسر قريبة متاحة لطلبك الحين. جرّب موعد ثاني أو ميزانية أعلى.']]);
         }
 
-        $voiceUrl = $voice ? $this->storeFile($voice, 'custom-voice') : null;
         $imageUrl = $image ? $this->storeFile($image, 'custom-images') : null;
 
-        return DB::transaction(function () use ($guestSessionId, $userId, $data, $deliveryAt, $min, $max, $lat, $lng, $stores, $voiceUrl, $imageUrl, $settings): CustomRequest {
+        return DB::transaction(function () use ($guestSessionId, $userId, $data, $deliveryAt, $min, $max, $lat, $lng, $stores, $imageUrl, $settings): CustomRequest {
             $request = CustomRequest::query()->create([
                 'number' => $this->number(),
                 'guest_session_id' => $guestSessionId,
                 'user_id' => $userId,
                 'contact_phone' => $data['contact_phone'],
                 'description' => $this->mask(trim((string) $data['description'])),
-                'voice_url' => $voiceUrl,
-                'voice_seconds' => $voiceUrl ? (int) ($data['voice_seconds'] ?? 0) ?: null : null,
                 'image_url' => $imageUrl,
                 'delivery_at' => $deliveryAt->utc(),
                 'budget_min' => $min,
@@ -382,6 +381,10 @@ class CustomRequestService
 
     public function message(CustomRequest $request, int $storeId, string $role, ?string $body, ?UploadedFile $voice, ?int $voiceSeconds, ?int $userId): CustomMessage
     {
+        // The customer's voice is written down in the app: audio could carry a phone number nobody can hide.
+        if ($role === 'customer' && $voice !== null) {
+            throw ValidationException::withMessages(['voice' => [self::VOICE_AS_TEXT]]);
+        }
         $this->refreshState($request);
         $participant = $this->participant($request, $storeId);
         if (! $this->chatOpen($request, $participant)) {
@@ -426,7 +429,54 @@ class CustomRequestService
         $digits = preg_replace('~(https?://\S+|www\.\S+|\b\S+\.(com|net|org|sa|me|ly|link)\b\S*)~iu', '••••', $digits) ?? $digits;
         $digits = preg_replace('/(واتس\s*اب|واتساب|واتس|وتساب|whats\s*app|wa\.me|سناب|snap|تلقرام|تيليجرام|telegram|انستا|instagram)/iu', '••••', $digits) ?? $digits;
 
-        return $digits;
+        return $this->maskSpokenNumbers($digits);
+    }
+
+    /**
+     * Speech-to-text may write a phone number as words («صفر خمسة خمسة…») or in scattered digits, so a
+     * run of number tokens as long as a phone number is hidden too. Prices, dates and «لـ 12 شخص» stay.
+     */
+    private function maskSpokenNumbers(string $text): string
+    {
+        $word = '/^و?(?:صفر|زيرو|واحد|واحده|وحده|اثنين|اثنان|ثنين|اتنين|تنين|(?:ثلاث|تلات|اربع|خمس|ست|سبع|ثمان|تمان|تسع|عشر)(?:ه|يه|ي)?|عشرين|(?:ثلاث|تلات|اربع|خمس|ست|سبع|ثمان|تمان|تسع)ين|(?:ثلاث|تلات|اربع|خمس|ست|سبع|ثمان|تمان|تسع)?(?:ميه|مئه|مائه)|ميتين|مئتين|zero|one|two|three|four|five|six|seven|eight|nine)$/iu';
+        $out = [];
+        $run = [];
+        $count = 0;
+        $words = 0;
+        $flush = function () use (&$out, &$run, &$count, &$words): void {
+            if ($count >= ($words > 0 ? 7 : 9)) {
+                $out[] = '••••••';
+                $tail = end($run);
+                $out[] = is_string($tail) && trim($tail) === '' ? $tail : '';
+            } else {
+                array_push($out, ...$run);
+            }
+            $run = [];
+            $count = $words = 0;
+        };
+        foreach (preg_split('/(\s+)/u', $text, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$text] as $token) {
+            if (trim($token) === '') {
+                $run === [] ? $out[] = $token : $run[] = $token;
+
+                continue;
+            }
+            $bare = strtr(preg_replace('/[\-.,،_()+*]+/u', '', $token) ?? $token, ['أ' => 'ا', 'إ' => 'ا', 'آ' => 'ا', 'ة' => 'ه']);
+            if (ctype_digit($bare) && ! preg_match('/^\d+\.\d{1,2}$/', $token)) {
+                $count += strlen($bare);
+            } elseif (preg_match($word, $bare)) {
+                $count++;
+                $words++;
+            } elseif ($run === [] || $bare !== 'و') {
+                $flush();
+                $out[] = $token;
+
+                continue;
+            }
+            $run[] = $token;
+        }
+        $flush();
+
+        return implode('', $out);
     }
 
     // ───────────────────────── reads ─────────────────────────
@@ -727,7 +777,11 @@ class CustomRequestService
 
     private function storeFile(UploadedFile $file, string $folder): string
     {
-        $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'bin');
+        // Photos: the real type, not the name. An iPhone may send PNG bytes named «IMG.heic»,
+        // and that name would be stored as a raw file no browser can show.
+        $ext = strtolower($folder === 'custom-images'
+            ? ($file->extension() ?: 'jpg')
+            : ($file->getClientOriginalExtension() ?: $file->extension() ?: 'bin'));
         $name = Str::uuid()->toString().'.'.$ext;
         $path = Storage::disk('public')->putFileAs($folder.'/'.now()->format('Y-m'), $file, $name);
         if (! is_string($path) || $path === '') {

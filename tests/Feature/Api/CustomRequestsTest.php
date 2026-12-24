@@ -158,18 +158,32 @@ class CustomRequestsTest extends TestCase
         $this->postJson("/api/v1/app/family/custom-requests/{$id}/offer", ['price' => 100])->assertUnprocessable();
     }
 
-    public function test_a_voice_request_is_accepted_without_text(): void
+    public function test_customer_audio_never_reaches_a_family_and_spoken_numbers_are_hidden(): void
     {
         Storage::fake('public');
-        $this->family('VOICE', 21.4300, 39.8300);
+        [$store] = $this->family('VOICE', 21.4300, 39.8300);
         $this->asGuest();
-        $created = $this->request([
-            'description' => null,
-            'voice' => UploadedFile::fake()->create('voice.webm', 80, 'audio/webm'),
-            'voice_seconds' => 12,
-        ])->assertCreated();
-        $this->assertNotNull($created->json('data.voice_url'));
-        $this->assertSame(12, $created->json('data.voice_seconds'));
+        $audio = fn () => UploadedFile::fake()->create('voice.webm', 80, 'audio/webm');
+        $this->request(['voice' => $audio()])->assertUnprocessable()->assertJsonValidationErrors(['voice']);
+
+        $created = $this->request(['description' => 'أبي كبسة تكفي 12 شخص رقمي صفر خمسة خمسة واحد اثنين ثلاثة أربعة خمسة ستة سبعة وبدون بصل'])->assertCreated();
+        $this->assertSame('أبي كبسة تكفي 12 شخص رقمي •••••• وبدون بصل', $created->json('data.description'));
+
+        $id = $created->json('data.id');
+        $this->withHeaders($this->headers)->post("/api/v1/app/custom-requests/{$id}/threads/{$store->id}/messages", ['voice' => $audio(), 'voice_seconds' => 5], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors(['voice']);
+        $this->assertSame([], Storage::disk('public')->allFiles());
+    }
+
+    public function test_the_mask_hides_phone_numbers_and_keeps_quantities_prices_and_dates(): void
+    {
+        $mask = fn (string $t): string => app(\App\Services\App\CustomRequestService::class)->mask($t);
+        foreach (['0 5 5 1 2 3 4 5 6 7', '055.123.4567', '055 صفر خمسة 1234', 'صفر خمسة وخمسين مية وثلاثة وعشرين أربعة وخمسين'] as $phone) {
+            $this->assertSame('كلمني ••••••', trim($mask('كلمني '.$phone)), $phone);
+        }
+        foreach (['كيكة لـ 25 شخص يوم 25/12 الساعة 8:30', 'من 150.00 إلى 200.00 ريال', 'خمسة صحون كبسة وثلاثة سلطات وعشرة خبز', 'أربعين حبة ورق عنب'] as $fine) {
+            $this->assertSame($fine, $mask($fine));
+        }
     }
 
     public function test_the_admin_sees_the_timeline_adds_and_replaces_families_and_changes_settings(): void
@@ -259,5 +273,64 @@ class CustomRequestsTest extends TestCase
     {
         auth()->forgetGuards();
         $this->app['auth']->forgetGuards();
+    }
+
+    public function test_the_photo_reaches_the_family_and_the_admin_even_with_an_iphone_name(): void
+    {
+        Storage::fake('public');
+        [, $user] = $this->family('PHOTO', 21.4300, 39.8300);
+        $this->asGuest();
+        $png = UploadedFile::fake()->image('idea.png', 40, 40);
+        $created = $this->request(['image' => new UploadedFile($png->getPathname(), 'IMG_6057.heic', 'image/png', null, true)])->assertCreated();
+        $url = $created->json('data.image_url');
+        $this->assertStringEndsWith('.png', $url);
+
+        Sanctum::actingAs($user);
+        $id = $created->json('data.id');
+        $this->getJson('/api/v1/app/family/custom-requests')->assertOk()->assertJsonPath('data.0.id', $id)->assertJsonPath('data.0.image_url', $url);
+    }
+
+    public function test_photo_voice_and_chat_are_deleted_after_delivery_and_the_deal_stays(): void
+    {
+        Storage::fake('public');
+        [$store, $user] = $this->family('PURGE', 21.4300, 39.8300);
+        $this->asGuest();
+        $id = $this->request([
+            'image' => UploadedFile::fake()->image('idea.jpg', 40, 40),
+        ])->assertCreated()->json('data.id');
+        // A voice note recorded before customers' speech became text.
+        Storage::disk('public')->put('custom-voice/2026-12/0b0f8a52-7d3c-4c55-9d53-0f4f2f0c9a11.webm', 'old');
+        CustomRequest::query()->findOrFail($id)->forceFill(['voice_url' => Storage::disk('public')->url('custom-voice/2026-12/0b0f8a52-7d3c-4c55-9d53-0f4f2f0c9a11.webm'), 'voice_seconds' => 5])->save();
+        $this->withHeaders($this->headers)->post("/api/v1/app/custom-requests/{$id}/threads/{$store->id}/messages", ['body' => 'بدون مكسرات'], ['Accept' => 'application/json'])->assertSuccessful();
+        Sanctum::actingAs($user);
+        $offer = $this->postJson("/api/v1/app/family/custom-requests/{$id}/offer", ['price' => 170])->assertOk()->json('data.offer.id');
+        $this->asGuestAgain();
+        $this->withHeaders($this->headers)->postJson("/api/v1/app/custom-requests/{$id}/offers/{$offer}/accept")->assertSuccessful();
+        $this->assertCount(2, Storage::disk('public')->allFiles());
+
+        // Paid and still on its way: nothing goes, however old it is.
+        $order = CustomRequest::query()->findOrFail($id)->order;
+        $order->forceFill(['payment_status' => Order::PAYMENT_PAID, 'status' => Order::STATUS_PREPARING])->save();
+        $this->travel(30)->days();
+        $this->artisan('custom-requests:purge-expired')->assertSuccessful();
+        $this->assertCount(2, Storage::disk('public')->allFiles());
+
+        // Delivered: kept for the retention days, then the files and the chat go.
+        $order->refresh()->forceFill(['status' => Order::STATUS_DELIVERED, 'delivered_at' => now()])->save();
+        $this->travel(2)->days();
+        $this->artisan('custom-requests:purge-expired')->assertSuccessful();
+        $this->assertCount(2, Storage::disk('public')->allFiles());
+        $this->travel(10)->days();
+        $this->artisan('custom-requests:purge-expired')->assertSuccessful();
+
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $request = CustomRequest::query()->findOrFail($id);
+        $this->assertNull($request->image_url);
+        $this->assertNull($request->voice_url);
+        $kinds = $request->messages()->pluck('kind');
+        $this->assertFalse($kinds->contains('text'));
+        $this->assertTrue($kinds->contains('offer'));
+        $this->assertSame(170.0, (float) $request->offers()->firstOrFail()->price);
+        $this->assertSame(170.0, (float) $order->refresh()->subtotal);
     }
 }

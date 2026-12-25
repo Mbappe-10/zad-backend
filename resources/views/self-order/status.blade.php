@@ -46,6 +46,7 @@
   <a class="btn" href="{{ $menuUrl }}">طلب جديد</a>
 </div>
 @include('pager._alarm')
+@include('pager._review')
 <script>
 (function(){
   var texts={
@@ -88,7 +89,7 @@
   document.addEventListener('pointerdown', arm, {once:true});
   document.getElementById('arm').onclick=arm;
   function hush(){ hushed=true; ZadAlarm.stop(); document.getElementById('stop').style.display='none'; }
-  document.getElementById('stop').onclick=function(e){ e.stopPropagation(); hush(); };
+  document.getElementById('stop').onclick=function(e){ e.stopPropagation(); hush(); if(window.ZadReview) ZadReview.show(); };
   document.addEventListener('visibilitychange', async function(){
     if(document.visibilityState!=='visible') return;
     if(armed&&'wakeLock' in navigator){ try{ wake=await navigator.wakeLock.request('screen'); }catch(e){} }
@@ -96,7 +97,7 @@
   });
   function apply(d){
     status=d.status; eta=d.eta_at||null; ready=!!d.ready;
-    if(d.collected){ hush(); document.body.className=''; show('paid'); document.getElementById('state').textContent='تم الاستلام — بالعافية'; return true; }
+    if(d.collected){ hush(); document.body.className=''; show('paid'); document.getElementById('state').textContent='تم الاستلام — بالعافية'; if(window.ZadReview) ZadReview.show(); return true; }
     if(ready){ ring(); return false; }
     show(status); return ['cancelled','expired'].indexOf(status)>=0;
   }

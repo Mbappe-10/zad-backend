@@ -117,6 +117,24 @@ class CashierGrowthController extends Controller
         ]);
     }
 
+    /** «تقييمات قوقل» (owner): the shop's Google review link and what its customers said. */
+    public function reviews(Request $request): JsonResponse
+    {
+        $store = $this->store($request, null, true);
+        $reviews = app(\App\Services\App\CashierReviewService::class);
+        abort_unless($reviews->available($store), 403, 'هذي الميزة غير متاحة لحسابك.');
+        $message = null;
+        if ($request->isMethod('put')) {
+            $url = trim((string) ($request->validate(['url' => ['present', 'nullable', 'string', 'max:500']])['url'] ?? ''));
+            $clean = $url === '' ? null : \App\Services\App\CashierReviewService::cleanUrl($url);
+            abort_if($url !== '' && $clean === null, 422, 'هذا مو رابط قوقل ماب. انسخه من ملف محلك في قوقل وألصقه هنا.');
+            $reviews->save($store, $clean);
+            $message = $clean ? 'تم الحفظ. يظهر لكل عميل بعد ما يستلم طلبه.' : 'تم إيقاف طلب التقييم.';
+        }
+
+        return response()->json(['message' => $message, 'data' => $reviews->settings($store->refresh())]);
+    }
+
     public function attendance(Request $request): JsonResponse
     {
         $store = $this->store($request, 'reports');

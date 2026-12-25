@@ -7,6 +7,7 @@ use App\Models\SaleReceipt;
 use App\Models\Store;
 use App\Services\App\CashierGrowthService;
 use App\Services\App\CashierPagerService;
+use App\Services\App\CashierReviewService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -35,6 +36,7 @@ class PublicPagerController extends Controller
             'logo' => $store ? $this->pager->storeLogo($store) : null,
             'receiptUrl' => url('/r/'.$token),
             'tone' => $this->pager->tone($store),
+            'review' => app(CashierReviewService::class)->page($store, $token, (array) $r->items),
         ])->header('X-Robots-Tag', 'noindex');
     }
 
@@ -56,6 +58,15 @@ class PublicPagerController extends Controller
         return response()->json(['data' => [
             'status' => $r->order_status, 'order_no' => $r->order_no, 'ready_at' => $r->order_ready_at ? \Illuminate\Support\Carbon::parse($r->order_ready_at)->toISOString() : null,
         ]])->header('Cache-Control', 'no-store');
+    }
+
+    /** The customer's stars for his order, and whether he opened Google. */
+    public function review(Request $request, string $token): JsonResponse
+    {
+        $data = $request->validate(['stars' => ['required_without:google', 'integer', 'between:1,5'], 'google' => ['sometimes', 'accepted']]);
+        app(CashierReviewService::class)->record($token, $data['stars'] ?? null, isset($data['google']));
+
+        return response()->json(['message' => 'شكراً لك، وصل تقييمك.']);
     }
 
     public function card(string $token): Response

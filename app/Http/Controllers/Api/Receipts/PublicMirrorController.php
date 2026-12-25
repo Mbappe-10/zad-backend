@@ -36,6 +36,7 @@ class PublicMirrorController extends Controller
             'stationName' => (string) $station->name,
             'logo' => $pager->storeLogo($store),
             'tone' => $pager->tone($store),
+            'review' => app(\App\Services\App\CashierReviewService::class)->page($store),
         ])->header('X-Robots-Tag', 'noindex')->header('Cache-Control', 'no-store');
     }
 

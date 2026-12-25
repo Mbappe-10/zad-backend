@@ -70,6 +70,8 @@
   @keyframes shake{25%{transform:rotate(-14deg)}75%{transform:rotate(14deg)}}
   .ring b{font-size:28px;margin-top:8px} .ring .n{font-size:96px;font-weight:900;line-height:1.1}
   .ring button{margin-top:20px;border:0;border-radius:18px;padding:16px 26px;background:#fff;color:var(--g);font:900 18px inherit;font-family:inherit}
+  .dn{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:24px} .dn button{border:1px solid rgba(255,255,255,.35);background:none;color:#fff;border-radius:14px;padding:12px 16px;font:800 14px inherit;font-family:inherit}
+  .more{margin:4px 16px 26px;border:0;border-radius:16px;padding:16px;background:var(--o);color:#fff;font:900 16px inherit;font-family:inherit}
   .msg{align-items:center;justify-content:center;text-align:center;padding:30px}
   .msg h2{font-size:21px;margin-bottom:8px} .msg p{color:var(--mut);line-height:1.8}
 </style>
@@ -106,7 +108,19 @@
   <div class="pane" id="pReceipt"><div class="card" id="rc"></div></div>
   <div class="pane" id="pLoyal"><div class="card loy" id="ly"></div></div>
   <div class="pane" id="pNext"><div class="card" style="text-align:center"><b style="font-size:17px">المرة الجاية اطلب من جوالك</b><p style="color:var(--mut);margin:8px 0;line-height:1.8">اختر من المنيو وأنت داخل، وادفع عند الكاشير برقم طلبك. بدون طابور.</p><a class="btn o" id="selfLink" href="#">افتح المنيو</a></div></div>
+  @if($orderEnds)<button class="more" id="more" type="button">طلب جديد؟ اعرض طلبي</button>@endif
 </div>
+
+@if($orderEnds)
+<div class="v intro" id="vDone">
+  <div class="lg">@if($logo)<img src="{{ $logo }}" alt="">@else{{ mb_substr($storeName, 0, 1) }}@endif</div>
+  <h1>بالعافية عليك 🧡</h1>
+  <p id="doneP"></p>
+  <button class="big" id="next" type="button">اعرض طلبي</button>
+  <div class="fine">عندك طلب جديد؟ اضغط الزر، وكل منتج يضيفه الكاشير يطلع لك هنا مباشرة.</div>
+  <div class="dn" id="doneL"></div>
+</div>
+@endif
 
 <div class="v msg" id="vMsg"><div><h2 id="msgT"></h2><p id="msgP"></p><button class="big" id="again" type="button">اعرض طلبي من جديد</button></div></div>
 
@@ -116,7 +130,7 @@
 @include('pager._review')
 <script>
 (function () {
-  var TOKEN = @json($token), TONE = @json($tone);
+  var TOKEN = @json($token), TONE = @json($tone), ENDS = @json($orderEnds);
   var API = '/api/v1/mirror/' + TOKEN;
   var KEY_NAME = 'zad_mirror_key';
   var key = null;
@@ -129,10 +143,10 @@
   var $ = function (id) { return document.getElementById(id); };
   var money = function (v) { return (Math.round(Number(v || 0) * 100) / 100).toFixed(2); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
-  function view(id) { ['vIntro', 'vLive', 'vPaid', 'vMsg'].forEach(function (v) { $(v).classList.toggle('on', v === id); }); }
+  function view(id) { ['vIntro', 'vLive', 'vPaid', 'vDone', 'vMsg'].forEach(function (v) { if ($(v)) $(v).classList.toggle('on', v === id); }); }
   function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, 1700); }
 
-  var prev = {}, timer = null, status = null, paidShown = false, pagerUrl = null, pagerTimer = null, hushed = false, rated = null;
+  var prev = {}, timer = null, status = null, paidShown = false, order = null, ringing = null, onLive = false;
 
   function renderCart(cart) {
     var lines = (cart && cart.lines) || [];
@@ -159,16 +173,18 @@
     ['pPager', 'pReceipt', 'pLoyal', 'pNext'].forEach(function (p) { $(p).classList.toggle('on', p === id); });
   }
 
-  function showPaid(r) {
-    if (paidShown) return; paidShown = true;
+  function showPaid(r, finished, first) {
+    if (paidShown) return; paidShown = true; order = null;
     $('paidHow').textContent = (r.method || '') + ' · ' + money(r.total) + ' ر.س' + (r.number ? ' · فاتورة ' + r.number : '');
     var tabs = [];
     if (r.order && r.order.no) {
       tabs.push(['pPager', '🔔 البيجر']);
-      $('ordNo').textContent = r.order.no; $('ringNo').textContent = r.order.no;
+      $('ordNo').textContent = r.order.no; $('armed').textContent = '● التنبيه شغّال';
       $('eta').textContent = r.order.eta ? 'جاهز خلال ~' + r.order.eta + ' دقائق' : 'نجهز طلبك';
-      pagerUrl = r.order.url ? r.order.url.replace(/\/?$/, '') + '/status' : null;
-      rated = r.order.url ? { token: r.order.url.replace(/\/?$/, '').split('/').pop(), item: (r.items || []).length === 1 ? r.items[0].name : null } : null;
+      if (r.order.url) {
+        var base = r.order.url.replace(/\/?$/, '');
+        order = { url: base + '/status', no: r.order.no, token: base.split('/').pop(), item: (r.items || []).length === 1 ? r.items[0].name : null };
+      }
     }
     tabs.push(['pReceipt', '🧾 الفاتورة']);
     if (r.loyalty) tabs.push(['pLoyal', '⭐ الولاء']);
@@ -191,28 +207,51 @@
       $('ly').innerHTML = h;
     }
     if (r.self_order_url) $('selfLink').href = r.self_order_url;
-    view('vPaid'); tab(tabs[0][0]);
-    if (pagerUrl) pollPager();
+    if ($('doneL')) {
+      $('doneP').textContent = r.order && r.order.no ? 'انتهى طلبك رقم ' + r.order.no + '.' : 'انتهى طلبك.';
+      $('doneL').innerHTML = tabs.filter(function (t) { return t[0] !== 'pPager'; }).map(function (t) { return '<button type="button" data-p="' + t[0] + '">' + t[1] + '</button>'; }).join('');
+      document.querySelectorAll('#doneL button').forEach(function (b) { b.onclick = function () { view('vPaid'); tab(b.getAttribute('data-p')); }; });
+    }
+    tab(tabs[0][0]);
+    // The order's life is over: collected at the counter, «استلمت» here, or nothing left to wait for.
+    if (ENDS && (order ? finished || ended(order) : first)) { view('vDone'); if (order) { ended(order, true); askReview(order); } return; }
+    view('vPaid');
+    if (order) follow(order);
   }
 
-  async function pollPager() {
-    clearTimeout(pagerTimer);
+  // This phone remembers the orders it finished, so scanning again starts fresh.
+  function ended(o, set) { try { var k = 'zad_done_' + o.token; if (set) localStorage.setItem(k, '1'); return localStorage.getItem(k) === '1'; } catch (e) { return false; } }
+  function askReview(o) { if (window.ZadReview) ZadReview.show(o); }
+
+  // One order until it is handed over. It keeps ringing even if the customer already started another one.
+  async function follow(o) {
     try {
-      var j = await (await fetch(pagerUrl, { cache: 'no-store' })).json();
+      var j = await (await fetch(o.url, { cache: 'no-store' })).json();
       var s = j.data && j.data.status;
-      if (s === 'ready' && !hushed && !$('ring').classList.contains('on')) { $('ring').classList.add('on'); ZadAlarm.ring(TONE); }
-      if (s === 'collected') { stopRing(); $('armed').textContent = 'تم الاستلام — بالعافية'; askReview(); return; }
+      if (o.over) return;
+      if (s === 'ready' && !o.hushed && !ringing) { ringing = o; $('ringNo').textContent = o.no; $('ring').classList.add('on'); ZadAlarm.ring(TONE); }
+      if (s === 'collected') { finish(o); return; }
     } catch (e) {}
-    pagerTimer = setTimeout(pollPager, document.hidden ? 5000 : 1500);
+    setTimeout(function () { follow(o); }, document.hidden ? 5000 : 1500);
   }
-  function stopRing() { hushed = true; ZadAlarm.stop(); $('ring').classList.remove('on'); }
-  function askReview() { if (window.ZadReview && rated) ZadReview.show(rated); }
-  $('got').onclick = function () { stopRing(); tab('pReceipt'); askReview(); };
+  function stopRing(o) { o.hushed = true; if (ringing !== o) return; ringing = null; ZadAlarm.stop(); $('ring').classList.remove('on'); }
+  function finish(o) {
+    stopRing(o);
+    if (!ENDS) { $('armed').textContent = 'تم الاستلام — بالعافية'; askReview(o); o.over = true; return; }
+    o.over = true; ended(o, true);
+    if (onLive || order !== o) { toast('بالعافية، انتهى طلبك رقم ' + o.no); return; }
+    view('vDone'); askReview(o);
+  }
+  $('got').onclick = function () {
+    var o = ringing; if (!o) return;
+    if (ENDS) { finish(o); return; }
+    stopRing(o); tab('pReceipt'); askReview(o);
+  };
 
-  function apply(d) {
-    status = d.status;
+  function apply(d, first) {
+    status = d.status; onLive = d.status === 'open';
     if (d.status === 'open') { view('vLive'); renderCart(d.cart); return true; }
-    if (d.status === 'paid') { showPaid(d.result || {}); return false; }
+    if (d.status === 'paid') { showPaid(d.result || {}, d.finished, first); return false; }
     if (d.status === 'released') { view('vMsg'); $('msgT').textContent = 'الكاشير انتقل لعميل ثاني'; $('msgP').textContent = 'لو هذا طلبك، اضغط تحت وامسح من جديد.'; return false; }
     if (d.status === 'expired') { view('vMsg'); $('msgT').textContent = 'انتهت هذي الصفحة'; $('msgP').textContent = 'فاتورتك محفوظة في رابطها. للطلب الجديد اضغط تحت.'; return false; }
     view('vIntro'); return false;
@@ -230,19 +269,20 @@
     try {
       var r = await fetch(API + '/join', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ key: key }) });
       var j = await r.json();
-      paidShown = false; hushed = false; rated = null; prev = {}; if (window.ZadReview) ZadReview.reset();
+      paidShown = false; prev = {};
       if (apply(j.data || {})) { toast('متصل بـ{{ $stationName }} ✓'); poll(); }
     } catch (e) { toast('تعذر الاتصال، جرّب مرة ثانية'); }
   }
   $('go').onclick = join;
   $('again').onclick = join;
+  if ($('next')) { $('next').onclick = join; $('more').onclick = join; }
   // A phone already joined (a refresh): show its order straight away; any tap re-arms the sound.
   document.addEventListener('pointerdown', function () { ZadAlarm.unlock(TONE); }, { once: true });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && status === 'open') poll(); });
   (async function () {
     try {
       var j = await (await fetch(API + '/state?key=' + key, { cache: 'no-store' })).json();
-      if (apply(j.data || {})) poll();
+      if (apply(j.data || {}, true)) poll();
     } catch (e) {}
   })();
 })();

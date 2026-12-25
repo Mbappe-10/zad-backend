@@ -27,6 +27,9 @@ class CashierMirrorService
     /** How long a paid session stays readable on the customer's phone. */
     public const PAID_MINUTES = 120;
 
+    /** A phone that joined and went silent this long does not get the next customer's order. */
+    public const GONE_SECONDS = 120;
+
     private static ?bool $ready = null;
 
     public function ready(): bool
@@ -138,6 +141,10 @@ class CashierMirrorService
             'at' => now()->toIso8601String(),
         ];
         $open = $this->open((int) $station->id);
+        if ($open && $lines !== [] && $this->phoneLeft($store, $open)) {
+            DB::table('cashier_mirror_sessions')->where('id', $open->id)->update(['status' => 'released', 'updated_at' => now()]);
+            $open = null;
+        }
         if ($open) {
             DB::table('cashier_mirror_sessions')->where('id', $open->id)->update(['cart' => json_encode($cart, JSON_UNESCAPED_UNICODE), 'updated_at' => now()]);
         } else {
@@ -148,6 +155,16 @@ class CashierMirrorService
         }
 
         return ['linked' => $this->linked((int) $station->id)];
+    }
+
+    /** The phone joined, saw no order and left: a new order must not open on it. */
+    private function phoneLeft(Store $store, object $open): bool
+    {
+        $cart = $open->cart ? json_decode((string) $open->cart, true) : null;
+
+        return $open->client_hash && empty($cart['lines'])
+            && (! $open->last_seen_at || now()->diffInSeconds($open->last_seen_at, true) > self::GONE_SECONDS)
+            && ! CashierReviewService::partnerShop($store);
     }
 
     /** The sale was saved: the customer's phone becomes his receipt, pager and loyalty card. */
@@ -238,7 +255,10 @@ class CashierMirrorService
                 return ['status' => 'expired'];
             }
 
-            return ['status' => 'paid', 'result' => json_decode((string) $mine->result, true)];
+            return ['status' => 'paid', 'result' => json_decode((string) $mine->result, true),
+                // The counter handed the order over: the phone goes back to the start for the next one.
+                'finished' => $mine->sale_receipt_id !== null
+                    && SaleReceipt::query()->whereKey($mine->sale_receipt_id)->value('order_status') === 'collected'];
         }
         $open = $this->open((int) $station->id);
         if (! $open || (int) $open->id !== (int) $mine->id) {

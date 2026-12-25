@@ -117,7 +117,7 @@ $settings = AppSetting::query()
                 'products.ingredients',
                 'products.package_size',
                 'products.created_at',
-                ...(\App\Services\App\ProductVideoService::available() ? ['products.video_url', 'products.video_published_at'] : []),
+                ...\App\Services\App\ProductVideoService::marketColumns(),
                 'stores.productive_family_id as store_productive_family_id',
                 'stores.name_ar as store_name_ar',
                 'stores.name_en as store_name_en',
@@ -178,9 +178,10 @@ $settings = AppSetting::query()
                     'ingredients' => $this->decodeJson($product->ingredients),
                     'is_available' => true,
                     'created_at' => $product->created_at?->toIso8601String(),
-                    // Gold-only: cleared below for other plans after the plan is resolved.
+                    // Gold stores and clips the platform added: cleared below for the rest once the plan is resolved.
                     'video_url' => \App\Services\App\ProductVideoService::deliveryUrl($product->video_url ?? null),
                     'video_published_at' => $product->video_published_at?->toIso8601String(),
+                    '_video_source' => $product->video_source ?? null,
 
                     // الربط المباشر الذي تستخدمه بطاقة المنتج في Flutter.
                     'store_name_ar' => $product->store_name_ar,
@@ -268,11 +269,12 @@ $settings = AppSetting::query()
             $window = (int) floor(now()->getTimestamp() / self::HOME_ROTATION_SECONDS);
             foreach ($payload['featured_products'] as &$entry) {
                 $entry['tier'] = in_array($entry['store']['plan'] ?? null, ['gold', 'silver'], true) ? $entry['store']['plan'] : 'free';
-                // «يتجهز الحين» plays clips of gold stores only (a lapsed plan hides them at once).
-                if ($entry['tier'] !== 'gold' || empty($entry['video_published_at'])) {
+                // «يتجهز الحين»: gold stores (a lapsed plan hides them at once) and clips the platform added.
+                if (! \App\Services\App\ProductVideoService::inMarket($entry['tier'], $entry['_video_source'] ?? null) || empty($entry['video_published_at'])) {
                     $entry['video_url'] = null;
                     $entry['video_published_at'] = null;
                 }
+                unset($entry['_video_source']);
                 $entry['_rotation'] = crc32($entry['id'].':'.$window);
             }
             unset($entry);

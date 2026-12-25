@@ -920,6 +920,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         [ProductImageController::class, 'destroy'],
     )->name('api.admin.products.image.destroy');
 
+    // The platform's own clip for a family's product: uploaded, watched, then published in «يتجهز الحين».
+    Route::controller(\App\Http\Controllers\Api\Admin\ProductVideoController::class)
+        ->prefix('/admin/products/{product}/video')->whereNumber('product')->group(function (): void {
+            Route::post('/', 'store')->middleware('throttle:20,1');
+            Route::post('/publish', 'publish');
+            Route::delete('/', 'destroy');
+        });
+
 
     /*
     |--------------------------------------------------------------------------

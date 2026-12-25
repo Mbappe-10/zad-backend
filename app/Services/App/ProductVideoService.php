@@ -12,16 +12,23 @@ use RuntimeException;
 use Throwable;
 
 /**
- * «يتجهز الحين»: a gold store attaches a short clip to a product.
+ * A short clip of a product. Three places add one:
+ * - a gold store, for «يتجهز الحين» in the market;
+ * - the platform from the dashboard, for any family's product, also in «يتجهز الحين»;
+ * - a standalone cashier, for its own menu screens only (its products are never in the market).
  *
- * On Cloudinary the clip is stored already cut to 3 seconds, without sound and
- * compressed (an incoming transformation), so a reel costs about 150 KB instead
- * of the phone's original file. Other disks (local, tests) keep the upload as is
- * and the player stops at 3 seconds.
+ * On Cloudinary the clip is stored already cut to 4 seconds, without sound and
+ * compressed (an incoming transformation), not the phone's original file. Other
+ * disks (local, tests) keep the upload as is and the player stops at 4 seconds.
  */
 class ProductVideoService
 {
-    public const SECONDS = 3;
+    public const SECONDS = 4;
+
+    /** Wide enough for a shop's menu screen, still light on a phone. */
+    public const WIDTH = 720;
+
+    public const PLATFORM = 'platform';
 
     public const MAX_UPLOAD_KB = 20480;
 
@@ -32,8 +39,29 @@ class ProductVideoService
         return self::$available ??= Schema::hasColumn('products', 'video_url');
     }
 
-    /** Uploads the clip as a draft: the family watches the 3-second result, then «اعتماد» publishes it. */
-    public function attach(Product $product, UploadedFile $file, bool $publish = false): Product
+    private static function hasSource(): bool
+    {
+        static $has = null;
+
+        return $has ??= Schema::hasColumn('products', 'video_source');
+    }
+
+    /** The market shows a gold store's clip, and any clip the platform added itself. */
+    public static function inMarket(string $tier, ?string $source): bool
+    {
+        return $tier === 'gold' || $source === self::PLATFORM;
+    }
+
+    /** @return array<int, string> the clip's columns for the market's list */
+    public static function marketColumns(): array
+    {
+        return self::available()
+            ? ['products.video_url', 'products.video_published_at', ...(self::hasSource() ? ['products.video_source'] : [])]
+            : [];
+    }
+
+    /** Uploads the clip as a draft: the family watches the 4-second result, then «اعتماد» publishes it. */
+    public function attach(Product $product, UploadedFile $file, bool $publish = false, ?string $source = null): Product
     {
         $this->remove($product, false);
 
@@ -51,7 +79,7 @@ class ProductVideoService
             'video_path' => $path,
             'video_url' => $url,
             'video_published_at' => $publish ? now() : null,
-        ])->save();
+        ] + (self::hasSource() ? ['video_source' => $source] : []))->save();
 
         return $product->fresh();
     }
@@ -77,7 +105,8 @@ class ProductVideoService
             }
         }
         if ($save) {
-            $product->forceFill(['video_path' => null, 'video_url' => null, 'video_published_at' => null])->save();
+            $product->forceFill(['video_path' => null, 'video_url' => null, 'video_published_at' => null]
+                + (self::hasSource() ? ['video_source' => null] : []))->save();
         }
     }
 
@@ -97,7 +126,7 @@ class ProductVideoService
         }
         $tail = preg_replace('/\.(mov|m4v|webm|mp4)$/i', '.mp4', $tail) ?? $tail;
 
-        return $head.$marker.'so_0,du_'.self::SECONDS.',w_480,c_limit,q_auto:eco,ac_none,vc_auto/'.$tail;
+        return $head.$marker.'so_0,du_'.self::SECONDS.',w_'.self::WIDTH.',c_limit,q_auto:good,ac_none,vc_auto/'.$tail;
     }
 
     private function usesCloudinary(): bool
@@ -118,13 +147,13 @@ class ProductVideoService
                     'public_id' => $publicId,
                     'resource_type' => 'video',
                     'overwrite' => true,
-                    // Stored already cut: first 3 seconds, no audio, 480px, compressed.
+                    // Stored already cut: the first seconds, no audio, compressed.
                     'transformation' => [[
                         'start_offset' => 0,
                         'duration' => self::SECONDS,
-                        'width' => 480,
+                        'width' => self::WIDTH,
                         'crop' => 'limit',
-                        'quality' => 'auto:eco',
+                        'quality' => 'auto:good',
                         'audio_codec' => 'none',
                         'video_codec' => 'h264',
                         'format' => 'mp4',

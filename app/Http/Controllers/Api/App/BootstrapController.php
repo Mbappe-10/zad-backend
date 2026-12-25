@@ -178,7 +178,7 @@ $settings = AppSetting::query()
                     'ingredients' => $this->decodeJson($product->ingredients),
                     'is_available' => true,
                     'created_at' => $product->created_at?->toIso8601String(),
-                    // Gold stores and clips the platform added: cleared below for the rest once the plan is resolved.
+                    // Cleared below for clips over the store's plan limit, once the plan is resolved.
                     'video_url' => \App\Services\App\ProductVideoService::deliveryUrl($product->video_url ?? null),
                     'video_published_at' => $product->video_published_at?->toIso8601String(),
                     '_video_source' => $product->video_source ?? null,
@@ -269,8 +269,12 @@ $settings = AppSetting::query()
             $window = (int) floor(now()->getTimestamp() / self::HOME_ROTATION_SECONDS);
             foreach ($payload['featured_products'] as &$entry) {
                 $entry['tier'] = in_array($entry['store']['plan'] ?? null, ['gold', 'silver'], true) ? $entry['store']['plan'] : 'free';
-                // «يتجهز الحين»: gold stores (a lapsed plan hides them at once) and clips the platform added.
-                if (! \App\Services\App\ProductVideoService::inMarket($entry['tier'], $entry['_video_source'] ?? null) || empty($entry['video_published_at'])) {
+            }
+            unset($entry);
+            // «يتجهز الحين»: each store's clips up to its plan's limit, and the ones the platform added.
+            $clips = \App\Services\App\ProductVideoService::marketIds($payload['featured_products']);
+            foreach ($payload['featured_products'] as &$entry) {
+                if (! isset($clips[(int) $entry['id']])) {
                     $entry['video_url'] = null;
                     $entry['video_published_at'] = null;
                 }

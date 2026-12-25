@@ -13,7 +13,7 @@ use Throwable;
 
 /**
  * A short clip of a product. Three places add one:
- * - a gold store, for «يتجهز الحين» in the market;
+ * - a family, for «يتجهز الحين» in the market, on as many products as its plan allows;
  * - the platform from the dashboard, for any family's product, also in «يتجهز الحين»;
  * - a standalone cashier, for its own menu screens only (its products are never in the market).
  *
@@ -29,6 +29,12 @@ class ProductVideoService
     public const WIDTH = 720;
 
     public const PLATFORM = 'platform';
+
+    /** Products with a clip, by the family's plan. The platform's own clips do not count. */
+    public const LIMITS = ['gold' => 4, 'silver' => 2, 'free' => 1];
+
+    /** A standalone cashier (Cashier Pro), on its menu screens. */
+    public const CASHIER_LIMIT = 4;
 
     public const MAX_UPLOAD_KB = 20480;
 
@@ -46,10 +52,36 @@ class ProductVideoService
         return $has ??= Schema::hasColumn('products', 'video_source');
     }
 
-    /** The market shows a gold store's clip, and any clip the platform added itself. */
-    public static function inMarket(string $tier, ?string $source): bool
+    public static function planLimit(string $plan): int
     {
-        return $tier === 'gold' || $source === self::PLATFORM;
+        return self::LIMITS[$plan] ?? self::LIMITS['free'];
+    }
+
+    /** The store's own products that have a clip (drafts too), without [$except] and the platform's clips. */
+    public function used(int $storeId, ?int $except = null): int
+    {
+        return Product::query()->where('store_id', $storeId)->whereNull('deleted_at')
+            ->whereNotNull('video_url')->where('video_url', '<>', '')
+            ->when($except, fn ($q) => $q->whereKeyNot($except))
+            ->when(self::hasSource(), fn ($q) => $q->where(fn ($w) => $w->whereNull('video_source')->orWhere('video_source', '<>', self::PLATFORM)))
+            ->count();
+    }
+
+    /**
+     * Which clips the market plays now: every clip the platform added, and each store's newest ones up to its
+     * plan's limit (a store that moved to a smaller plan keeps its files; only the extra clips stop showing).
+     *
+     * @param  array<int, array<string, mixed>>  $entries  products with tier, store_id, video_published_at, _video_source
+     * @return array<int, true> product ids
+     */
+    public static function marketIds(array $entries): array
+    {
+        $live = collect($entries)->filter(fn ($e) => ! empty($e['video_url']) && ! empty($e['video_published_at']));
+        [$platform, $own] = $live->partition(fn ($e) => ($e['_video_source'] ?? null) === self::PLATFORM);
+
+        return $own->groupBy('store_id')
+            ->flatMap(fn ($rows) => $rows->sortByDesc('video_published_at')->take(self::planLimit((string) $rows->first()['tier'])))
+            ->merge($platform)->mapWithKeys(fn ($e) => [(int) $e['id'] => true])->all();
     }
 
     /** @return array<int, string> the clip's columns for the market's list */

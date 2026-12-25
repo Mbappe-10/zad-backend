@@ -110,7 +110,7 @@
   }
   if(ready) ring(); else show(status);
   setInterval(tick,1000); tick();
-  (function loop(){ poll(); if(!stop) setTimeout(loop, document.hidden?5000:1500); })();
+  (function loop(){ poll(); if(!stop) setTimeout(loop, zadWait(@json($gentle ?? false), eta, !ready)); })();
 })();
 </script>
 </body>

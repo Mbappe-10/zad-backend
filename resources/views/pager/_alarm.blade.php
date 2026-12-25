@@ -2,6 +2,14 @@
      Loud on purpose: every tone goes through a compressor so it plays near full volume, and it
      repeats with vibration (Android) until the customer taps "استلمت" or three minutes pass. --}}
 <script>
+// How long until the page asks again (ms). While the order cooks every 5 s is enough; around its time, every 2 s.
+// So a crowd on one shop Wi-Fi does not slow the ring down.
+window.zadWait = function (gentle, eta, waiting) {
+  if (document.hidden) return 5000;
+  if (!gentle) return 1500;
+  var left = eta ? new Date(eta) - new Date() : NaN;
+  return waiting && left < 60000 && left > -180000 ? 2000 : 5000;
+};
 window.ZadAlarm = (function () {
   // Each note: [start (s), frequency (Hz), length (s), wave, end frequency for a sweep]
   function seq(list) { return list; }

@@ -112,6 +112,14 @@
 </div>
 
 @if($orderEnds)
+<div class="v intro" id="vWait">
+  <div class="lg">@if($logo)<img src="{{ $logo }}" alt="">@else{{ mb_substr($storeName, 0, 1) }}@endif</div>
+  <h1>في عميل قبلك، انتظر دورك 🙏</h1>
+  <p>أول ما يخلص، جوالك يتصل بالكاشير لحاله.<br>خلّ الصفحة مفتوحة.</p>
+  <div class="live"><i></i>ننتظر دورك</div>
+  <div class="dn"><button id="mine" type="button">هذا طلبي أنا</button></div>
+  <div class="fine">اضغطه بس لو الطلب المفتوح عند الكاشير لك.</div>
+</div>
 <div class="v intro" id="vDone">
   <div class="lg">@if($logo)<img src="{{ $logo }}" alt="">@else{{ mb_substr($storeName, 0, 1) }}@endif</div>
   <h1>بالعافية عليك 🧡</h1>
@@ -143,7 +151,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var money = function (v) { return (Math.round(Number(v || 0) * 100) / 100).toFixed(2); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
-  function view(id) { ['vIntro', 'vLive', 'vPaid', 'vDone', 'vMsg'].forEach(function (v) { if ($(v)) $(v).classList.toggle('on', v === id); }); }
+  function view(id) { ['vIntro', 'vLive', 'vPaid', 'vDone', 'vWait', 'vMsg'].forEach(function (v) { if ($(v)) $(v).classList.toggle('on', v === id); }); }
   function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, 1700); }
 
   var prev = {}, timer = null, status = null, paidShown = false, order = null, ringing = null, onLive = false;
@@ -229,10 +237,11 @@
       var j = await (await fetch(o.url, { cache: 'no-store' })).json();
       var s = j.data && j.data.status;
       if (o.over) return;
+      o.eta = j.data && j.data.eta_at; o.status = s;
       if (s === 'ready' && !o.hushed && !ringing) { ringing = o; $('ringNo').textContent = o.no; $('ring').classList.add('on'); ZadAlarm.ring(TONE); }
       if (s === 'collected') { finish(o); return; }
     } catch (e) {}
-    setTimeout(function () { follow(o); }, document.hidden ? 5000 : 1500);
+    setTimeout(function () { follow(o); }, zadWait(ENDS, o.eta, o.status === 'preparing'));
   }
   function stopRing(o) { o.hushed = true; if (ringing !== o) return; ringing = null; ZadAlarm.stop(); $('ring').classList.remove('on'); }
   function finish(o) {
@@ -251,6 +260,7 @@
   function apply(d, first) {
     status = d.status; onLive = d.status === 'open';
     if (d.status === 'open') { view('vLive'); renderCart(d.cart); return true; }
+    if (d.status === 'waiting') { view('vWait'); return true; }
     if (d.status === 'paid') { showPaid(d.result || {}, d.finished, first); return false; }
     if (d.status === 'released') { view('vMsg'); $('msgT').textContent = 'الكاشير انتقل لعميل ثاني'; $('msgP').textContent = 'لو هذا طلبك، اضغط تحت وامسح من جديد.'; return false; }
     if (d.status === 'expired') { view('vMsg'); $('msgT').textContent = 'انتهت هذي الصفحة'; $('msgP').textContent = 'فاتورتك محفوظة في رابطها. للطلب الجديد اضغط تحت.'; return false; }
@@ -262,23 +272,25 @@
       var j = await (await fetch(API + '/state?key=' + key, { cache: 'no-store' })).json();
       if (!apply(j.data || {})) return;
     } catch (e) {}
-    timer = setTimeout(poll, document.hidden ? 4000 : 1200);
+    timer = setTimeout(poll, document.hidden ? 4000 : (status === 'waiting' ? 3000 : 1200));
   }
-  async function join() {
+  async function join(mine) {
     ZadAlarm.unlock(TONE);
     try {
-      var r = await fetch(API + '/join', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ key: key }) });
+      var r = await fetch(API + '/join', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(mine === true ? { key: key, mine: true } : { key: key }) });
       var j = await r.json();
       paidShown = false; prev = {};
-      if (apply(j.data || {})) { toast('متصل بـ{{ $stationName }} ✓'); poll(); }
+      if (apply(j.data || {})) { if (onLive) toast('متصل بـ{{ $stationName }} ✓'); poll(); }
     } catch (e) { toast('تعذر الاتصال، جرّب مرة ثانية'); }
   }
   $('go').onclick = join;
-  $('again').onclick = join;
+  // «الكاشير انتقل لعميل ثاني»: the first customer takes his own order back.
+  $('again').onclick = function () { join(status === 'released'); };
+  if ($('mine')) $('mine').onclick = function () { join(true); };
   if ($('next')) { $('next').onclick = join; $('more').onclick = join; }
   // A phone already joined (a refresh): show its order straight away; any tap re-arms the sound.
   document.addEventListener('pointerdown', function () { ZadAlarm.unlock(TONE); }, { once: true });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && status === 'open') poll(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && (status === 'open' || status === 'waiting')) poll(); });
   (async function () {
     try {
       var j = await (await fetch(API + '/state?key=' + key, { cache: 'no-store' })).json();

@@ -44,9 +44,9 @@ class PublicMirrorController extends Controller
 
     public function join(Request $request, string $token): JsonResponse
     {
-        $key = $request->validate(['key' => ['required', 'string', 'min:24', 'max:80', 'alpha_dash']])['key'];
+        $data = $request->validate(['key' => ['required', 'string', 'min:24', 'max:80', 'alpha_dash'], 'mine' => ['sometimes', 'boolean']]);
 
-        return response()->json(['data' => $this->mirror->join($this->station($token), $key)]);
+        return response()->json(['data' => $this->mirror->join($this->station($token), $data['key'], (bool) ($data['mine'] ?? false))]);
     }
 
     public function state(Request $request, string $token): JsonResponse

@@ -113,6 +113,7 @@
 <div class="ring" id="ring"><div class="bell">🔔</div><b>طلبك جاهز!</b><div class="n" id="ringNo"></div><span>تفضل استلمه من الكاونتر</span><button id="got" type="button">🔕 استلمت</button></div>
 
 @include('pager._alarm')
+@include('pager._review')
 <script>
 (function () {
   var TOKEN = @json($token), TONE = @json($tone);
@@ -131,7 +132,7 @@
   function view(id) { ['vIntro', 'vLive', 'vPaid', 'vMsg'].forEach(function (v) { $(v).classList.toggle('on', v === id); }); }
   function toast(t) { var e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('on'); }, 1700); }
 
-  var prev = {}, timer = null, status = null, paidShown = false, pagerUrl = null, pagerTimer = null, hushed = false;
+  var prev = {}, timer = null, status = null, paidShown = false, pagerUrl = null, pagerTimer = null, hushed = false, rated = null;
 
   function renderCart(cart) {
     var lines = (cart && cart.lines) || [];
@@ -167,6 +168,7 @@
       $('ordNo').textContent = r.order.no; $('ringNo').textContent = r.order.no;
       $('eta').textContent = r.order.eta ? 'جاهز خلال ~' + r.order.eta + ' دقائق' : 'نجهز طلبك';
       pagerUrl = r.order.url ? r.order.url.replace(/\/?$/, '') + '/status' : null;
+      rated = r.order.url ? { token: r.order.url.replace(/\/?$/, '').split('/').pop(), item: (r.items || []).length === 1 ? r.items[0].name : null } : null;
     }
     tabs.push(['pReceipt', '🧾 الفاتورة']);
     if (r.loyalty) tabs.push(['pLoyal', '⭐ الولاء']);
@@ -199,12 +201,13 @@
       var j = await (await fetch(pagerUrl, { cache: 'no-store' })).json();
       var s = j.data && j.data.status;
       if (s === 'ready' && !hushed && !$('ring').classList.contains('on')) { $('ring').classList.add('on'); ZadAlarm.ring(TONE); }
-      if (s === 'collected') { stopRing(); $('armed').textContent = 'تم الاستلام — بالعافية'; return; }
+      if (s === 'collected') { stopRing(); $('armed').textContent = 'تم الاستلام — بالعافية'; askReview(); return; }
     } catch (e) {}
     pagerTimer = setTimeout(pollPager, document.hidden ? 5000 : 1500);
   }
   function stopRing() { hushed = true; ZadAlarm.stop(); $('ring').classList.remove('on'); }
-  $('got').onclick = function () { stopRing(); tab('pReceipt'); };
+  function askReview() { if (window.ZadReview && rated) ZadReview.show(rated); }
+  $('got').onclick = function () { stopRing(); tab('pReceipt'); askReview(); };
 
   function apply(d) {
     status = d.status;
@@ -227,7 +230,7 @@
     try {
       var r = await fetch(API + '/join', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify({ key: key }) });
       var j = await r.json();
-      paidShown = false; hushed = false; prev = {};
+      paidShown = false; hushed = false; rated = null; prev = {}; if (window.ZadReview) ZadReview.reset();
       if (apply(j.data || {})) { toast('متصل بـ{{ $stationName }} ✓'); poll(); }
     } catch (e) { toast('تعذر الاتصال، جرّب مرة ثانية'); }
   }

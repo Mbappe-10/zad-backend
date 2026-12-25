@@ -528,6 +528,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/cashier/loyalty/lookup', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'lookup'])->middleware('throttle:120,1');
         Route::match(['get', 'put'], '/cashier/loyalty/card', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'loyaltyCard'])->middleware('throttle:60,1');
         Route::get('/cashier/orders', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'orders'])->middleware('throttle:120,1');
+        Route::match(['get', 'put'], '/cashier/google-reviews', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'reviews'])->middleware('throttle:30,1');
         Route::match(['get', 'put'], '/cashier/pager/tone', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'pagerTone'])->middleware('throttle:30,1');
         Route::patch('/cashier/orders/{receipt}', [\App\Http\Controllers\Api\App\CashierGrowthController::class, 'orderStatus'])->whereNumber('receipt')->middleware('throttle:120,1');
         Route::get('/cashier/self-orders', [\App\Http\Controllers\Api\App\CashierSelfOrderController::class, 'index'])->middleware('throttle:240,1');
@@ -2058,6 +2059,10 @@ Route::post('v1/devices/link', [\App\Http\Controllers\Api\App\DeviceLinkControll
 /* «شاشتك في جوالك»: the customer's phone at a counter sticker (no sign-in; a random key per phone). */
 Route::post('v1/p/{token}/ack', [\App\Http\Controllers\Api\Presentations\PublicPresentationController::class, 'acknowledge'])
     ->where('token', '[a-f0-9]{48}')->middleware('throttle:20,1');
+
+/* The customer's stars after collecting (no sign-in; the order's token is the key). */
+Route::post('v1/order-review/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'review'])
+    ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:order-status');
 
 Route::prefix('v1/mirror/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->group(function (): void {
     Route::post('/join', [\App\Http\Controllers\Api\Receipts\PublicMirrorController::class, 'join'])->middleware('throttle:30,1');

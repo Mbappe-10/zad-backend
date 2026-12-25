@@ -44,6 +44,7 @@
   <div class="hint">اضغط الزر، وخلّ هالصفحة مفتوحة والجوال على الطاولة. يرن أول ما يجهز طلبك. لو قفلت الشاشة أو فتحت تطبيق ثاني ما يرن، وبيوصلك تنبيه واتساب إذا عطيت الكاشير رقمك.</div>
   <div class="hint" style="margin-top:22px"><a href="{{ $receiptUrl }}">عرض الفاتورة</a></div>
 @include('pager._alarm')
+@include('pager._review')
 <script>
 (function () {
   var status = @json($o['status']), eta = @json($o['eta_at']), statusUrl = @json(url('/o/'.$token.'/status'));
@@ -63,7 +64,7 @@
   }
   var hushed = false;
   function hush() { hushed = true; ZadAlarm.stop(); document.body.className = document.body.className.replace(' ringing', ''); }
-  document.getElementById('stop').onclick = function (e) { e.stopPropagation(); hush(); };
+  document.getElementById('stop').onclick = function (e) { e.stopPropagation(); hush(); if (window.ZadReview) ZadReview.show(); };
   // Any touch on the page arms the alarm: browsers only allow sound after the
   // visitor touches the page once, and the screen is kept awake from then on.
   async function arm() {
@@ -88,7 +89,7 @@
       var r = await fetch(statusUrl, { cache: 'no-store' }); var j = await r.json();
       status = j.data.status;
       if (status === 'ready') ready();
-      if (status === 'collected') { hush(); document.getElementById('st').textContent = 'تم الاستلام — بالعافية'; document.body.className = ''; return; }
+      if (status === 'collected') { hush(); document.getElementById('st').textContent = 'تم الاستلام — بالعافية'; document.body.className = ''; if (window.ZadReview) ZadReview.show(); return; }
     } catch (e) {}
     setTimeout(poll, document.hidden ? 5000 : 1500);
   }

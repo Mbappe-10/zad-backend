@@ -117,6 +117,45 @@ class CashierMirrorTest extends TestCase
         $this->getJson($api.'/state?key='.$key)->assertOk()->assertJsonPath('data.status', 'paid');
     }
 
+    public function test_a_handed_over_order_ends_and_the_phone_can_start_the_next_one(): void
+    {
+        $s = $this->station();
+        $api = '/api/v1/mirror/'.$this->tokenOf($s);
+        $key = str_repeat('d', 32);
+        $cart = self::API.'/mirror/stations/'.$s['id'].'/cart';
+        $this->postJson($api.'/join', ['key' => $key])->assertOk();
+        $tea = Product::query()->forceCreate(['store_id' => $this->store->id, 'name_ar' => 'شاي', 'price' => 5, 'status' => 'active',
+            'is_available' => true, 'preparation_minutes' => 5, 'package_size' => 'small']);
+        $sale = $this->postJson(self::API.'/sales', ['items' => [['product_id' => $tea->id, 'quantity' => 1]],
+            'payment_method' => 'cash', 'channel' => 'shop', 'order_pager' => true, 'mirror_station_id' => $s['id']])->assertCreated();
+        $order = self::API.'/orders/'.$sale->json('data.order.id');
+
+        $this->patchJson($order, ['status' => 'ready'])->assertOk();
+        $this->getJson($api.'/state?key='.$key)->assertJsonPath('data.status', 'paid')->assertJsonPath('data.finished', false);
+        $this->patchJson($order, ['status' => 'collected'])->assertOk();
+        // Finished, with the receipt still there.
+        $this->getJson($api.'/state?key='.$key)->assertJsonPath('data.finished', true)
+            ->assertJsonPath('data.result.receipt_url', $sale->json('data.url'));
+
+        // One tap and the same phone is live again: the next product shows on it.
+        $this->postJson($api.'/join', ['key' => $key])->assertOk()->assertJsonPath('data.status', 'open');
+        $this->putJson($cart, ['items' => [['name' => 'كرك', 'quantity' => 1, 'unit_price' => 6]]])->assertOk()->assertJsonPath('data.linked', true);
+        $this->getJson($api.'/state?key='.$key)->assertJsonPath('data.cart.lines.0.name', 'كرك');
+        $this->get('/k/'.$this->tokenOf($s))->assertOk()->assertSee('id="vDone"', false);
+    }
+
+    public function test_a_phone_that_left_never_gets_the_next_customers_order(): void
+    {
+        $s = $this->station();
+        $api = '/api/v1/mirror/'.$this->tokenOf($s);
+        $key = str_repeat('e', 32);
+        $this->postJson($api.'/join', ['key' => $key])->assertOk();
+        $this->travel(5)->minutes();
+        $this->putJson(self::API.'/mirror/stations/'.$s['id'].'/cart', ['items' => [['name' => 'موكا', 'quantity' => 1, 'unit_price' => 16]]])
+            ->assertOk()->assertJsonPath('data.linked', false);
+        $this->getJson($api.'/state?key='.$key)->assertJsonPath('data.status', 'released')->assertJsonMissingPath('data.cart');
+    }
+
     public function test_a_second_phone_takes_over_and_the_first_is_released(): void
     {
         $s = $this->station();

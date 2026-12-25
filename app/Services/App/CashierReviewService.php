@@ -28,8 +28,13 @@ class CashierReviewService
     /** Partner shops are outside this feature. */
     public function available(Store $store): bool
     {
-        return $this->ready() && ! (Schema::hasTable('partner_accounts')
-            && PartnerAccount::query()->where('productive_family_id', $store->productive_family_id)->exists());
+        return $this->ready() && ! self::partnerShop($store);
+    }
+
+    public static function partnerShop(Store $store): bool
+    {
+        return Schema::hasTable('partner_accounts')
+            && PartnerAccount::query()->where('productive_family_id', $store->productive_family_id)->exists();
     }
 
     /** The link as it is saved, or null when it is not a Google Maps / review link. */

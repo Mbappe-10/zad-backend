@@ -50,12 +50,12 @@ window.ZadReview = (function () {
   return {
     // Once for each order, and never again for an order already rated.
     show: function (more) {
+      if (more && more.token !== R.token) { shown = false; R.stars = 0; paint(0); document.getElementById('rvwX').textContent = ''; }
       if (more) { R.token = more.token; R.item = more.item; }
       if (shown || R.stars || asked(false)) return; shown = true;
       document.getElementById('rvwQ').textContent = R.item ? 'كيف كان طلبك «' + R.item + '»؟' : 'كيف كان طلبك؟';
       setTimeout(function () { box.classList.add('on'); }, 500);
-    },
-    reset: function () { shown = false; R.stars = 0; paint(0); document.getElementById('rvwX').textContent = ''; box.classList.remove('on'); }
+    }
   };
 })();
 </script>

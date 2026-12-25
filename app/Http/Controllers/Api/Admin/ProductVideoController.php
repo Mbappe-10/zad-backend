@@ -12,7 +12,10 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
-/** The platform adds a clip to any family's product; it plays in «يتجهز الحين» whatever the family's plan. */
+/**
+ * The platform manages the clips of every family, whatever its plan: watches, replaces, publishes and removes the
+ * family's own clip, or adds one itself. A standalone cashier's clips are its own and out of reach here.
+ */
 class ProductVideoController extends Controller
 {
     public function __construct(private readonly ProductVideoService $videos) {}
@@ -69,6 +72,7 @@ class ProductVideoController extends Controller
             'id' => $product->id,
             'video_url' => ProductVideoService::deliveryUrl($product->video_url),
             'video_published_at' => $product->video_published_at?->toIso8601String(),
+            'video_source' => $product->video_source ?? null,
         ]]);
     }
 }

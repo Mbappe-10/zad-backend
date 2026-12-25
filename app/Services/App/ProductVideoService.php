@@ -17,8 +17,8 @@ use Throwable;
  * - the platform from the dashboard, for any family's product, also in «يتجهز الحين»;
  * - a standalone cashier, for its own menu screens only (its products are never in the market).
  *
- * On Cloudinary the clip is stored already cut to 4 seconds, without sound and
- * compressed (an incoming transformation), not the phone's original file. Other
+ * On Cloudinary the clip is stored already cut to 4 seconds and
+ * compressed, with its sound (every player starts muted) (an incoming transformation), not the phone's original file. Other
  * disks (local, tests) keep the upload as is and the player stops at 4 seconds.
  */
 class ProductVideoService
@@ -43,6 +43,13 @@ class ProductVideoService
     public static function available(): bool
     {
         return self::$available ??= Schema::hasColumn('products', 'video_url');
+    }
+
+    private static function hasSound(): bool
+    {
+        static $has = null;
+
+        return $has ??= Schema::hasColumn('products', 'video_sound');
     }
 
     private static function hasSource(): bool
@@ -88,7 +95,8 @@ class ProductVideoService
     public static function marketColumns(): array
     {
         return self::available()
-            ? ['products.video_url', 'products.video_published_at', ...(self::hasSource() ? ['products.video_source'] : [])]
+            ? ['products.video_url', 'products.video_published_at', ...(self::hasSource() ? ['products.video_source'] : []),
+                ...(self::hasSound() ? ['products.video_sound'] : [])]
             : [];
     }
 
@@ -103,15 +111,17 @@ class ProductVideoService
         }
         $path = 'product-videos/'.$product->store_id.'/'.Str::uuid()->toString().'.'.$extension;
 
+        $sound = true;
         $url = $this->usesCloudinary()
-            ? $this->uploadToCloudinary($file, $path)
+            ? $this->uploadToCloudinary($file, $path, $sound)
             : $this->storeLocally($file, $path);
 
         $product->forceFill([
             'video_path' => $path,
             'video_url' => $url,
             'video_published_at' => $publish ? now() : null,
-        ] + (self::hasSource() ? ['video_source' => $source] : []))->save();
+        ] + (self::hasSource() ? ['video_source' => $source] : [])
+            + (self::hasSound() ? ['video_sound' => $sound] : []))->save();
 
         return $product->fresh();
     }
@@ -138,7 +148,8 @@ class ProductVideoService
         }
         if ($save) {
             $product->forceFill(['video_path' => null, 'video_url' => null, 'video_published_at' => null]
-                + (self::hasSource() ? ['video_source' => null] : []))->save();
+                + (self::hasSource() ? ['video_source' => null] : [])
+                + (self::hasSound() ? ['video_sound' => null] : []))->save();
         }
     }
 
@@ -158,7 +169,7 @@ class ProductVideoService
         }
         $tail = preg_replace('/\.(mov|m4v|webm|mp4)$/i', '.mp4', $tail) ?? $tail;
 
-        return $head.$marker.'so_0,du_'.self::SECONDS.',w_'.self::WIDTH.',c_limit,q_auto:good,ac_none,vc_auto/'.$tail;
+        return $head.$marker.'so_0,du_'.self::SECONDS.',w_'.self::WIDTH.',c_limit,q_auto:good,ac_aac,vc_auto/'.$tail;
     }
 
     private function usesCloudinary(): bool
@@ -167,7 +178,7 @@ class ProductVideoService
             && trim((string) config('filesystems.disks.public.cloudinary_url')) !== '';
     }
 
-    private function uploadToCloudinary(UploadedFile $file, string $path): string
+    private function uploadToCloudinary(UploadedFile $file, string $path, ?bool &$sound = null): string
     {
         $prefix = trim((string) config('filesystems.disks.public.cloudinary_prefix', 'zad-sync'), '/');
         $publicId = ($prefix === '' ? '' : $prefix.'/').preg_replace('/\.[^.\/]+$/', '', $path);
@@ -179,14 +190,14 @@ class ProductVideoService
                     'public_id' => $publicId,
                     'resource_type' => 'video',
                     'overwrite' => true,
-                    // Stored already cut: the first seconds, no audio, compressed.
+                    // Stored already cut: the first seconds, compressed, with the sound.
                     'transformation' => [[
                         'start_offset' => 0,
                         'duration' => self::SECONDS,
                         'width' => self::WIDTH,
                         'crop' => 'limit',
                         'quality' => 'auto:good',
-                        'audio_codec' => 'none',
+                        'audio_codec' => 'aac',
                         'video_codec' => 'h264',
                         'format' => 'mp4',
                     ]],
@@ -200,6 +211,8 @@ class ProductVideoService
         if (! is_string($url) || $url === '') {
             throw new RuntimeException('تعذر رفع المقطع الحين. أعد المحاولة.');
         }
+        // «audio» describes the clip's sound track, and is empty when it has none.
+        $sound = ! isset($result['audio']) || ! empty($result['audio']);
 
         return $url;
     }

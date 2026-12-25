@@ -60,6 +60,7 @@ class ProductVideoTest extends TestCase
         Cache::flush();
         $home = collect($this->getJson('/api/v1/app/bootstrap')->assertOk()->json('featured_products'))->firstWhere('id', $product);
         $this->assertSame($url, $home['video_url']);
+        $this->assertTrue($home['video_sound']);
         $this->assertNotNull($home['created_at']);
 
         $this->deleteJson('/api/v1/app/family/products/'.$product.'/video')->assertOk()->assertJsonPath('data.video_url', null);
@@ -170,7 +171,7 @@ class ProductVideoTest extends TestCase
     public function test_cloudinary_clips_are_delivered_cut_to_four_seconds(): void
     {
         $this->assertSame(
-            'https://res.cloudinary.com/zad/video/upload/so_0,du_4,w_720,c_limit,q_auto:good,ac_none,vc_auto/zad-sync/product-videos/1/a.mp4',
+            'https://res.cloudinary.com/zad/video/upload/so_0,du_4,w_720,c_limit,q_auto:good,ac_aac,vc_auto/zad-sync/product-videos/1/a.mp4',
             \App\Services\App\ProductVideoService::deliveryUrl('https://res.cloudinary.com/zad/video/upload/zad-sync/product-videos/1/a.mov'),
         );
         $this->assertSame('https://example.test/a.mp4', \App\Services\App\ProductVideoService::deliveryUrl('https://example.test/a.mp4'));

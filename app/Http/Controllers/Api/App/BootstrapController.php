@@ -181,6 +181,7 @@ $settings = AppSetting::query()
                     // Cleared below for clips over the store's plan limit, once the plan is resolved.
                     'video_url' => \App\Services\App\ProductVideoService::deliveryUrl($product->video_url ?? null),
                     'video_published_at' => $product->video_published_at?->toIso8601String(),
+                    'video_sound' => (bool) ($product->video_sound ?? false),
                     '_video_source' => $product->video_source ?? null,
 
                     // الربط المباشر الذي تستخدمه بطاقة المنتج في Flutter.

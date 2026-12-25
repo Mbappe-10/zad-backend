@@ -55,6 +55,15 @@ class CoreResourceController extends Controller
             // Standalone cashiers («كاشير مستقل») are not families or partners: their products are their own
             // business, approved on creation, and stay out of the platform's products page.
             $query->whereNotIn('store_id', Store::query()->where('status', \App\Services\App\CashierAccountService::STORE_STATUS)->select('id'));
+            // Clips of every family, whoever added them: with a clip, waiting to be published, or without one.
+            if (\App\Services\App\ProductVideoService::available()) {
+                match ($request->input('video')) {
+                    'with' => $query->whereNotNull('video_url'),
+                    'draft' => $query->whereNotNull('video_url')->whereNull('video_published_at'),
+                    'none' => $query->whereNull('video_url'),
+                    default => null,
+                };
+            }
         }
         $this->applySearch($query, $request, $searchable);
         foreach ($filterable as $field) {

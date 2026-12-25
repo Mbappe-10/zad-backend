@@ -120,6 +120,40 @@ class ProductVideoTest extends TestCase
         $this->assertNotNull($home[$second]['video_url']);
     }
 
+    public function test_the_dashboard_sees_and_manages_every_familys_own_clip(): void
+    {
+        Storage::fake('public');
+        $controller = app(\App\Http\Controllers\Api\Admin\ProductVideoController::class);
+        $list = fn (string $video) => collect(app(\App\Http\Controllers\Api\CoreResourceController::class)
+            ->index(\Illuminate\Http\Request::create('/', 'GET', ['video' => $video]), 'products')->getData(true)['data'])->keyBy('id');
+        $ids = [];
+        foreach (['MFREE' => null, 'MSILVER' => 'silver', 'MGOLD' => 'gold'] as $code => $plan) {
+            $this->app['auth']->forgetGuards();
+            [$ids[$code], $user] = $this->family($code, $plan);
+            Sanctum::actingAs($user);
+            $this->clip($ids[$code])->assertOk();
+        }
+        [$bare] = $this->family('MBARE', null);
+        [$shop] = $this->family('MSHOP', null);
+        DB::table('products')->where('id', $shop)->update(['video_url' => 'https://example.test/shop.mp4']);
+        Store::query()->whereKey(DB::table('products')->where('id', $shop)->value('store_id'))->update(['status' => 'cashier_only']);
+
+        // Every plan's clip is there with its link, waiting or published; a standalone cashier's is not.
+        $this->assertEqualsCanonicalizing(array_values($ids), $list('with')->keys()->all());
+        $this->assertNotEmpty($list('with')[$ids['MFREE']]['video_url']);
+        $this->assertSame([$bare], $list('none')->keys()->all());
+        $free = \App\Models\Product::query()->findOrFail($ids['MFREE']);
+        $this->assertNull($controller->publish($free)->getData(true)['data']['video_source'], 'still the family\'s own clip');
+        $this->assertEqualsCanonicalizing([$ids['MSILVER'], $ids['MGOLD']], $list('draft')->keys()->all());
+
+        // Replacing makes it the platform's; deleting clears it.
+        $silver = \App\Models\Product::query()->findOrFail($ids['MSILVER']);
+        $upload = \Illuminate\Http\Request::create('/', 'POST', files: ['video' => UploadedFile::fake()->create('ai.mp4', 900, 'video/mp4')]);
+        $this->assertSame('platform', $controller->store($upload, $silver)->getData(true)['data']['video_source']);
+        $controller->destroy($silver->fresh());
+        $this->assertArrayNotHasKey($ids['MSILVER'], $list('with')->all());
+    }
+
     public function test_a_store_that_lost_gold_shows_only_what_its_plan_allows(): void
     {
         [$first] = $this->family('LAPSED', null);

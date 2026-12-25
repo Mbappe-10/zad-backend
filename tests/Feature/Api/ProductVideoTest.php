@@ -82,6 +82,7 @@ class ProductVideoTest extends TestCase
 
     public function test_each_plan_has_its_number_of_products_with_a_clip(): void
     {
+        $this->withoutMiddleware([\Illuminate\Routing\Middleware\ThrottleRequests::class]);
         Storage::fake('public');
         foreach (['FREE' => [null, 1], 'SILVER' => ['silver', 2], 'GOLDEN' => ['gold', 4]] as $code => [$plan, $limit]) {
             $this->app['auth']->forgetGuards();

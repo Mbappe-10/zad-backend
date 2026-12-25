@@ -122,7 +122,7 @@ class ProductVideoTest extends TestCase
         $this->assertNull($home()['video_url']);
         $this->assertNull($model->fresh()->video_source);
         // Nobody reaches it without a dashboard sign-in.
-        $this->postJson('/api/v1/admin/products/'.$product.'/video/publish')->assertUnauthorized();
+        $this->postJson('/api/admin/products/'.$product.'/video/publish')->assertUnauthorized();
     }
 
     public function test_a_standalone_cashiers_clip_plays_on_its_menu_screens_only(): void

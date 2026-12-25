@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
-/** «يتجهز الحين»: gold stores attach a short clip to a product; the home strip shows gold clips only. */
+/** «يتجهز الحين»: families attach short clips to as many products as their plan allows. */
 class ProductVideoTest extends TestCase
 {
     use RefreshDatabase;
@@ -65,27 +65,72 @@ class ProductVideoTest extends TestCase
         $this->deleteJson('/api/v1/app/family/products/'.$product.'/video')->assertOk()->assertJsonPath('data.video_url', null);
     }
 
-    public function test_free_and_silver_stores_cannot_add_clips(): void
+    /** @return array<int, int> $count more products in the same store */
+    private function more(int $product, int $count): array
     {
+        $store = DB::table('products')->where('id', $product)->value('store_id');
+
+        return array_map(fn (int $i) => DB::table('products')->insertGetId(['store_id' => $store, 'name_ar' => 'صنف '.$i, 'price' => 10,
+            'status' => 'active', 'is_available' => true, 'created_at' => now(), 'updated_at' => now()]), range(1, $count));
+    }
+
+    private function clip(int $product): \Illuminate\Testing\TestResponse
+    {
+        return $this->post('/api/v1/app/family/products/'.$product.'/video', ['video' => UploadedFile::fake()->create('clip.mp4', 500, 'video/mp4')],
+            ['Accept' => 'application/json']);
+    }
+
+    public function test_each_plan_has_its_number_of_products_with_a_clip(): void
+    {
+        $this->withoutMiddleware([\Illuminate\Routing\Middleware\ThrottleRequests::class]);
         Storage::fake('public');
-        foreach (['FREE' => null, 'SILVER' => 'silver'] as $code => $plan) {
-            [$product, $user] = $this->family($code, $plan);
+        foreach (['FREE' => [null, 1], 'SILVER' => ['silver', 2], 'GOLDEN' => ['gold', 4]] as $code => [$plan, $limit]) {
+            $this->app['auth']->forgetGuards();
+            [$first, $user] = $this->family($code, $plan);
             Sanctum::actingAs($user);
-            $this->getJson('/api/v1/app/family/products')->assertOk()->assertJsonPath('meta.videos_enabled', false);
-            $this->post('/api/v1/app/family/products/'.$product.'/video', [
-                'video' => UploadedFile::fake()->create('clip.mp4', 500, 'video/mp4'),
-            ], ['Accept' => 'application/json'])->assertForbidden();
+            $products = [$first, ...$this->more($first, $limit)];
+            $this->getJson('/api/v1/app/family/products')->assertOk()->assertJsonPath('meta.videos_enabled', true)
+                ->assertJsonPath('meta.video_limit', $limit)->assertJsonPath('meta.video_count', 0);
+            foreach (array_slice($products, 0, $limit) as $id) {
+                $this->clip($id)->assertOk();
+                $this->postJson('/api/v1/app/family/products/'.$id.'/video/publish')->assertOk();
+            }
+            $extra = $products[$limit];
+            $this->clip($extra)->assertForbidden();
+            // Changing a clip is not one more, and removing one makes room.
+            $this->clip($first)->assertOk();
+            $this->deleteJson('/api/v1/app/family/products/'.$first.'/video')->assertOk();
+            $this->clip($extra)->assertOk();
+            $this->getJson('/api/v1/app/family/products')->assertJsonPath('meta.video_count', $limit);
         }
     }
 
-    public function test_a_clip_of_a_store_that_lost_gold_is_hidden_from_home(): void
+    public function test_the_platforms_clip_does_not_use_the_familys_share(): void
     {
-        [$product] = $this->family('LAPSED', null);
-        DB::table('products')->where('id', $product)->update(['video_url' => 'https://example.test/clip.mp4', 'video_published_at' => now()]);
-
+        Storage::fake('public');
+        [$first, $user] = $this->family('SHARE', null);
+        [$second] = $this->more($first, 1);
+        DB::table('products')->where('id', $first)->update(['video_url' => 'https://example.test/ai.mp4', 'video_published_at' => now(), 'video_source' => 'platform']);
+        Sanctum::actingAs($user);
+        $this->clip($second)->assertOk();
+        $this->postJson('/api/v1/app/family/products/'.$second.'/video/publish')->assertOk();
         Cache::flush();
-        $home = collect($this->getJson('/api/v1/app/bootstrap')->assertOk()->json('featured_products'))->firstWhere('id', $product);
-        $this->assertNull($home['video_url']);
+        $home = collect($this->getJson('/api/v1/app/bootstrap')->json('featured_products'))->keyBy('id');
+        $this->assertNotNull($home[$first]['video_url']);
+        $this->assertNotNull($home[$second]['video_url']);
+    }
+
+    public function test_a_store_that_lost_gold_shows_only_what_its_plan_allows(): void
+    {
+        [$first] = $this->family('LAPSED', null);
+        $ids = [$first, ...$this->more($first, 3)];
+        foreach ($ids as $i => $id) {
+            DB::table('products')->where('id', $id)->update(['video_url' => "https://example.test/{$i}.mp4", 'video_published_at' => now()->subDays(10 - $i)]);
+        }
+        Cache::flush();
+        $home = collect($this->getJson('/api/v1/app/bootstrap')->assertOk()->json('featured_products'))->whereNotNull('video_url')->pluck('id')->all();
+        $this->assertSame([$ids[3]], array_values($home), 'the free plan: the newest one');
+        $this->assertSame(4, DB::table('products')->whereNotNull('video_url')->count(), 'nothing is deleted');
     }
 
     public function test_cloudinary_clips_are_delivered_cut_to_four_seconds(): void
@@ -136,7 +181,7 @@ class ProductVideoTest extends TestCase
         Sanctum::actingAs($user);
         $menu = fn () => collect(app(\App\Services\App\CashierScreenService::class)->feed($store->fresh())['categories'])->flatMap(fn ($c) => $c['products'])->firstWhere('id', $product);
 
-        $this->getJson('/api/v1/app/family/products')->assertOk()->assertJsonPath('meta.videos_enabled', true)->assertJsonPath('meta.video_place', 'menu');
+        $this->getJson('/api/v1/app/family/products')->assertOk()->assertJsonPath('meta.videos_enabled', true)->assertJsonPath('meta.video_place', 'menu')->assertJsonPath('meta.video_limit', 4);
         $url = $this->post('/api/v1/app/family/products/'.$product.'/video', ['video' => UploadedFile::fake()->create('latte.mp4', 900, 'video/mp4')],
             ['Accept' => 'application/json'])->assertOk()->json('data.video_url');
         $this->assertNull($menu()['video_url'], 'a draft does not play');

@@ -47,8 +47,11 @@ class FamilyProductController extends Controller
                 'plan' => app(\App\Services\App\FamilyStorefrontService::class)->catalogEntitlement($store->productiveFamily)['plan'],
                 'featured_limit' => $this->featuredLimit($store),
                 'featured_count' => $products->where('is_featured', true)->count(),
-                // A short clip per product: gold stores («يتجهز الحين»), and a standalone cashier (its menu screens).
-                'videos_enabled' => \App\Services\App\ProductVideoService::available() && $this->videosAllowed($store),
+                // A short clip on some products, as many as the plan allows: a family's in «يتجهز الحين»,
+                // a standalone cashier's on its menu screens.
+                'videos_enabled' => \App\Services\App\ProductVideoService::available() && $this->videoLimit($store) > 0,
+                'video_limit' => $this->videoLimit($store),
+                'video_count' => \App\Services\App\ProductVideoService::available() ? app(\App\Services\App\ProductVideoService::class)->used($store->id) : 0,
                 'video_place' => \App\Services\App\CashierAccountService::isCashierOnly($store) ? 'menu' : 'market',
                 'video_seconds' => \App\Services\App\ProductVideoService::SECONDS,
             ],
@@ -61,14 +64,33 @@ class FamilyProductController extends Controller
             ? 'تم اعتماد المقطع، ويظهر في شاشات المنيو خلال دقيقة.' : 'تم اعتماد المقطع، ويظهر الحين في «يتجهز الحين».';
     }
 
-    /** A standalone cashier's clips play on its menu screens (Cashier Pro); a family's in the market (gold). */
-    private function videosAllowed(\App\Models\Store $store): bool
+    /** How many products may have a clip. A partner's store keeps its earlier rule (gold only). */
+    private function videoLimit(\App\Models\Store $store): int
     {
         if (\App\Services\App\CashierAccountService::isCashierOnly($store)) {
-            return (app(\App\Services\App\CashierZadService::class)->entitlement($store->productiveFamily)['tier'] ?? null) === 'pro';
+            return (app(\App\Services\App\CashierZadService::class)->entitlement($store->productiveFamily)['tier'] ?? null) === 'pro'
+                ? \App\Services\App\ProductVideoService::CASHIER_LIMIT : 0;
+        }
+        $plan = (string) app(\App\Services\App\FamilyStorefrontService::class)->catalogEntitlement($store->productiveFamily)['plan'];
+        if ($plan !== 'gold' && \App\Services\App\CashierReviewService::partnerShop($store)) {
+            return 0;
         }
 
-        return app(\App\Services\App\FamilyStorefrontService::class)->catalogEntitlement($store->productiveFamily)['plan'] === 'gold';
+        return \App\Services\App\ProductVideoService::planLimit($plan);
+    }
+
+    /** Refuses a clip on one more product than the plan allows; changing an existing one is always fine. */
+    private function checkVideoLimit(\App\Models\Store $store, Product $product): void
+    {
+        $limit = $this->videoLimit($store);
+        $standalone = \App\Services\App\CashierAccountService::isCashierOnly($store);
+        abort_if($limit === 0, 403, $standalone
+            ? 'مقاطع المنتجات ضمن كاشير زاد برو. جدّد اشتراكك وارفع المقطع.' : 'مقاطع المنتجات متاحة في الباقة الذهبية.');
+        if (app(\App\Services\App\ProductVideoService::class)->used($store->id, $product->id) < $limit) {
+            return;
+        }
+        $products = match ($limit) { 1 => 'منتج واحد', 2 => 'منتجين', default => $limit.' منتجات' };
+        abort(403, ($standalone ? 'اشتراكك يسمح' : 'باقتك تسمح')." بمقطع على {$products}. احذف مقطع منتج ثاني".($standalone || $limit >= 4 ? '.' : '، أو رقِّ باقتك.'));
     }
 
     /** Gold dishes shown first to customers, up to the plan's featured_products. */
@@ -97,14 +119,14 @@ class FamilyProductController extends Controller
         $this->ensureOwns($request, $product);
         $store = $this->familyStore($request);
         abort_unless(\App\Services\App\ProductVideoService::available(), 503, 'رفع المقاطع غير متاح حالياً.');
-        abort_unless($this->videosAllowed($store), 403, \App\Services\App\CashierAccountService::isCashierOnly($store)
-            ? 'مقاطع المنتجات ضمن كاشير زاد برو. جدّد اشتراكك وارفع المقطع.' : 'مقاطع المنتجات متاحة في الباقة الذهبية.');
         $data = $request->validate([
             'video' => ['required', 'file', 'mimetypes:video/mp4,video/quicktime,video/webm,video/x-m4v', 'max:'.\App\Services\App\ProductVideoService::MAX_UPLOAD_KB],
         ], [
             'video.max' => 'المقطع كبير. اختر مقطع أقصر (أقل من 20 ميجا).',
             'video.mimetypes' => 'اختر مقطع فيديو (MP4 أو MOV).',
         ]);
+
+        $this->checkVideoLimit($store, $product);
 
         try {
             $product = app(\App\Services\App\ProductVideoService::class)->attach($product, $data['video'], $request->boolean('publish'));
@@ -124,7 +146,8 @@ class FamilyProductController extends Controller
     {
         $this->ensureOwns($request, $product);
         $store = $this->familyStore($request);
-        abort_unless(\App\Services\App\ProductVideoService::available() && $this->videosAllowed($store), 403, 'مقاطع المنتجات غير متاحة في اشتراكك الحالي.');
+        abort_unless(\App\Services\App\ProductVideoService::available(), 503, 'رفع المقاطع غير متاح حالياً.');
+        $this->checkVideoLimit($store, $product);
         try {
             $product = app(\App\Services\App\ProductVideoService::class)->publish($product);
         } catch (\RuntimeException $exception) {
@@ -452,6 +475,7 @@ class FamilyProductController extends Controller
                     : null,
             'video_url' => \App\Services\App\ProductVideoService::deliveryUrl($product->video_url ?? null),
             'video_published_at' => $product->video_published_at ?? null,
+            'video_from_platform' => ($product->video_source ?? null) === \App\Services\App\ProductVideoService::PLATFORM,
             'created_at' => $product->created_at,
             'updated_at' => $product->updated_at,
         ];

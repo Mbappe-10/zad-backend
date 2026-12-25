@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
  * from then on the cashier's cart shows on his phone as it is rung up. When the sale is saved
  * with that station, his session turns into the receipt, the pager and the loyalty card, and
  * the sticker is free for the next customer. A phone sees only the session bound to its own
- * random key; a newer scan at the same counter takes the open session over.
+ * random key; a scan at a counter that is serving someone waits for its turn.
  */
 class CashierMirrorService
 {
@@ -29,6 +29,9 @@ class CashierMirrorService
 
     /** A phone that joined and went silent this long does not get the next customer's order. */
     public const GONE_SECONDS = 120;
+
+    /** An order rung up within this time still belongs to its customer, even if his phone is locked. */
+    public const ORDER_SECONDS = 600;
 
     private static ?bool $ready = null;
 
@@ -219,36 +222,115 @@ class CashierMirrorService
         return hash('sha256', 'mirror|'.$key);
     }
 
-    /** «اعرض طلبي»: this phone takes the counter's open session (a newer scan takes it over). */
-    public function join(object $station, string $key): array
+    /**
+     * «اعرض طلبي»: this phone takes the counter. While another customer's order is open it waits its turn,
+     * and connects by itself after he pays. $mine: «هذا طلبي أنا» (he changed phones) takes the order over.
+     */
+    public function join(object $station, string $key, bool $mine = false): array
     {
-        $open = $this->open((int) $station->id);
-        if ($open && $open->client_hash && $open->client_hash !== $this->hash($key)) {
-            // Another phone held this counter: it is told «released», and this phone carries the cart on.
-            DB::table('cashier_mirror_sessions')->where('id', $open->id)->update(['status' => 'released', 'updated_at' => now()]);
+        $hash = $this->hash($key);
+        DB::transaction(function () use ($station, $hash, $mine): void {
+            // One phone at a time decides who holds the counter.
+            DB::table('cashier_mirror_stations')->where('id', $station->id)->lockForUpdate()->first();
+            $queue = ! $mine && $this->queues($station);
+            $open = $this->open((int) $station->id);
+            $other = $open && $open->client_hash && $open->client_hash !== $hash;
+            if ($queue && (($other && $this->busy($open)) || (! $this->holds($open, $hash) && $this->someoneBefore($station, $hash)))) {
+                $this->wait($station, $hash);
+
+                return;
+            }
+            $this->waiting($station)->where('client_hash', $hash)->update(['status' => 'left', 'updated_at' => now()]);
+            if ($open && ! $other) {
+                DB::table('cashier_mirror_sessions')->where('id', $open->id)->update(['client_hash' => $hash, 'last_seen_at' => now()]);
+
+                return;
+            }
+            if ($open) {
+                // The phone that held this counter is told «released». Only the order's owner carries its cart on.
+                DB::table('cashier_mirror_sessions')->where('id', $open->id)->update(['status' => 'released', 'updated_at' => now()]);
+            }
             DB::table('cashier_mirror_sessions')->insert([
-                'store_id' => $station->store_id, 'station_id' => $station->id, 'status' => 'open', 'client_hash' => $this->hash($key),
-                'cart' => $open->cart, 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+                'store_id' => $station->store_id, 'station_id' => $station->id, 'status' => 'open', 'client_hash' => $hash,
+                'cart' => $open && ! $queue ? $open->cart : null, 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
-        } elseif ($open) {
-            DB::table('cashier_mirror_sessions')->where('id', $open->id)->update(['client_hash' => $this->hash($key), 'last_seen_at' => now()]);
-        } else {
-            DB::table('cashier_mirror_sessions')->insert([
-                'store_id' => $station->store_id, 'station_id' => $station->id, 'status' => 'open', 'client_hash' => $this->hash($key),
-                'cart' => null, 'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
-            ]);
-        }
+        });
 
         return $this->state($station, $key);
+    }
+
+    /** Partner shops keep the earlier behaviour: a newer scan takes the counter. */
+    private function queues(object $station): bool
+    {
+        $store = Store::query()->find($station->store_id);
+
+        return $store !== null && ! CashierReviewService::partnerShop($store);
+    }
+
+    private function holds(?object $open, string $hash): bool
+    {
+        return $open !== null && $open->client_hash === $hash;
+    }
+
+    /** Another customer is being served: his phone is looking, or his order was touched minutes ago. */
+    private function busy(object $open): bool
+    {
+        $cart = $open->cart ? json_decode((string) $open->cart, true) : null;
+        $seen = $open->last_seen_at ? now()->diffInSeconds($open->last_seen_at, true) : PHP_INT_MAX;
+        if (empty($cart['lines'])) {
+            return $seen <= self::LIVE_SECONDS;
+        }
+
+        return $seen <= self::GONE_SECONDS || now()->diffInSeconds($open->updated_at, true) <= self::ORDER_SECONDS;
+    }
+
+    private function waiting(object $station): \Illuminate\Database\Query\Builder
+    {
+        return DB::table('cashier_mirror_sessions')->where('station_id', $station->id)->where('status', 'waiting');
+    }
+
+    /** A phone that is still looking and scanned earlier goes first. */
+    private function someoneBefore(object $station, string $hash): bool
+    {
+        $myId = $this->waiting($station)->where('client_hash', $hash)->max('id');
+
+        return $this->waiting($station)->where('client_hash', '!=', $hash)->where('last_seen_at', '>=', now()->subSeconds(self::LIVE_SECONDS))
+            ->when($myId, fn ($q) => $q->where('id', '<', $myId))->exists();
+    }
+
+    private function wait(object $station, string $hash): void
+    {
+        if ($this->waiting($station)->where('client_hash', $hash)->update(['last_seen_at' => now()]) === 0) {
+            DB::table('cashier_mirror_sessions')->insert([
+                'store_id' => $station->store_id, 'station_id' => $station->id, 'status' => 'waiting', 'client_hash' => $hash,
+                'last_seen_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
     }
 
     /** What this phone may see: its own open cart, or its paid result; never someone else's. */
     public function state(object $station, string $key): array
     {
         $mine = DB::table('cashier_mirror_sessions')->where('station_id', $station->id)->where('client_hash', $this->hash($key))
-            ->orderByDesc('id')->first();
+            ->where('status', '!=', 'left')->orderByDesc('id')->first();
         if (! $mine) {
             return ['status' => 'none'];
+        }
+        if ($mine->status === 'waiting') {
+            // A page opened again long after is not in the queue any more.
+            if (! $mine->last_seen_at || now()->diffInSeconds($mine->last_seen_at, true) > self::GONE_SECONDS) {
+                DB::table('cashier_mirror_sessions')->where('id', $mine->id)->update(['status' => 'left', 'updated_at' => now()]);
+
+                return $this->state($station, $key);
+            }
+            $open = $this->open((int) $station->id);
+            $free = ! ($open && $open->client_hash && $this->busy($open)) && ! $this->someoneBefore($station, $mine->client_hash);
+            if ($free) {
+                return $this->join($station, $key);
+            }
+            $this->wait($station, $mine->client_hash);
+
+            return ['status' => 'waiting'];
         }
         if ($mine->status === 'paid') {
             if (now()->diffInMinutes($mine->updated_at, true) > self::PAID_MINUTES) {

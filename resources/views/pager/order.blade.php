@@ -48,7 +48,7 @@
 <script>
 (function () {
   var status = @json($o['status']), eta = @json($o['eta_at']), statusUrl = @json(url('/o/'.$token.'/status'));
-  var armed = false, rang = false, wake = null, tone = @json($tone ?? 'classic');
+  var gentle = @json($gentle ?? false), pollTimer = null, armed = false, rang = false, wake = null, tone = @json($tone ?? 'classic');
   function tick() {
     if (!eta || status !== 'preparing') { document.getElementById('eta').textContent = ''; return; }
     var s = Math.round((new Date(eta) - new Date()) / 1000);
@@ -85,13 +85,14 @@
   });
   document.getElementById('arm').onclick = async function () { await arm(); };
   async function poll() {
+    clearTimeout(pollTimer);
     try {
       var r = await fetch(statusUrl, { cache: 'no-store' }); var j = await r.json();
       status = j.data.status;
       if (status === 'ready') ready();
       if (status === 'collected') { hush(); document.getElementById('st').textContent = 'تم الاستلام — بالعافية'; document.body.className = ''; if (window.ZadReview) ZadReview.show(); return; }
     } catch (e) {}
-    setTimeout(poll, document.hidden ? 5000 : 1500);
+    clearTimeout(pollTimer); pollTimer = setTimeout(poll, zadWait(gentle, eta, status === 'preparing'));
   }
   if (status === 'ready') ready();
   setInterval(tick, 1000); tick(); poll();

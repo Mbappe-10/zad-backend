@@ -36,6 +36,7 @@ class PublicPagerController extends Controller
             'logo' => $store ? $this->pager->storeLogo($store) : null,
             'receiptUrl' => url('/r/'.$token),
             'tone' => $this->pager->tone($store),
+            'gentle' => $store && ! CashierReviewService::partnerShop($store),
             'review' => app(CashierReviewService::class)->page($store, $token, (array) $r->items),
         ])->header('X-Robots-Tag', 'noindex');
     }
@@ -57,6 +58,7 @@ class PublicPagerController extends Controller
 
         return response()->json(['data' => [
             'status' => $r->order_status, 'order_no' => $r->order_no, 'ready_at' => $r->order_ready_at ? \Illuminate\Support\Carbon::parse($r->order_ready_at)->toISOString() : null,
+            'eta_at' => $r->order_status === 'preparing' ? $this->pager->orderPayload($r)['eta_at'] : null,
         ]])->header('Cache-Control', 'no-store');
     }
 

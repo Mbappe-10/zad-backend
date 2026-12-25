@@ -113,6 +113,7 @@ class PublicSelfOrderController extends Controller
             'menuUrl' => url('/s/'.$token),
             'c' => $this->orders->palette($store),
             'tone' => $this->pager->tone($store),
+            'gentle' => ! \App\Services\App\CashierReviewService::partnerShop($store),
             'review' => app(\App\Services\App\CashierReviewService::class)->page($store, $order, (array) $row->items),
         ])->header('X-Robots-Tag', 'noindex')->header('Cache-Control', 'no-store');
     }

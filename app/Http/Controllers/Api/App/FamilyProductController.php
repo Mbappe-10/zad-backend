@@ -47,12 +47,28 @@ class FamilyProductController extends Controller
                 'plan' => app(\App\Services\App\FamilyStorefrontService::class)->catalogEntitlement($store->productiveFamily)['plan'],
                 'featured_limit' => $this->featuredLimit($store),
                 'featured_count' => $products->where('is_featured', true)->count(),
-                // «يتجهز الحين»: a short clip per product, gold stores only.
-                'videos_enabled' => \App\Services\App\ProductVideoService::available()
-                    && app(\App\Services\App\FamilyStorefrontService::class)->catalogEntitlement($store->productiveFamily)['plan'] === 'gold',
+                // A short clip per product: gold stores («يتجهز الحين»), and a standalone cashier (its menu screens).
+                'videos_enabled' => \App\Services\App\ProductVideoService::available() && $this->videosAllowed($store),
+                'video_place' => \App\Services\App\CashierAccountService::isCashierOnly($store) ? 'menu' : 'market',
                 'video_seconds' => \App\Services\App\ProductVideoService::SECONDS,
             ],
         ]);
+    }
+
+    private function videoPublished(\App\Models\Store $store): string
+    {
+        return \App\Services\App\CashierAccountService::isCashierOnly($store)
+            ? 'تم اعتماد المقطع، ويظهر في شاشات المنيو خلال دقيقة.' : 'تم اعتماد المقطع، ويظهر الحين في «يتجهز الحين».';
+    }
+
+    /** A standalone cashier's clips play on its menu screens (Cashier Pro); a family's in the market (gold). */
+    private function videosAllowed(\App\Models\Store $store): bool
+    {
+        if (\App\Services\App\CashierAccountService::isCashierOnly($store)) {
+            return (app(\App\Services\App\CashierZadService::class)->entitlement($store->productiveFamily)['tier'] ?? null) === 'pro';
+        }
+
+        return app(\App\Services\App\FamilyStorefrontService::class)->catalogEntitlement($store->productiveFamily)['plan'] === 'gold';
     }
 
     /** Gold dishes shown first to customers, up to the plan's featured_products. */
@@ -81,11 +97,8 @@ class FamilyProductController extends Controller
         $this->ensureOwns($request, $product);
         $store = $this->familyStore($request);
         abort_unless(\App\Services\App\ProductVideoService::available(), 503, 'رفع المقاطع غير متاح حالياً.');
-        abort_unless(
-            app(\App\Services\App\FamilyStorefrontService::class)->catalogEntitlement($store->productiveFamily)['plan'] === 'gold',
-            403,
-            'مقاطع المنتجات متاحة في الباقة الذهبية.',
-        );
+        abort_unless($this->videosAllowed($store), 403, \App\Services\App\CashierAccountService::isCashierOnly($store)
+            ? 'مقاطع المنتجات ضمن كاشير زاد برو. جدّد اشتراكك وارفع المقطع.' : 'مقاطع المنتجات متاحة في الباقة الذهبية.');
         $data = $request->validate([
             'video' => ['required', 'file', 'mimetypes:video/mp4,video/quicktime,video/webm,video/x-m4v', 'max:'.\App\Services\App\ProductVideoService::MAX_UPLOAD_KB],
         ], [
@@ -101,8 +114,8 @@ class FamilyProductController extends Controller
 
         return response()->json([
             'message' => $product->video_published_at
-                ? 'تم اعتماد المقطع، ويظهر الحين في «يتجهز الحين».'
-                : 'هذي معاينة المقطع كما يشوفه العميل (3 ثواني). اضغط «اعتماد» عشان ينشر.',
+                ? $this->videoPublished($store)
+                : 'هذي معاينة المقطع كما يشوفه العميل ('.\App\Services\App\ProductVideoService::SECONDS.' ثواني). اضغط «اعتماد» عشان ينشر.',
             'data' => $this->payload($product),
         ]);
     }
@@ -111,19 +124,14 @@ class FamilyProductController extends Controller
     {
         $this->ensureOwns($request, $product);
         $store = $this->familyStore($request);
-        abort_unless(
-            \App\Services\App\ProductVideoService::available()
-                && app(\App\Services\App\FamilyStorefrontService::class)->catalogEntitlement($store->productiveFamily)['plan'] === 'gold',
-            403,
-            'مقاطع المنتجات متاحة في الباقة الذهبية.',
-        );
+        abort_unless(\App\Services\App\ProductVideoService::available() && $this->videosAllowed($store), 403, 'مقاطع المنتجات غير متاحة في اشتراكك الحالي.');
         try {
             $product = app(\App\Services\App\ProductVideoService::class)->publish($product);
         } catch (\RuntimeException $exception) {
             throw ValidationException::withMessages(['video' => [$exception->getMessage()]]);
         }
 
-        return response()->json(['message' => 'تم اعتماد المقطع، ويظهر الحين في «يتجهز الحين».', 'data' => $this->payload($product)]);
+        return response()->json(['message' => $this->videoPublished($store), 'data' => $this->payload($product)]);
     }
 
     public function deleteVideo(Request $request, Product $product): JsonResponse

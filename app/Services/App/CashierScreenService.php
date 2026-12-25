@@ -217,7 +217,11 @@ class CashierScreenService
         $hidden = array_map('intval', (array) $menu['hidden_product_ids']);
         $products = $this->shopProducts($store)->where('is_available', true)
             ->whereNotIn('id', $hidden ?: [0])->orderBy('id')->get();
-        $items = $products->map(fn (Product $p) => $this->productPayload($p))->filter(
+        // A standalone cashier's clips play here and nowhere else.
+        $clips = ProductVideoService::available() && CashierAccountService::isCashierOnly($store);
+        $items = $products->map(fn (Product $p) => $this->productPayload($p) + [
+            'video_url' => $clips && $p->video_published_at ? ProductVideoService::deliveryUrl($p->video_url) : null,
+        ])->filter(
             fn ($p) => ! ($menu['hide_sold_out'] && $p['sold_out'])
         )->values();
 

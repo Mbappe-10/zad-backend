@@ -456,6 +456,25 @@ class OrderSettlementService
      * plan rate (orders placed before plan rates existed), then the control center's platform rate,
      * then the settlement setting. A plan rate is never overridden by the platform-wide value.
      */
+    /** ZAD Sync's commission on this order as the settlement will take it, before the order is delivered. */
+    public function expectedFamilyCommission(Order $order): float
+    {
+        $gate = app(\App\Services\App\PlatformOperationGate::class);
+        if (! $gate->enabled('finance', 'commissionsEnabled', true)) {
+            return 0.0;
+        }
+
+        return $this->commission($order, 'store', max(round((float) $order->subtotal, 2), 0),
+            $this->familyCommissionPercent($order, $order->store?->productive_family_id, $gate))[0];
+    }
+
+    /** The platform-wide rate used when a family's plan has none. */
+    public function defaultFamilyCommissionPercent(): float
+    {
+        return (float) app(\App\Services\App\PlatformOperationGate::class)->number('finance', 'platformCommissionPercent',
+            (float) $this->setting('settlements.family_commission_percentage', 0));
+    }
+
     private function familyCommissionPercent(Order $order, ?int $familyId, \App\Services\App\PlatformOperationGate $gate): float
     {
         if ($order->family_commission_percent !== null) {

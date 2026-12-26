@@ -52,6 +52,7 @@ class OrderCouponController extends Controller
                     ]);
                 }
 
+                app(\App\Services\Market\MarketOfferService::class)->clear($locked);
                 if ((float) $locked->discount !== 0.0) {
                     throw ValidationException::withMessages([
                         'coupon_code' => ['أزل الخصم الحالي قبل تطبيق الكوبون الممول.'],
@@ -144,6 +145,14 @@ class OrderCouponController extends Controller
             );
             $discount = round(max(0, (float) $evaluation['discount_amount']), 2);
 
+            // One discount per order. The automatic offer stays when it saves the customer more.
+            $offer = app(\App\Services\Market\MarketOfferService::class)->on($locked);
+            if ($offer !== null && (float) $offer->discount_amount >= $discount) {
+                throw ValidationException::withMessages([
+                    'coupon_code' => ['العرض المطبّق على طلبك أوفر لك من هذا الكود، فخليناه.'],
+                ]);
+            }
+
             $locked->update([
                 'discount' => $discount,
                 'total' => round(max(
@@ -233,6 +242,13 @@ class OrderCouponController extends Controller
 
             return $locked->fresh(['items', 'store']);
         });
+        try {
+            if (app(\App\Services\Market\MarketOfferService::class)->applyTo($order) > 0) {
+                $order = $order->fresh(['items', 'store']);
+            }
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
 
         return response()->json([
             'message' => 'تمت إزالة كود الخصم.',

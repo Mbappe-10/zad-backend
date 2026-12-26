@@ -187,6 +187,16 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // ZAD PARTNER STAGE122 READ ONLY
     Route::get('/admin/partner/coupons', [\App\Http\Controllers\Api\Admin\MarketingPartnerReadOnlyController::class, 'index']);
     Route::get('/admin/partner/coupons/{coupon}/report', [\App\Http\Controllers\Api\Admin\MarketingPartnerReadOnlyController::class, 'report'])->whereNumber('coupon');
+    // Market messages and automatic offers - owner only
+    Route::prefix('admin/market-offers')->middleware(['sponsored.owner', 'throttle:60,1'])->group(function (): void {
+        $c = \App\Http\Controllers\Api\Admin\MarketOfferController::class;
+        Route::get('/', [$c, 'index']);
+        Route::post('/', [$c, 'store']);
+        Route::get('/suggestions', [$c, 'suggestions']);
+        Route::patch('/settings', [$c, 'settings']);
+        Route::patch('/{offer}', [$c, 'update'])->whereNumber('offer');
+        Route::delete('/{offer}', [$c, 'destroy'])->whereNumber('offer');
+    });
     // ZAD SPONSORED CREATOR COUPONS - OWNER ONLY
     Route::prefix('admin/sponsored-creator-coupons')
         ->middleware(['sponsored.owner', 'throttle:10,1'])
@@ -1399,6 +1409,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
 Route::prefix('v1/app')->group(function (): void {
     Route::get('/bootstrap', BootstrapController::class);
+    Route::get('/market-offers', fn (\App\Services\Market\MarketOfferService $offers) => response()->json(['data' => $offers->forCustomers()]));
     Route::get('/order-rules', [\App\Http\Controllers\Api\App\AppOrderController::class, 'rules']);
     Route::get('/categories', [\App\Http\Controllers\Api\App\CategoryCatalogController::class, 'index']);
     Route::get('/categories/{category}/products', [\App\Http\Controllers\Api\App\CategoryCatalogController::class, 'products'])->whereNumber('category');

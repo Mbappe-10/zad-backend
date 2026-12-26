@@ -364,6 +364,15 @@ class AppOrderController extends Controller
             return $order;
         });
 
+        if (! $sponsoredCheckout) {
+            try {
+                app(\App\Services\Market\MarketOfferService::class)->applyTo($order);
+            } catch (Throwable $exception) {
+                // An offer must never block a valid customer order.
+                report($exception);
+            }
+        }
+
         try {
             $this->launchAttribution->attributeOrder(
                 $order,

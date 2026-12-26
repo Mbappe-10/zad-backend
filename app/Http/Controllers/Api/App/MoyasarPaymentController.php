@@ -801,6 +801,7 @@ class MoyasarPaymentController extends Controller
             'subtotal' => (float) $order->subtotal,
             'delivery_fee' => (float) $order->delivery_fee,
             'discount' => (float) $order->discount,
+            'offer' => app(\App\Services\Market\MarketOfferService::class)->summary($order),
             'tax' => (float) $order->tax,
             'total' => (float) $order->total,
             'contact_phone' => $order->contact_phone,

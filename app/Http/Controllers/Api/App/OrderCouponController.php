@@ -294,6 +294,7 @@ class OrderCouponController extends Controller
             'tax' => (float) $order->tax,
             'total' => (float) $order->total,
             'contact_phone' => $order->contact_phone,
+            'offer' => app(\App\Services\Market\MarketOfferService::class)->summary($order),
         ];
     }
 }

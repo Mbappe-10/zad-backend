@@ -135,7 +135,7 @@ class MarketOffersTest extends TestCase
         $this->assertSame(0.0, $this->offers()->applyTo($paid));
         $started = $this->order([[150, 1]]);
         DB::table('zad_payment_attempts')->insert(['order_id' => $started->id, 'gateway' => 'moyasar', 'idempotency_key' => (string) \Illuminate\Support\Str::uuid(),
-            'amount_halalas' => 17000, 'currency' => 'SAR', 'status' => 'created', 'created_at' => now(), 'updated_at' => now()]);
+            'amount_halalas' => 17000, 'currency' => 'SAR', 'status' => 'created', 'payload' => '{}', 'created_at' => now(), 'updated_at' => now()]);
         $this->assertSame(0.0, $this->offers()->applyTo($started));
 
         PartnerAccount::unguarded(fn () => PartnerAccount::create(['productive_family_id' => $this->family->id, 'status' => 'active']));
@@ -194,6 +194,34 @@ class MarketOffersTest extends TestCase
         $this->assertEquals(140, $order->fresh()->total);
         $call('remove', null);
         $this->assertEquals(155, $order->fresh()->total);
+    }
+
+    public function test_ready_baskets_reach_the_offer_from_one_store(): void
+    {
+        $this->switchOn();
+        $delivery = MarketOffer::query()->where('kind', 'delivery')->firstOrFail();
+        $url = "/api/v1/app/market-offers/{$delivery->id}/baskets";
+        $this->getJson($url)->assertOk()->assertJsonPath('data', []);
+
+        $category = DB::table('categories')->insertGetId(['name_ar' => 'أكل', 'name_en' => 'Food', 'slug' => 'food-mo', 'created_at' => now(), 'updated_at' => now()]);
+        foreach ([65, 45, 32, 25, 14] as $i => $price) {
+            \App\Models\Product::create(['store_id' => $this->store->id, 'category_id' => $category, 'sku' => 'MO'.$i, 'name_ar' => 'صنف '.$price,
+                'price' => $price, 'status' => 'active', 'is_available' => true]);
+        }
+        $baskets = $this->getJson($url)->assertOk()->json('data');
+        $this->assertCount(1, $baskets);
+        $this->assertGreaterThanOrEqual(150, $baskets[0]['total']);
+        $this->assertEquals($baskets[0]['total'], array_sum(array_map(fn ($i) => $i['price'] * $i['quantity'], $baskets[0]['items'])));
+
+        // 110 already in the cart: only what is missing, from the same store.
+        $gap = $this->getJson("$url?store_id={$this->store->id}&have=110&pieces=2")->assertOk()->json('data');
+        $this->assertNotEmpty($gap);
+        foreach ($gap as $b) {
+            $this->assertGreaterThanOrEqual(40, $b['total']);
+            $this->assertLessThanOrEqual(80, $b['total']);
+        }
+        MarketMessageSetting::current()->update(['enabled' => false]);
+        $this->getJson($url)->assertNotFound();
     }
 
     public function test_owner_controls_everything_and_a_losing_offer_cannot_be_switched_on(): void

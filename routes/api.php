@@ -1410,6 +1410,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 Route::prefix('v1/app')->group(function (): void {
     Route::get('/bootstrap', BootstrapController::class);
     Route::get('/market-offers', fn (\App\Services\Market\MarketOfferService $offers) => response()->json(['data' => $offers->forCustomers()]));
+    Route::get('/market-offers/{offer}/baskets', function (\Illuminate\Http\Request $request, \App\Models\MarketOffer $offer, \App\Services\Market\MarketOfferService $offers) {
+        $data = $request->validate(['store_id' => ['nullable', 'integer', 'min:1'], 'have' => ['nullable', 'numeric', 'min:0', 'max:100000'], 'pieces' => ['nullable', 'integer', 'min:0', 'max:3000']]);
+        abort_unless($offers->live()->contains('id', $offer->id), 404);
+
+        return response()->json(['data' => $offers->baskets($offer, isset($data['store_id']) ? (int) $data['store_id'] : null, (float) ($data['have'] ?? 0), (int) ($data['pieces'] ?? 0))]);
+    })->whereNumber('offer')->middleware('throttle:30,1');
     Route::get('/order-rules', [\App\Http\Controllers\Api\App\AppOrderController::class, 'rules']);
     Route::get('/categories', [\App\Http\Controllers\Api\App\CategoryCatalogController::class, 'index']);
     Route::get('/categories/{category}/products', [\App\Http\Controllers\Api\App\CategoryCatalogController::class, 'products'])->whereNumber('category');

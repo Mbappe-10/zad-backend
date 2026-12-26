@@ -88,7 +88,7 @@ class MarketersTest extends TestCase
         app('auth')->forgetGuards();
 
         return $this->withHeader('X-Guest-Session', (string) $order->guest_session_id)
-            ->postJson("/api/v1/app/orders/{$order->id}/coupon", ['coupon_code' => $code]);
+            ->postJson("/api/v1/app/orders/{$order->id}/coupon/apply", ['coupon_code' => $code]);
     }
 
     private function deliver(Order $order): Order
@@ -221,7 +221,7 @@ class MarketersTest extends TestCase
         $this->apply($order, 'WELCOME')->assertOk();
         $this->assertSame(0, $m->orders()->count());
         $this->apply($order, 'SAADMK')->assertOk();
-        $this->withHeader('X-Guest-Session', (string) $order->guest_session_id)->deleteJson("/api/v1/app/orders/{$order->id}/coupon")->assertOk();
+        $this->withHeader('X-Guest-Session', (string) $order->guest_session_id)->postJson("/api/v1/app/orders/{$order->id}/coupon/remove")->assertOk();
         $this->assertSame(0, $m->orders()->count());
     }
 

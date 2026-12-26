@@ -72,6 +72,31 @@ Artisan::command('marketers:motivate', function (): void {
 
 Schedule::command('marketers:motivate')->hourlyAt(7)->withoutOverlapping(10);
 
+// The digital company's morning: news, what needs the owner, and one report. Off until he turns it on.
+Artisan::command('company:morning', function (): void {
+    $settings = \App\Http\Controllers\Api\Admin\CompanyBrainController::settings();
+    if (! $settings->enabled) {
+        return;
+    }
+    app(\App\Services\Company\CompanyNewsReader::class)->read($settings->feeds);
+    app(\App\Services\Company\CompanyWatch::class)->record();
+    if (! $settings->morning_report) {
+        return;
+    }
+    $report = app(\App\Services\Company\CompanyBrain::class)->morning();
+    $day = now('Asia/Riyadh')->toDateString();
+    foreach (\App\Models\User::query()->where('is_platform_owner', true)->pluck('id') as $ownerId) {
+        $note = \App\Models\InAppNotification::query()->firstOrCreate(['idempotency_key' => hash('sha256', "company-morning|{$ownerId}|{$day}")],
+            ['user_id' => $ownerId, 'type' => 'transactional', 'title' => 'تقرير اليوم من زاد AI', 'body' => \Illuminate\Support\Str::limit($report, 480), 'action_url' => '/notifications', 'data' => ['company' => $day]]);
+        if ($note->wasRecentlyCreated) {
+            DB::table('digital_workgroup_messages')->insert(['owner_id' => $ownerId, 'channel' => 'general', 'kind' => 'digital', 'author' => 'زاد AI',
+                'recipient' => 'المالك', 'body' => $report, 'created_at' => now()]);
+        }
+    }
+})->purpose('One morning report from the platform numbers');
+
+Schedule::command('company:morning')->dailyAt('08:40')->timezone('Asia/Riyadh')->withoutOverlapping(30);
+
 Artisan::command('inspire', function (): void {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');

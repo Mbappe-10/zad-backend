@@ -319,12 +319,20 @@ class CouponService
             $maxDiscount
         );
 
+        // A commission marketer's coupon: his account, not his own order, and never more than ZAD Sync earns.
+        $marketerId = (int) ($payload['marketerId'] ?? 0);
+        if ($marketerId > 0) {
+            $discount = min($discount, app(\App\Services\Marketers\MarketerCouponService::class)
+                ->roomOn($marketerId, $currentOrderId, $customerId));
+        }
+
         $familyFunded = round($discount * $familySharePercent / 100, 2);
         $driverFunded = round($discount * $driverSharePercent / 100, 2);
         $zadFunded = round(max(0, $discount - $familyFunded - $driverFunded), 2);
 
         return [
             'record' => $record,
+            'marketer_id' => $marketerId > 0 ? $marketerId : null,
             'code' => $normalizedCode,
             'discount_type' => $discountType,
             'discount_value' => round($value, 2),
@@ -363,6 +371,7 @@ class CouponService
                 'firstOrderOnly' => (bool) ($payload['firstOrderOnly'] ?? false),
                 'startDate' => $startDate ?: null,
                 'endDate' => $endDate ?: null,
+                ...($marketerId > 0 ? ['marketerId' => $marketerId] : []),
             ],
         ];
     }

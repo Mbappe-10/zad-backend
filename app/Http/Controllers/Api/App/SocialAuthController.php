@@ -39,7 +39,7 @@ class SocialAuthController extends Controller
             'id_token' => ['required', 'string'],
             'join_type' => [
                 'required',
-                'in:productive_family,driver,partner,cashier',
+                'in:productive_family,driver,partner,cashier,marketer',
             ],
             'device_name' => [
                 'nullable',
@@ -67,6 +67,9 @@ class SocialAuthController extends Controller
         }
         if ($data['join_type'] === 'cashier') {
             return $this->cashierGoogle($providerUserId, strtolower(trim($email)), $name, $data);
+        }
+        if ($data['join_type'] === 'marketer') {
+            return $this->marketerGoogle($providerUserId, strtolower(trim($email)), $name, $data);
         }
 
         [$user, $profile, $isNewUser, $accountLinked] =
@@ -183,7 +186,7 @@ class SocialAuthController extends Controller
                     'required',
                     'string',
                     'max:180',
-                    'regex:/^(productive_family|driver|partner|cashier)\.[A-Za-z0-9_-]{32,128}(\.c)?$/',
+                    'regex:/^(productive_family|driver|partner|cashier|marketer)\.[A-Za-z0-9_-]{32,128}(\.c)?$/',
                 ],
             ]);
 
@@ -284,7 +287,7 @@ class SocialAuthController extends Controller
     public function claimGoogleRedirect(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'state' => ['required', 'string', 'max:180', 'regex:/^(productive_family|driver|partner|cashier)\.[A-Za-z0-9_-]{32,128}(\.c)?$/'],
+            'state' => ['required', 'string', 'max:180', 'regex:/^(productive_family|driver|partner|cashier|marketer)\.[A-Za-z0-9_-]{32,128}(\.c)?$/'],
         ]);
         $code = Cache::pull(self::REDIRECT_CLAIM_PREFIX.hash('sha256', $data['state']));
         if (! is_string($code) || ! Cache::has(self::REDIRECT_CACHE_PREFIX.$code)) {
@@ -311,7 +314,7 @@ class SocialAuthController extends Controller
                 'required',
                 'string',
                 'max:180',
-                'regex:/^(productive_family|driver|partner|cashier)\.[A-Za-z0-9_-]{32,128}(\.c)?$/',
+                'regex:/^(productive_family|driver|partner|cashier|marketer)\.[A-Za-z0-9_-]{32,128}(\.c)?$/',
             ],
             'launch_session_token' => ['nullable', 'string', 'max:128'],
             'guest_session_id' => ['nullable', 'uuid', 'exists:app_guest_sessions,id'],
@@ -516,6 +519,63 @@ class SocialAuthController extends Controller
                 'driver_id' => $profile?->driver_id,
             ],
             'next_step' => $store ? 'cashier_dashboard' : 'complete_cashier_profile',
+        ]);
+    }
+
+    /**
+     * «مسوّق بالعمولة» with Google. Anyone may join, a family or a courier included: their own account is not
+     * changed, they only get a marketer page beside it. Dashboard accounts are refused.
+     */
+    private function marketerGoogle(string $providerUserId, string $email, string $name, array $data): JsonResponse
+    {
+        $user = DB::transaction(function () use ($providerUserId, $email, $name): \App\Models\User {
+            $byProvider = \App\Models\User::query()->where('auth_provider', 'google')
+                ->where('provider_user_id', $providerUserId)->lockForUpdate()->first();
+            $byEmail = \App\Models\User::query()->whereRaw('LOWER(email) = ?', [$email])->lockForUpdate()->first();
+            abort_if($byProvider && $byEmail && $byProvider->isNot($byEmail), 409, 'حساب جوجل هذا مرتبط بحساب ثاني. تواصل مع الدعم.');
+            $user = $byProvider ?? $byEmail;
+            if ($user === null) {
+                $settings = \App\Models\MarketerSetting::current();
+                abort_unless($settings->enabled && $settings->registration_open, 403, 'التسجيل مقفل حالياً.');
+                $user = new \App\Models\User();
+                $user->forceFill([
+                    'name' => $name, 'name_ar' => $name, 'email' => $email, 'email_verified_at' => now(),
+                    'auth_provider' => 'google', 'provider_user_id' => $providerUserId, 'status' => 'active',
+                    'is_approved' => true, 'locale' => 'ar', 'timezone' => 'Asia/Riyadh', 'last_login_at' => now(),
+                ])->save();
+
+                return $user;
+            }
+            abort_if($user->suspended_at !== null || in_array($user->status, ['suspended', 'blocked', 'disabled', 'inactive'], true), 403, 'الحساب موقوف. تواصل مع الدعم.');
+            abort_if((bool) $user->is_platform_owner || (method_exists($user, 'getRoleNames') && $user->getRoleNames()->isNotEmpty()), 409,
+                'هذا حساب إدارة. سجّل بإيميل جوجل ثاني.');
+            abort_if($user->auth_provider === 'google' && filled($user->provider_user_id) && $user->provider_user_id !== $providerUserId,
+                409, 'الحساب مرتبط بهوية جوجل ثانية.');
+            // An account somebody else opened with this email, never proven, is not handed over.
+            abort_if($user->auth_provider !== 'google' && $user->email_verified_at === null, 409, 'هذا الإيميل مسجّل بحساب ثاني. تواصل مع الدعم.');
+            $user->forceFill(['last_login_at' => now()])->save();
+
+            return $user;
+        });
+        $token = $user->createToken(
+            \App\Http\Middleware\EnsureDashboardToken::appTokenName($data['device_name'] ?? 'zad-marketer-google'),
+            ['*'],
+            \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry(),
+        )->plainTextToken;
+        $profile = AppProfile::query()->where('user_id', $user->id)->first();
+        $marketer = \App\Models\Marketer::query()->where('user_id', $user->id)->first();
+
+        return response()->json([
+            'message' => $marketer ? 'أهلاً فيك، تم الدخول.' : 'تم الدخول بجوجل. كمّل بياناتك.',
+            'is_new_user' => $marketer === null,
+            'account_linked' => false,
+            'token' => $token,
+            'user' => [
+                'id' => $user->id, 'name' => $user->displayName('ar'), 'email' => $user->email, 'auth_provider' => $user->auth_provider,
+                'roles' => $profile?->roles ?? [], 'active_mode' => $profile?->active_mode ?? 'marketer',
+                'productive_family_id' => $profile?->productive_family_id, 'driver_id' => $profile?->driver_id,
+            ],
+            'next_step' => $marketer ? 'marketer_dashboard' : 'complete_marketer_profile',
         ]);
     }
 

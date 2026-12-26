@@ -54,7 +54,7 @@ class RolePortalController extends Controller
         $context = $this->context($request, $role);
         $this->assertModule($module);
         // A partner account only has a contract here; everything else lives in the partner pages.
-        abort_if($role === 'partner' && $module !== 'contract', 404);
+        abort_if(in_array($role, ['partner', 'marketer'], true) && $module !== 'contract', 404);
 
         return match ($module) {
             'sales' => response()->json([
@@ -82,7 +82,7 @@ class RolePortalController extends Controller
     ): JsonResponse {
         $context = $this->context($request, $role);
         $this->assertModule($module);
-        abort_if($role === 'partner' && $module !== 'contract', 404);
+        abort_if(in_array($role, ['partner', 'marketer'], true) && $module !== 'contract', 404);
 
         if ($module === 'wallet') {
             return $this->requestPayout($request, $context);
@@ -445,6 +445,13 @@ class RolePortalController extends Controller
         if ($context['role'] === 'partner') {
             app(\App\Services\Partners\PartnerAccountService::class)->syncStatusAfterContract($context['entity']);
         }
+        if ($context['role'] === 'marketer') {
+            // The numbers in force on signing day; a suspended or cancelled account stays as the owner left it.
+            $marketer = $context['entity'];
+            $marketer->update(['terms' => \App\Models\MarketerSetting::current()->terms(),
+                'status' => $marketer->status === 'pending_contract' ? 'active' : $marketer->status]);
+            app(\App\Services\Marketers\MarketerCouponService::class)->sync($marketer);
+        }
 
         return response()->json([
             'message' => 'تم توثيق موافقتك على العقد.',
@@ -724,7 +731,13 @@ class RolePortalController extends Controller
 
     private function context(Request $request, string $role): array
     {
-        abort_unless(in_array($role, ['family', 'driver', 'partner'], true), 404);
+        abort_unless(in_array($role, ['family', 'driver', 'partner', 'marketer'], true), 404);
+
+        if ($role === 'marketer') {
+            $marketer = \App\Models\Marketer::query()->where('user_id', $request->user()->id)->firstOrFail();
+
+            return ['role' => $role, 'owner_type' => \App\Models\Marketer::class, 'owner_id' => $marketer->id, 'entity' => $marketer, 'store_id' => null];
+        }
 
         $profile = AppProfile::query()
             ->where('user_id', $request->user()->id)

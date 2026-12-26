@@ -28,7 +28,8 @@ class OrderCouponController extends Controller
             'coupon_code' => ['required', 'string', 'max:80'],
         ]);
 
-        $result = DB::transaction(function () use ($order, $data): array {
+        $buyer = $request->user('sanctum')?->id;
+        $result = DB::transaction(function () use ($order, $data, $buyer): array {
             // Lock the order before evaluating any mutable amounts.
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
             if ($locked->isPaid() || $locked->isCancelled() || $locked->isSponsoredFunded()) {
@@ -53,6 +54,7 @@ class OrderCouponController extends Controller
                 }
 
                 app(\App\Services\Market\MarketOfferService::class)->clear($locked);
+                app(\App\Services\Marketers\MarketerCouponService::class)->uncredit($locked);
                 if ((float) $locked->discount !== 0.0) {
                     throw ValidationException::withMessages([
                         'coupon_code' => ['أزل الخصم الحالي قبل تطبيق الكوبون الممول.'],
@@ -144,9 +146,20 @@ class OrderCouponController extends Controller
                 (float) $locked->tax,
             );
             $discount = round(max(0, (float) $evaluation['discount_amount']), 2);
+            if ($evaluation['marketer_id'] !== null && $buyer !== null
+                && \App\Models\Marketer::query()->whereKey($evaluation['marketer_id'])->where('user_id', $buyer)->exists()) {
+                throw ValidationException::withMessages(['coupon_code' => ['ما تقدر تستخدم كوبونك لنفسك.']]);
+            }
 
             // One discount per order. The automatic offer stays when it saves the customer more.
             $offer = app(\App\Services\Market\MarketOfferService::class)->on($locked);
+            $marketers = app(\App\Services\Marketers\MarketerCouponService::class);
+            if ($offer !== null && $evaluation['marketer_id'] !== null && (float) $offer->discount_amount >= $discount) {
+                // The customer keeps the better offer, and the order still counts for the marketer who sent him.
+                $marketers->credit($locked, $evaluation['marketer_id'], (string) $evaluation['code'], 'offer');
+
+                return [$locked->fresh(['items', 'store']), [...$evaluation, 'kept_offer' => true], (float) $offer->discount_amount];
+            }
             if ($offer !== null && (float) $offer->discount_amount >= $discount) {
                 throw ValidationException::withMessages([
                     'coupon_code' => ['العرض المطبّق على طلبك أوفر لك من هذا الكود، فخليناه.'],
@@ -182,6 +195,11 @@ class OrderCouponController extends Controller
                     'coupon_snapshot' => (array) $evaluation['snapshot'],
                 ],
             );
+            if ($evaluation['marketer_id'] !== null) {
+                $marketers->credit($locked, $evaluation['marketer_id'], (string) $evaluation['code'], 'coupon');
+            } else {
+                $marketers->uncredit($locked);
+            }
 
             return [$locked->fresh(['items', 'store']), $evaluation, $discount];
         });
@@ -189,7 +207,9 @@ class OrderCouponController extends Controller
         [$order, $evaluation, $discount] = $result;
 
         return response()->json([
-            'message' => 'تم تطبيق كود الخصم بنجاح.',
+            'message' => ($evaluation['kept_offer'] ?? false)
+                ? 'عرض زاد سينك أوفر لك من الكود، فخليناه لك.'
+                : 'تم تطبيق كود الخصم بنجاح.',
             'data' => [
                 'coupon' => [
                     'code' => (string) $evaluation['code'],
@@ -239,6 +259,7 @@ class OrderCouponController extends Controller
                 ->where('status', 'applied')
                 ->update(['status' => 'removed']);
             app(\App\Services\Partners\PartnerOrderCouponService::class)->releaseFor($locked);
+            app(\App\Services\Marketers\MarketerCouponService::class)->uncredit($locked);
 
             return $locked->fresh(['items', 'store']);
         });

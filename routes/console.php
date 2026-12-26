@@ -54,6 +54,24 @@ Artisan::command('orders:alerts', function (): void {
 
 Schedule::command('orders:alerts')->everyMinute()->withoutOverlapping(5);
 
+// One reminder a day at most for a commission marketer who asked for them, between 10:00 and 21:00.
+Artisan::command('marketers:motivate', function (): void {
+    $content = app(\App\Services\Marketers\MarketerContentService::class);
+    $now = \Carbon\CarbonImmutable::now(\App\Services\Marketers\MarketerLedger::ZONE);
+    if (! \App\Models\MarketerSetting::current()->messages_enabled) {
+        return;
+    }
+    \App\Models\Marketer::query()->where('status', 'active')->whereNotNull('coupon_code')->where('message_frequency', '<>', 'off')
+        ->where('unanswered', '<', 3)->orderBy('id')->each(function (\App\Models\Marketer $m) use ($content, $now): void {
+            $message = $content->reminder($m, $now);
+            if ($message !== null && app(\App\Services\Marketers\MarketerNotifier::class)->event($m, 'remind|'.$now->toDateString(), 'زاد سينك', $message['text'])) {
+                $m->update(['last_message_at' => now(), 'unanswered' => $m->unanswered + 1]);
+            }
+        });
+})->purpose('Remind commission marketers, once a day at most');
+
+Schedule::command('marketers:motivate')->hourlyAt(7)->withoutOverlapping(10);
+
 Artisan::command('inspire', function (): void {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');

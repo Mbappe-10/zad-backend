@@ -188,7 +188,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/admin/partner/coupons', [\App\Http\Controllers\Api\Admin\MarketingPartnerReadOnlyController::class, 'index']);
     Route::get('/admin/partner/coupons/{coupon}/report', [\App\Http\Controllers\Api\Admin\MarketingPartnerReadOnlyController::class, 'report'])->whereNumber('coupon');
     // Market messages and automatic offers - owner only
-    Route::prefix('admin/market-offers')->middleware(['sponsored.owner', 'throttle:60,1'])->group(function (): void {
+    Route::prefix('admin/market-offers')->middleware(['sponsored.owner', 'throttle:60,1,admin-market-offers'])->group(function (): void {
         $c = \App\Http\Controllers\Api\Admin\MarketOfferController::class;
         Route::get('/', [$c, 'index']);
         Route::post('/', [$c, 'store']);
@@ -197,7 +197,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::patch('/{offer}', [$c, 'update'])->whereNumber('offer');
         Route::delete('/{offer}', [$c, 'destroy'])->whereNumber('offer');
     });
-    Route::prefix('admin/marketers')->middleware(['sponsored.owner', 'throttle:60,1'])->group(function (): void {
+    Route::prefix('admin/marketers')->middleware(['sponsored.owner', 'throttle:60,1,admin-marketers'])->group(function (): void {
         $c = \App\Http\Controllers\Api\Admin\MarketerAdminController::class;
         Route::get('/', [$c, 'index']);
         Route::patch('/settings', [$c, 'settings']);
@@ -1916,12 +1916,12 @@ Route::get('v1/app/marketer/offer', [\App\Http\Controllers\Api\App\MarketerContr
 Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/marketer')->group(function (): void {
     $c = \App\Http\Controllers\Api\App\MarketerController::class;
     Route::get('/', [$c, 'me']);
-    Route::post('/', [$c, 'register'])->middleware('throttle:10,1');
-    Route::patch('/', [$c, 'update'])->middleware('throttle:20,1');
-    Route::post('/coupon/check', [$c, 'check'])->middleware('throttle:40,1');
-    Route::post('/coupon', [$c, 'coupon'])->middleware('throttle:10,1');
-    Route::post('/shared', [$c, 'shared'])->middleware('throttle:20,1');
-    Route::post('/payout-request', [$c, 'payoutRequest'])->middleware('throttle:5,1');
+    Route::post('/', [$c, 'register'])->middleware('throttle:10,1,mk-register');
+    Route::patch('/', [$c, 'update'])->middleware('throttle:20,1,mk-update');
+    Route::post('/coupon/check', [$c, 'check'])->middleware('throttle:40,1,mk-check');
+    Route::post('/coupon', [$c, 'coupon'])->middleware('throttle:10,1,mk-coupon');
+    Route::post('/shared', [$c, 'shared'])->middleware('throttle:20,1,mk-shared');
+    Route::post('/payout-request', [$c, 'payoutRequest'])->middleware('throttle:5,1,mk-payout');
 });
 Route::get('v1/app/partner/offer', [\App\Http\Controllers\Api\App\PartnerAppController::class, 'offer'])->middleware('throttle:60,1');
 // Partners sign in with Google (/v1/app/auth/google, join_type=partner), then complete their data here.

@@ -138,7 +138,7 @@ class MarketOffersTest extends TestCase
             'amount_halalas' => 17000, 'currency' => 'SAR', 'status' => 'created', 'created_at' => now(), 'updated_at' => now()]);
         $this->assertSame(0.0, $this->offers()->applyTo($started));
 
-        PartnerAccount::unguarded(fn () => PartnerAccount::create(['user_id' => $this->owner->id, 'productive_family_id' => $this->family->id, 'status' => 'active']));
+        PartnerAccount::unguarded(fn () => PartnerAccount::create(['productive_family_id' => $this->family->id, 'status' => 'active']));
         $this->assertSame(0.0, $this->offers()->applyTo($this->order([[150, 1]])));
     }
 

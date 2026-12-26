@@ -42,6 +42,18 @@ Artisan::command('orders:remind-scheduled', function (): void {
 
 Schedule::command('orders:remind-scheduled')->everyMinute()->withoutOverlapping();
 
+// Paid orders nobody accepted and ready orders without a courier: one reminder, then the owner.
+Artisan::command('orders:alerts', function (): void {
+    $alerts = app(\App\Services\Notifications\OrderAlertService::class);
+    \App\Models\Order::query()->with(['store', 'schedule'])
+        ->whereIn('status', ['pending', 'ready'])
+        ->where('updated_at', '>=', now()->subHours(\App\Services\Notifications\OrderAlertService::MAX_AGE_HOURS))
+        ->orderBy('id')->limit(300)->get()
+        ->each(fn (\App\Models\Order $order) => $alerts->handle($order));
+})->purpose('Remind families and couriers about waiting orders');
+
+Schedule::command('orders:alerts')->everyMinute()->withoutOverlapping(5);
+
 Artisan::command('inspire', function (): void {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');

@@ -306,8 +306,9 @@ class MarketersTest extends TestCase
         $this->apply($order, 'FAHADEAT')->assertOk();
         $this->deliver($order);
         Sanctum::actingAs($this->user);
-        DB::table('products')->insert(['store_id' => $this->store->id, 'name_ar' => 'كبسة', 'price' => 65, 'status' => 'active', 'is_available' => true,
-            'images' => json_encode(['products/kabsa.jpg']), 'created_at' => now(), 'updated_at' => now()]);
+        $category = DB::table('categories')->insertGetId(['name_ar' => 'أكل', 'name_en' => 'Food', 'slug' => 'mk-food', 'created_at' => now(), 'updated_at' => now()]);
+        \App\Models\Product::create(['store_id' => $this->store->id, 'category_id' => $category, 'sku' => 'MK-P', 'name_ar' => 'كبسة',
+            'price' => 65, 'status' => 'active', 'is_available' => true, 'images' => ['products/kabsa.jpg']]);
         $task = $this->getJson('/api/v1/app/marketer')->json('data.task');
         $this->assertSame('كبسة', $task['product']);
         $this->assertStringContainsString('kabsa.jpg', $task['image']);

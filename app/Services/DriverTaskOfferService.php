@@ -53,6 +53,16 @@ class DriverTaskOfferService
         return true;
     }
 
+    /** Accounts of the couriers who can take this ready order now (empty while offers are switched off). */
+    public function eligibleUserIds(Order $order): array
+    {
+        if (! self::enabledForOrder($order)) return [];
+
+        return Driver::query()->where('is_online', true)->whereNotNull('user_id')->get()
+            ->filter(fn (Driver $driver): bool => $this->eligible($driver, $order))
+            ->pluck('user_id')->map(fn ($id): int => (int) $id)->unique()->values()->all();
+    }
+
     public function listFor(Driver $driver): array
     {
         if (! self::enabled() || ! $this->approved($driver)) return [];

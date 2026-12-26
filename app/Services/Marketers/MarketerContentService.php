@@ -5,9 +5,10 @@ namespace App\Services\Marketers;
 use App\Models\Marketer;
 use App\Models\MarketerSetting;
 use App\Models\MarketOffer;
+use App\Models\PartnerAccount;
+use App\Models\Product;
 use App\Services\Market\MarketOfferService;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 
 /** Today's ready post and the reminder's words. Only real products and real numbers. */
 class MarketerContentService
@@ -42,15 +43,14 @@ class MarketerContentService
         }
         [$title, $text] = $posts[($day + $marketer->id) % count($posts)];
 
-        $products = DB::table('products as p')->join('stores as s', 's.id', '=', 'p.store_id')
-            ->where('p.status', 'active')->where('p.is_available', true)->whereNull('p.deleted_at')->whereNotNull('p.primary_image_url')
-            ->where('s.status', 'active')->whereNull('s.deleted_at')->whereNotNull('s.productive_family_id')
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('partner_accounts as a')->whereColumn('a.productive_family_id', 's.productive_family_id'))
-            ->orderBy('p.id')->limit(200)->get(['p.name_ar', 'p.primary_image_url']);
+        $products = Product::query()->where('status', 'active')->where('is_available', true)->whereNotNull('images')
+            ->whereHas('store', fn ($q) => $q->where('status', 'active')->whereNotNull('productive_family_id')
+                ->whereNotIn('productive_family_id', PartnerAccount::query()->select('productive_family_id')))
+            ->orderBy('id')->limit(200)->get(['id', 'store_id', 'name_ar', 'images'])->filter(fn (Product $p): bool => is_string($p->images[0] ?? null))->values();
         $product = $products->isEmpty() ? null : $products[($day * 7 + $marketer->id) % $products->count()];
 
         return ['title' => $title, 'text' => $text."\n(إعلان بعمولة)\n".self::link($code), 'link' => self::link($code),
-            'image' => $product?->primary_image_url, 'product' => $product?->name_ar];
+            'image' => $product === null ? null : $this->offers->imageUrl($product->images[0]), 'product' => $product?->name_ar];
     }
 
     /** The one reminder that fits now, or null. At most one a day, never outside 10:00–21:00. */

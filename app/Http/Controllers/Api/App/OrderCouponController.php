@@ -28,7 +28,8 @@ class OrderCouponController extends Controller
             'coupon_code' => ['required', 'string', 'max:80'],
         ]);
 
-        $result = DB::transaction(function () use ($order, $data): array {
+        $buyer = $request->user('sanctum')?->id;
+        $result = DB::transaction(function () use ($order, $data, $buyer): array {
             // Lock the order before evaluating any mutable amounts.
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
             if ($locked->isPaid() || $locked->isCancelled() || $locked->isSponsoredFunded()) {
@@ -145,6 +146,10 @@ class OrderCouponController extends Controller
                 (float) $locked->tax,
             );
             $discount = round(max(0, (float) $evaluation['discount_amount']), 2);
+            if ($evaluation['marketer_id'] !== null && $buyer !== null
+                && \App\Models\Marketer::query()->whereKey($evaluation['marketer_id'])->where('user_id', $buyer)->exists()) {
+                throw ValidationException::withMessages(['coupon_code' => ['ما تقدر تستخدم كوبونك لنفسك.']]);
+            }
 
             // One discount per order. The automatic offer stays when it saves the customer more.
             $offer = app(\App\Services\Market\MarketOfferService::class)->on($locked);

@@ -196,7 +196,7 @@ class MarketOfferService
         return ['store_id' => (int) $menu->first()->store_id, 'store_name' => (string) $menu->first()->store_name, 'total' => $total, 'items' => array_values($items)];
     }
 
-    private function imageUrl(mixed $path): ?string
+    public function imageUrl(mixed $path): ?string
     {
         $path = is_string($path) ? trim($path) : '';
         if ($path === '') {

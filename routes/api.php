@@ -197,6 +197,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::patch('/{offer}', [$c, 'update'])->whereNumber('offer');
         Route::delete('/{offer}', [$c, 'destroy'])->whereNumber('offer');
     });
+    Route::prefix('admin/marketers')->middleware(['sponsored.owner', 'throttle:60,1'])->group(function (): void {
+        $c = \App\Http\Controllers\Api\Admin\MarketerAdminController::class;
+        Route::get('/', [$c, 'index']);
+        Route::patch('/settings', [$c, 'settings']);
+        Route::get('/{marketer}', [$c, 'show'])->whereNumber('marketer');
+        Route::patch('/{marketer}', [$c, 'update'])->whereNumber('marketer');
+        Route::post('/{marketer}/payouts', [$c, 'payout'])->whereNumber('marketer');
+    });
     // ZAD SPONSORED CREATOR COUPONS - OWNER ONLY
     Route::prefix('admin/sponsored-creator-coupons')
         ->middleware(['sponsored.owner', 'throttle:10,1'])
@@ -354,25 +362,25 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get(
         '/v1/app/{role}/portal/contract/pdf',
         [RolePortalController::class, 'contractPdf'],
-    )->whereIn('role', ['family', 'driver', 'partner']);
+    )->whereIn('role', ['family', 'driver', 'partner', 'marketer']);
 
     Route::post(
         '/v1/app/{role}/portal/contract/pdf',
         [RolePortalController::class, 'archiveContractPdf'],
     )
-        ->whereIn('role', ['family', 'driver', 'partner'])
+        ->whereIn('role', ['family', 'driver', 'partner', 'marketer'])
         ->middleware('throttle:10,1');
 
     Route::get(
         '/v1/app/{role}/portal/{module}',
         [RolePortalController::class, 'show'],
-    )->whereIn('role', ['family', 'driver', 'partner']);
+    )->whereIn('role', ['family', 'driver', 'partner', 'marketer']);
 
     Route::post(
         '/v1/app/{role}/portal/{module}',
         [RolePortalController::class, 'store'],
     )
-        ->whereIn('role', ['family', 'driver', 'partner'])
+        ->whereIn('role', ['family', 'driver', 'partner', 'marketer'])
         ->middleware('throttle:10,1');
 
     Route::prefix('admin/role-portal')->group(function (): void {
@@ -1903,6 +1911,18 @@ Route::middleware(['auth:sanctum', 'throttle:60,1'])->prefix('v1/app/cashier-acc
 // «كاشير مستقل» with Google (/v1/app/auth/google, join_type=cashier), then the shop's data here.
 Route::post('v1/app/cashier-account/complete', [\App\Http\Controllers\Api\App\CashierAccountController::class, 'complete'])
     ->middleware(['auth:sanctum', 'throttle:10,1']);
+// «مسوّق بالعمولة»: signs in with Google (/v1/app/auth/google, join_type=marketer), then everything is here.
+Route::get('v1/app/marketer/offer', [\App\Http\Controllers\Api\App\MarketerController::class, 'offer'])->middleware('throttle:60,1');
+Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/marketer')->group(function (): void {
+    $c = \App\Http\Controllers\Api\App\MarketerController::class;
+    Route::get('/', [$c, 'me']);
+    Route::post('/', [$c, 'register'])->middleware('throttle:10,1');
+    Route::patch('/', [$c, 'update'])->middleware('throttle:20,1');
+    Route::post('/coupon/check', [$c, 'check'])->middleware('throttle:40,1');
+    Route::post('/coupon', [$c, 'coupon'])->middleware('throttle:10,1');
+    Route::post('/shared', [$c, 'shared'])->middleware('throttle:20,1');
+    Route::post('/payout-request', [$c, 'payoutRequest'])->middleware('throttle:5,1');
+});
 Route::get('v1/app/partner/offer', [\App\Http\Controllers\Api\App\PartnerAppController::class, 'offer'])->middleware('throttle:60,1');
 // Partners sign in with Google (/v1/app/auth/google, join_type=partner), then complete their data here.
 Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('v1/app/partner')->group(function (): void {

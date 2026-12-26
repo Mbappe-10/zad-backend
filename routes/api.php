@@ -913,6 +913,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/digital-employees/{digitalEmployee}/rules', [DigitalEmployeeController::class, 'addRule']);
     Route::post('/automation-rules/{rule}/toggle', [DigitalEmployeeController::class, 'toggleRule']);
 
+    Route::prefix('admin/ideas')->middleware(['sponsored.owner', 'throttle:60,1,admin-ideas'])->group(function (): void {
+        $c = \App\Http\Controllers\Api\Admin\PlatformIdeaController::class;
+        Route::get('/', [$c, 'index']);
+        Route::post('/', [$c, 'store']);
+        Route::patch('/{idea}', [$c, 'update'])->whereNumber('idea');
+    });
     Route::prefix('admin/company')->middleware(['sponsored.owner', 'throttle:90,1,admin-company'])->group(function (): void {
         $c = \App\Http\Controllers\Api\Admin\CompanyBrainController::class;
         Route::get('/', [$c, 'index']);

@@ -73,17 +73,36 @@ final class DigitalWorkgroupController extends Controller
             abort_unless((clone $messages)->where('id', $data['reply_to'])->exists(), 404);
         }
 
-        $this->saveMessage($owner, $data['channel'], [
+        $employee = isset($data['employee_id']) ? $this->employee($owner, $data['employee_id']) : null;
+        $sent = $this->saveMessage($owner, $data['channel'], [
             'kind' => $data['kind'],
             'author' => self::HEAD,
-            'recipient' => isset($data['employee_id'])
-                ? $this->employee($owner, $data['employee_id'])->name_ar : null,
+            'recipient' => $employee?->name_ar,
             'subject' => $data['subject'] ?? null,
             'body' => $data['body'],
             'reply_to' => $data['reply_to'] ?? null,
         ]);
+        if ($data['kind'] === 'message') {
+            $this->answer($owner, $data['channel'], $data['body'], $sent, $employee);
+        }
 
         return response()->json([], 201);
+    }
+
+    /** An active employee answers at once from the platform's numbers, without a language model. */
+    private function answer(int $owner, string $channel, string $question, int $sent, ?DigitalEmployee $employee): void
+    {
+        if (! \App\Http\Controllers\Api\Admin\CompanyBrainController::settings()->enabled || ($employee !== null && $employee->status !== 'active')) {
+            return;
+        }
+        try {
+            $reply = app(\App\Services\Company\CompanyBrain::class)->answer($question, $channel);
+        } catch (\Throwable $exception) {
+            report($exception);
+            $reply = ['text' => 'تعذر علي أقرأ الأرقام الآن. جرّب بعد شوي.'];
+        }
+        $this->saveMessage($owner, $channel, ['kind' => 'digital', 'author' => $employee?->name_ar ?? 'زاد AI', 'recipient' => self::HEAD,
+            'body' => mb_substr($reply['text'], 0, 3000), 'reply_to' => $sent]);
     }
 
     public function reply(Request $request): JsonResponse
@@ -195,9 +214,9 @@ final class DigitalWorkgroupController extends Controller
         return DB::table('digital_workgroup_messages')->where('owner_id', $owner)->where('channel', $channel);
     }
 
-    private function saveMessage(int $owner, string $channel, array $message): void
+    private function saveMessage(int $owner, string $channel, array $message): int
     {
-        DB::table('digital_workgroup_messages')->insert($message + [
+        return (int) DB::table('digital_workgroup_messages')->insertGetId($message + [
             'owner_id' => $owner,
             'channel' => $channel,
             'created_at' => now(),

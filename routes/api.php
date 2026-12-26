@@ -913,6 +913,19 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/digital-employees/{digitalEmployee}/rules', [DigitalEmployeeController::class, 'addRule']);
     Route::post('/automation-rules/{rule}/toggle', [DigitalEmployeeController::class, 'toggleRule']);
 
+    Route::prefix('admin/company')->middleware(['sponsored.owner', 'throttle:90,1,admin-company'])->group(function (): void {
+        $c = \App\Http\Controllers\Api\Admin\CompanyBrainController::class;
+        Route::get('/', [$c, 'index']);
+        Route::patch('/', [$c, 'update']);
+        Route::get('/brief', [$c, 'brief']);
+        Route::post('/ask', [$c, 'ask']);
+        Route::patch('/findings/{finding}', [$c, 'decide'])->whereNumber('finding');
+        Route::post('/leads', [$c, 'storeLeads']);
+        Route::patch('/leads/{lead}', [$c, 'updateLead'])->whereNumber('lead');
+        Route::post('/news/read', [$c, 'readNews'])->middleware('throttle:6,1,admin-company-news');
+        Route::delete('/news/{news}', [$c, 'hideNews'])->whereNumber('news');
+    });
+
     Route::prefix('digital-workgroup')->middleware(\App\Http\Middleware\RequireSponsoredCouponOwner::class)
         ->controller(\App\Http\Controllers\Api\DigitalWorkgroupController::class)
         ->group(function (): void {

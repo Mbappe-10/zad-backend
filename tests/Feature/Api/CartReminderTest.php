@@ -67,7 +67,8 @@ class CartReminderTest extends TestCase
 
     private function saysYes(array $reader, bool $offers = true): void
     {
-        NotificationPreference::query()->create([...$reader, 'in_app_enabled' => true, 'push_enabled' => true, 'marketing_enabled' => $offers]);
+        $key = isset($reader['user_id']) ? 'user:'.$reader['user_id'] : 'guest:'.$reader['guest_session_id'];
+        NotificationPreference::query()->create([...$reader, 'actor_key' => $key, 'in_app_enabled' => true, 'push_enabled' => true, 'marketing_enabled' => $offers]);
         NotificationDeviceToken::query()->create([...$reader, 'token_hash' => hash('sha256', 't'.(++$this->seq)), 'token_ciphertext' => 'token-'.$this->seq,
             'platform' => 'android', 'permission_granted' => true, 'push_enabled' => true, 'marketing_enabled' => $offers, 'last_seen_at' => now()]);
     }

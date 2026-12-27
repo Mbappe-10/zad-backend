@@ -31,14 +31,13 @@ class SendOrderAlertPushJob implements ShouldQueue
         $note = InAppNotification::query()->find($this->notificationId);
         $device = NotificationDeviceToken::query()->find($this->deviceId);
         // The phone may have signed out or changed owner since the alert was queued.
-        if (! $note || ! $device || ! $device->isEligibleFor('transactional')
-            || $note->user_id === null || (int) $device->user_id !== (int) $note->user_id) {
+        if (! $note || ! $device || ! $device->isEligibleFor($this->type()) || ! $this->belongsTo($note, $device)) {
             return;
         }
 
         $message = new NotificationCampaign();
         $message->forceFill([
-            'type' => 'transactional', 'title' => $note->title, 'body' => $note->body,
+            'type' => $this->type(), 'title' => $note->title, 'body' => $note->body,
             'action_url' => $note->action_url, 'data' => $note->data,
         ]);
 
@@ -57,5 +56,15 @@ class SendOrderAlertPushJob implements ShouldQueue
             }
             report($exception);
         }
+    }
+
+    protected function type(): string
+    {
+        return 'transactional';
+    }
+
+    protected function belongsTo(InAppNotification $note, NotificationDeviceToken $device): bool
+    {
+        return $note->user_id !== null && (int) $device->user_id === (int) $note->user_id;
     }
 }

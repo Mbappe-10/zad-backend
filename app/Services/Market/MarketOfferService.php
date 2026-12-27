@@ -75,7 +75,7 @@ class MarketOfferService
             $best = null;
             $amount = 0.0;
             $room = max(0, round($this->settlements->expectedFamilyCommission($locked) - MarketMessageSetting::current()->gateway_fee, 2));
-            foreach ($this->live() as $offer) {
+            foreach ($this->live()->concat([app(CartReminderService::class)->promisedTo($locked)])->filter() as $offer) {
                 $saves = min($this->saving($offer, $locked), $room);
                 if ($saves > $amount) {
                     [$best, $amount] = [$offer, round($saves, 2)];

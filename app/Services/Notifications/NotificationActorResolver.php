@@ -29,4 +29,20 @@ class NotificationActorResolver
 
         return new NotificationActor(guest: $guest);
     }
+
+    /** The phone's own guest session (orders are kept under it even after signing in), or null when it is not proven. */
+    public function phoneSession(Request $request): ?string
+    {
+        $id = trim((string) $request->header('X-Guest-Session', ''));
+        if (! \Illuminate\Support\Str::isUuid($id)) {
+            return null;
+        }
+        try {
+            $device = $request->header('X-Device-Id');
+
+            return (string) $this->guests->authenticate($id, $this->guests->tokenFromRequest($request), is_string($device) ? $device : null)->getKey();
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+            return null;
+        }
+    }
 }

@@ -1437,6 +1437,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
 Route::prefix('v1/app')->group(function (): void {
     Route::get('/bootstrap', BootstrapController::class);
+    // What is in the phone's cart now, for «سلتك تنتظرك» only. An empty list forgets it.
+    Route::put('/cart-state', function (\Illuminate\Http\Request $request, \App\Services\Market\CartReminderService $carts, \App\Services\Notifications\NotificationActorResolver $actors) {
+        $data = $request->validate(['items' => ['present', 'array', 'max:60'], 'items.*.product_id' => ['required', 'integer', 'min:1'], 'items.*.quantity' => ['required', 'integer', 'min:1', 'max:50']]);
+        $carts->remember($actors->resolve($request), $data['items'], $actors->phoneSession($request));
+
+        return response()->noContent();
+    })->middleware('throttle:60,1,app-cart-state');
     Route::get('/market-offers', fn (\App\Services\Market\MarketOfferService $offers) => response()->json(['data' => $offers->forCustomers()]));
     Route::get('/market-offers/{offer}/baskets', function (\Illuminate\Http\Request $request, \App\Models\MarketOffer $offer, \App\Services\Market\MarketOfferService $offers) {
         $data = $request->validate(['store_id' => ['nullable', 'integer', 'min:1'], 'have' => ['nullable', 'numeric', 'min:0', 'max:100000'], 'pieces' => ['nullable', 'integer', 'min:0', 'max:3000']]);

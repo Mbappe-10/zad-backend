@@ -72,6 +72,13 @@ Artisan::command('marketers:motivate', function (): void {
 
 Schedule::command('marketers:motivate')->hourlyAt(7)->withoutOverlapping(10);
 
+// «سلتك تنتظرك»: one reminder to a customer who left the cart. Off until the owner turns it on.
+Artisan::command('carts:remind', function (): void {
+    $this->info('sent: '.app(\App\Services\Market\CartReminderService::class)->run());
+})->purpose('Remind customers about the cart they left');
+
+Schedule::command('carts:remind')->everyTenMinutes()->withoutOverlapping(10);
+
 // The digital company's morning: news, what needs the owner, and one report. Off until he turns it on.
 Artisan::command('company:morning', function (): void {
     $settings = \App\Http\Controllers\Api\Admin\CompanyBrainController::settings();

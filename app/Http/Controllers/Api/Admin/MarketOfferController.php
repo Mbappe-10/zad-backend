@@ -25,6 +25,7 @@ final class MarketOfferController extends Controller
             'lowest_commission_percent' => $this->offers->lowestCommissionPercent(),
             'offers' => MarketOffer::query()->orderByDesc('is_active')->orderBy('sort_order')->orderBy('id')->get()
                 ->map(fn (MarketOffer $o) => $this->row($o)),
+            'cart_results' => app(\App\Services\Market\CartReminderService::class)->results(),
         ]]);
     }
 
@@ -71,9 +72,31 @@ final class MarketOfferController extends Controller
             'pages' => ['sometimes', 'array'],
             'pages.*' => [Rule::in(MarketMessageSetting::PAGES)],
             'gateway_fee' => ['sometimes', 'numeric', 'min:0', 'max:50'],
+            'cart_enabled' => ['sometimes', 'boolean'],
+            'cart_after_minutes' => ['sometimes', 'integer', 'min:15', 'max:1440'],
+            'cart_every_days' => ['sometimes', 'integer', 'min:1', 'max:365'],
+            'cart_from_hour' => ['sometimes', 'integer', 'min:0', 'max:23'],
+            'cart_to_hour' => ['sometimes', 'integer', 'min:1', 'max:24'],
+            'cart_title' => ['sometimes', 'string', 'max:80'],
+            'cart_body' => ['sometimes', 'string', 'max:160'],
+            'cart_offer_enabled' => ['sometimes', 'boolean'],
+            'cart_offer_text' => ['sometimes', 'string', 'max:160'],
+            'cart_min_subtotal' => ['sometimes', 'numeric', 'min:1', 'max:100000'],
+            'cart_delivery_cap' => ['sometimes', 'numeric', 'min:1', 'max:1000'],
+            'cart_offer_days' => ['sometimes', 'integer', 'min:1', 'max:30'],
         ]);
         $settings = MarketMessageSetting::current();
-        $settings->update($data);
+        $settings->fill($data);
+        if ($settings->cart_to_hour <= $settings->cart_from_hour) {
+            throw ValidationException::withMessages(['cart_to_hour' => ['وقت النهاية لازم يكون بعد وقت البداية.']]);
+        }
+        if ($settings->cart_offer_enabled) {
+            $profit = $this->offers->lowestProfit('delivery', $settings->cart_min_subtotal, $settings->cart_delivery_cap);
+            if ($profit < 0) {
+                throw ValidationException::withMessages(['cart_min_subtotal' => ['عرض السلة يخسّرك '.number_format(-$profit, 2).' ريال في أقل طلب. ارفع أقل طلب أو نزّل اللي تتحمله.']]);
+            }
+        }
+        $settings->save();
 
         return response()->json(['message' => 'انحفظت الإعدادات.', 'data' => $settings->refresh()]);
     }

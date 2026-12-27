@@ -356,4 +356,30 @@ class MarketersTest extends TestCase
         $this->postJson('/api/v1/app/auth/google', $body)->assertOk();
         $this->assertSame(1, User::query()->where('email', 'saad@example.com')->count());
     }
+
+    public function test_a_coupons_true_profit_counts_the_gateway_the_discount_and_the_marketer(): void
+    {
+        $this->open();
+        PlatformRecord::create(['resource' => 'coupons-offers', 'external_key' => 'BIG15', 'status' => 'active', 'payload' => ['kind' => 'coupon',
+            'code' => 'BIG15', 'status' => 'active', 'discountType' => 'fixed', 'value' => 15, 'discountScope' => 'subtotal']]);
+        $this->marketer();
+        $loses = $this->order(50); // 10 − 1.50 − 15 = −6.50
+        $this->apply($loses, 'BIG15')->assertOk();
+        $this->deliver($loses);
+        $wins = $this->order(200); // 40 − 1.50 − 15 = 23.50
+        $this->apply($wins, 'BIG15')->assertOk();
+        $this->deliver($wins);
+        $this->apply($this->order(90), 'BIG15')->assertOk(); // not paid: not counted
+        $sent = $this->order(100); // 20 − 1.50 − 5 − 2.70 = 10.80
+        $this->apply($sent, 'SAADMK')->assertOk();
+        $this->deliver($sent);
+
+        Sanctum::actingAs($this->user);
+        $this->getJson('/api/admin/market-offers/coupon-profit?code=BIG15')->assertForbidden();
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/admin/market-offers/coupon-profit?code=big15')->assertOk()->assertJsonPath('data.orders', 2)
+            ->assertJsonPath('data.losing_orders', 1)->assertJsonPath('data.profit', 17)->assertJsonPath('data.gateway', 3);
+        $this->getJson('/api/admin/market-offers/coupon-profit?code=SAADMK')->assertJsonPath('data.profit', 10.8)->assertJsonPath('data.marketer', 2.7);
+        $this->getJson('/api/admin/market-offers/coupon-profit?code=NONE')->assertJsonPath('data.orders', 0);
+    }
 }

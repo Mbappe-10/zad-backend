@@ -192,6 +192,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         $c = \App\Http\Controllers\Api\Admin\MarketOfferController::class;
         Route::get('/', [$c, 'index']);
         Route::post('/', [$c, 'store']);
+        Route::get('/coupon-profit', [$c, 'couponProfit']);
         Route::get('/suggestions', [$c, 'suggestions']);
         Route::patch('/settings', [$c, 'settings']);
         Route::patch('/{offer}', [$c, 'update'])->whereNumber('offer');

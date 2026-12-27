@@ -29,6 +29,7 @@ final class SponsoredPreparationDecisionTest extends TestCase
         }
 
         config()->set('zad_v4_family_actions.enabled', true);
+        config()->set('zad_v4_family_actions.extension_enabled', true);
     }
 
     private function sponsoredFixture(): array
@@ -179,7 +180,7 @@ final class SponsoredPreparationDecisionTest extends TestCase
         ]);
     }
 
-    public function test_paid_order_with_pending_contact_cannot_request_extension(): void
+    public function test_paid_order_needs_no_phone_check_to_request_extension(): void
     {
         [$order, $guest, $user] = $this->sponsoredFixture();
 
@@ -202,9 +203,9 @@ final class SponsoredPreparationDecisionTest extends TestCase
                 'compensation_sar' => 3,
                 'reason' => 'نحتاج وقتًا إضافيًا لتجهيز الطلب',
             ]
-        )->assertStatus(409);
+        )->assertCreated();
 
-        $this->assertDatabaseMissing('order_preparation_decisions', [
+        $this->assertDatabaseHas('order_preparation_decisions', [
             'order_id' => $order->id,
         ]);
     }

@@ -81,6 +81,9 @@ class ControlCenterController extends Controller
             'scheduledOrdersEnabled' => true,
             'scheduleReminderHours' => [48, 24, 5],
             'scheduleMinLeadMinutes' => 15,
+            'scheduleGapMinutes' => 0,
+            'familyApologyEnabled' => true,
+            'familyExtensionEnabled' => false,
             'allowCustomerCancellation' => true,
             'allowRefundRequests' => true,
             'requireCancellationReason' => true,
@@ -257,6 +260,13 @@ class ControlCenterController extends Controller
             ->whereIn('section', array_keys(self::DEFAULT_SECTIONS))
             ->orderBy('section')
             ->get();
+
+        // Settings newer than the saved row show their real default, not «off».
+        $orders = $controls->firstWhere('section', 'orders_sales');
+        if ($orders !== null && is_array($orders->value)) {
+            $orders->value = $orders->value + array_intersect_key(self::DEFAULT_SECTIONS['orders_sales'],
+                array_flip(['scheduleGapMinutes', 'familyApologyEnabled', 'familyExtensionEnabled']));
+        }
 
         $history = PlatformControl::query()
             ->where('section', 'action_history')

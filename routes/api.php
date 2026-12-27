@@ -335,6 +335,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/admin/custom-requests/{customRequest}/external-driver', [$kefAdmin, 'externalDriver'])->whereNumber('customRequest')->middleware('permission:orders.edit');
     Route::get('/admin/orders/{order}/schedule-contacts', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'index'])->middleware('permission:orders.view');
     Route::post('/admin/orders/{order}/schedule-contacts', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'store'])->middleware('permission:orders.edit');
+    Route::post('/admin/orders/{order}/family-apology/withdraw', [\App\Http\Controllers\Api\App\OrderPreparationDecisionController::class, 'adminWithdraw'])->whereNumber('order')->middleware('permission:orders.edit');
     Route::patch('/admin/orders/{order}/schedule', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'updateSchedule'])->middleware('permission:orders.edit');
     Route::patch('/admin/control-center/{section}', [ControlCenterController::class, 'update']);
     Route::post('/admin/control-center/actions/{action}', [ControlCenterController::class, 'action']);
@@ -457,12 +458,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/custom-requests/{customRequest}/decline', [$fk, 'decline'])->whereNumber('customRequest');
         Route::post('/custom-requests/{customRequest}/messages', [$fk, 'send'])->whereNumber('customRequest')->middleware('throttle:40,1');
         Route::get('/orders', [FamilyOrderController::class, 'index']);
-        // ZAD_V5_LOCAL_ONLY_FAMILY_ACTIONS - gated OFF by default.
+        // Family answers besides «ready» and «live»: switched from the dashboard (orders_sales).
         Route::get('/preparation-options',
             [\App\Http\Controllers\Api\App\OrderPreparationDecisionController::class, 'options']);
         Route::post('/orders/{order}/preparation-decision',
             [\App\Http\Controllers\Api\App\OrderPreparationDecisionController::class, 'familyRequest'])
-            ->middleware('throttle:5,1');
+            ->middleware('throttle:10,1,family-decision');
 
         Route::get('/orders/{order}', [FamilyOrderController::class, 'show']);
         Route::get('/receipts', [\App\Http\Controllers\Api\Receipts\FamilySaleReceiptController::class, 'index']);
@@ -1568,10 +1569,10 @@ Route::prefix('v1/app')->group(function (): void {
         [UnpaidOrderCancellationController::class, 'cancel'])
         ->whereNumber('order')->middleware('throttle:10,1');
 
-    // ZAD_V5_LOCAL_ONLY_CUSTOMER_DECISIONS - gated OFF by default.
+    // The tracking page asks every few seconds, so this has its own limit.
     Route::get('/orders/{order}/preparation-decision',
         [\App\Http\Controllers\Api\App\OrderPreparationDecisionController::class, 'customerShow'])
-        ->middleware('throttle:30,1');
+        ->middleware('throttle:60,1,order-decision');
     Route::post('/orders/{order}/preparation-decision/response',
         [\App\Http\Controllers\Api\App\OrderPreparationDecisionController::class, 'respond'])
         ->middleware('throttle:10,1');

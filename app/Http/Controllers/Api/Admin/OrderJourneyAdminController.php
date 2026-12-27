@@ -115,6 +115,8 @@ class OrderJourneyAdminController extends Controller
         return response()->json([
             'data' => [
                 'order' => $order,
+                'family_apology' => \App\Models\OrderPreparationDecision::query()->where('order_id', $order->id)
+                    ->where('kind', 'unable_to_fulfill')->where('status', 'refund_review')->first(['reason', 'created_at', 'updated_at']),
                 'proofs' => $proofs,
                 'live_sessions' => $liveSessions,
                 'rating' => $order->rating()->first(),

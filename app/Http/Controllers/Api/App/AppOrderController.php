@@ -14,6 +14,7 @@ use App\Models\OrderStatusHistory;
 use App\Models\PhoneVerification;
 use App\Models\Product;
 use App\Models\Store;
+use App\Services\App\FamilyScheduleSlots;
 use App\Services\App\PlatformOperationGate;
 use App\Services\App\GuestSessionAuthenticator;
 use App\Services\App\VehicleRecommendationService;
@@ -351,6 +352,7 @@ class AppOrderController extends Controller
                     'occasion' => ['nullable', 'string', 'max:120'],
                     'guest_count' => ['nullable', 'integer', 'min:1', 'max:10000'],
                 ])->validate();
+                $this->assertFreeSlot($store, \Illuminate\Support\Carbon::parse($schedData['delivery_at'])->utc(), $data['guest_session_id']);
 
                 \App\Models\OrderSchedule::query()->create([
                     'order_id' => $order->id,
@@ -407,11 +409,37 @@ class AppOrderController extends Controller
     }
 
     /** Public checkout rules the app shows before payment. */
-    public function rules(): JsonResponse
+    public function rules(Request $request): JsonResponse
     {
+        $data = $request->validate(['store_id' => ['nullable', 'integer', 'min:1']]);
+        $slots = app(FamilyScheduleSlots::class);
+        $store = isset($data['store_id']) ? Store::query()->find($data['store_id']) : null;
+        $gap = $store === null ? 0 : $slots->gapMinutes($store);
+
         return response()->json(['data' => [
             'schedule_min_lead_minutes' => $this->scheduleMinLeadMinutes(),
+            'schedule_gap_minutes' => $gap,
+            // Times only: nothing about who ordered or what.
+            'busy_times' => $gap === 0 ? [] : $slots->busyTimes($store, $gap, $request->header('X-Guest-Session'))
+                ->map(fn (\Illuminate\Support\Carbon $time): string => $time->toIso8601String())->all(),
         ]]);
+    }
+
+    /** Two customers never get the same time from one family; the store row is locked so they cannot race. */
+    private function assertFreeSlot(Store $store, \Illuminate\Support\Carbon $wanted, string $guestSessionId): void
+    {
+        $slots = app(FamilyScheduleSlots::class);
+        $gap = $slots->gapMinutes($store);
+        if ($gap === 0) {
+            return;
+        }
+        Store::query()->whereKey($store->id)->lockForUpdate()->first();
+        $free = $slots->firstFree($wanted, $slots->busyTimes($store, $gap, $guestSessionId), $gap);
+        if (! $free->equalTo($wanted)) {
+            throw ValidationException::withMessages([
+                'schedule' => ['الأسرة عندها طلب ثاني قريب من هذا الوقت. أقرب موعد متاح: '.FamilyScheduleSlots::label($free).'.'],
+            ]);
+        }
     }
 
     private function scheduleMinLeadMinutes(): int

@@ -6,14 +6,16 @@ use App\Models\Order;
 use App\Models\OrderPreparationDecision;
 use App\Models\PlatformControl;
 use App\Models\Store;
+use App\Services\App\FamilyOrderChoices;
 use App\Services\App\GuestSessionAuthenticator;
+use App\Services\Notifications\OrderAlertService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class OrderPreparationDecisionController extends Controller {
-    private function enabled(): void { abort_unless(config('zad_v4_family_actions.enabled', false), 404); }
+    private function enabled(): void { abort_unless(app(FamilyOrderChoices::class)->anyEnabled(), 404); }
     private function settings(): array {
         $saved = PlatformControl::query()->where('section','orders_sales')->value('value');
         $data = is_array($saved) ? $saved : (is_string($saved) ? json_decode($saved,true) : []);
@@ -63,7 +65,11 @@ class OrderPreparationDecisionController extends Controller {
     public function options(Request $request): JsonResponse {
         $this->enabled();
         abort_unless($request->user() !== null,401);
-        return response()->json(['data'=>$this->settings()]);
+        $choices=app(FamilyOrderChoices::class);
+        return response()->json(['data'=>$this->settings()+[
+            'apology_enabled'=>$choices->apologyEnabled(),
+            'extension_enabled'=>$choices->extensionEnabled(),
+        ]]);
     }
     public function familyRequest(Request $request, Order $order): JsonResponse {
         $this->enabled();
@@ -75,6 +81,8 @@ class OrderPreparationDecisionController extends Controller {
             'reason'=>['required','string','min:5','max:400'],
         ]);
         $settings=$this->settings();
+        $choices=app(FamilyOrderChoices::class);
+        abort_unless($data['kind']==='extension' ? $choices->extensionEnabled() : $choices->apologyEnabled(),409,'هذا الخيار متوقف حاليًا من الإدارة.');
         if ($data['kind']==='extension') {
             abort_unless(in_array((int)$data['extra_minutes'],$settings['minutes'],true),422,'مدة التمديد غير مسموحة من الإدارة.');
             abort_unless(in_array((int)$data['compensation_sar'],$settings['sar'],true),422,'مبلغ التعويض غير مسموح من الإدارة.');
@@ -83,24 +91,29 @@ class OrderPreparationDecisionController extends Controller {
             $locked=Order::query()->lockForUpdate()->findOrFail($order->id);
             $this->requireEligibleOrder($locked);
             if ($data['kind']==='extension') abort_unless(((int)$data['compensation_sar']*100) <= (int)round((float)$locked->total*100),422,'التعويض أكبر من المبلغ المدفوع.');
-            abort_if(OrderPreparationDecision::query()->where('order_id',$locked->id)->exists(),409,'سبق تسجيل طلب تمديد أو تعذر تنفيذ لهذا الطلب.');
-            return OrderPreparationDecision::query()->create([
-                'order_id'=>$locked->id,'family_id'=>$familyId,'kind'=>$data['kind'],
+            $previous=OrderPreparationDecision::query()->where('order_id',$locked->id)->first();
+            // An answered extension, or an apology the owner cancelled, never stops a family from apologising later.
+            abort_if($previous!==null && $previous->status!=='withdrawn' && !($data['kind']==='unable_to_fulfill' && $previous->kind==='extension' && $previous->status!=='refund_review'),
+                409,'سبق تسجيل طلب تمديد أو تعذر تنفيذ لهذا الطلب.');
+            return OrderPreparationDecision::query()->updateOrCreate(['order_id'=>$locked->id],[
+                'family_id'=>$familyId,'kind'=>$data['kind'],
                 'status'=>$data['kind']==='extension'?'pending':'refund_review',
                 'extra_minutes'=>$data['kind']==='extension'?(int)$data['extra_minutes']:null,
                 'compensation_halalas'=>$data['kind']==='extension'?(int)$data['compensation_sar']*100:0,
                 'compensation_state'=>$data['kind']==='extension'?'manual_review':'none',
                 'reason'=>$data['reason'],
                 'response_due_at'=>$data['kind']==='extension'?now()->addMinutes($settings['ttl']):null,
+                'responded_at'=>null,
                 'requested_by'=>$request->user()?->id,
             ]);
         },3);
+        if ($decision->kind==='unable_to_fulfill') app(OrderAlertService::class)->familyApologised($order->fresh(),$decision->reason,$decision->updated_at?->timestamp);
         return response()->json(['message'=>'تم تسجيل الطلب، ولا يوجد استرداد مالي منفذ بعد.','data'=>$this->payload($decision)],201);
     }
     public function customerShow(Request $request, Order $order, GuestSessionAuthenticator $auth): JsonResponse {
         $this->enabled();$this->ownsCustomer($request,$order,$auth);
         $decision=OrderPreparationDecision::query()->where('order_id',$order->id)->first();
-        return response()->json(['data'=>$decision?$this->payload($decision):null]);
+        return response()->json(['data'=>$decision && $decision->status!=='withdrawn'?$this->payload($decision):null]);
     }
     public function respond(Request $request, Order $order, GuestSessionAuthenticator $auth): JsonResponse {
         $this->enabled();$this->ownsCustomer($request,$order,$auth);
@@ -130,6 +143,13 @@ class OrderPreparationDecisionController extends Controller {
             ? 'تم تسجيل قرارك. أي تعويض مالي للطلب الممول يخضع للمراجعة، ولم يتم تنفيذ استرداد.'
             : 'تم تسجيل قرارك. أي تعويض مالي لا يُعتبر مستردًا حتى تؤكد بوابة الدفع ذلك.';
         return response()->json(['message'=>$message,'data'=>$this->payload($decision)]);
+    }
+    /** The owner talked to the family and it will cook after all. The record stays, only its status changes. */
+    public function adminWithdraw(Order $order): JsonResponse {
+        $decision=OrderPreparationDecision::query()->where('order_id',$order->id)->where('status','refund_review')->first();
+        abort_if($decision===null,409,'ما فيه اعتذار مفتوح على هذا الطلب.');
+        $decision->update(['status'=>'withdrawn','responded_at'=>now()]);
+        return response()->json(['message'=>'تم إلغاء الاعتذار، ورجع الطلب للأسرة.','data'=>$this->payload($decision)]);
     }
     private function payload(OrderPreparationDecision $d): array {
         $expired=$d->kind==='extension' && $d->status==='pending' && now()->greaterThanOrEqualTo($d->response_due_at);

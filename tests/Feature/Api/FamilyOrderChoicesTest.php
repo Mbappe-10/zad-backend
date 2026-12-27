@@ -165,7 +165,8 @@ final class FamilyOrderChoicesTest extends TestCase
         $this->paidOrder('2026-12-27 15:00:00', 'ZAD-1', ['status' => 'cancelled']);
         $declined = $this->paidOrder('2026-12-27 15:00:00', 'ZAD-2');
         OrderSchedule::where('order_id', $declined->id)->update(['family_status' => 'declined']);
-        $other = Store::create(['name_ar' => 'ثاني', 'slug' => 'other', 'status' => 'active']);
+        $otherFamily = ProductiveFamily::create(['code' => 'FC2', 'owner_name' => 'Other', 'phone' => '0500000001', 'status' => 'active']);
+        $other = Store::create(['productive_family_id' => $otherFamily->id, 'name_ar' => 'ثاني', 'slug' => 'other', 'status' => 'active']);
         $this->paidOrder('2026-12-27 15:00:00', 'ZAD-3', ['store_id' => $other->id]);
 
         $this->checkout('2026-12-27T15:00:00Z', 'c1')->assertCreated();

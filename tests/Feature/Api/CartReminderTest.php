@@ -52,7 +52,7 @@ class CartReminderTest extends TestCase
             ['value' => '20', 'created_at' => now(), 'updated_at' => now()]);
         $family = ProductiveFamily::create(['code' => 'CR1', 'owner_name' => 'Family', 'phone' => '0500000001', 'status' => 'active']);
         $this->store = Store::create(['productive_family_id' => $family->id, 'name_ar' => 'سفرة', 'slug' => 'cart-reminder', 'status' => 'active', 'is_open' => true]);
-        $category = DB::table('categories')->insertGetId(['name_ar' => 'أكل', 'slug' => 'cart-food', 'created_at' => now(), 'updated_at' => now()]);
+        $category = DB::table('categories')->insertGetId(['name_ar' => 'أكل', 'name_en' => 'Food', 'slug' => 'cart-food', 'created_at' => now(), 'updated_at' => now()]);
         $this->product = Product::create(['store_id' => $this->store->id, 'name_ar' => 'كبسة', 'sku' => 'CR1', 'category_id' => $category, 'price' => 60, 'status' => 'active', 'is_available' => true]);
         $this->guest = AppGuestSession::query()->create(['device_id' => 'cart-device', 'last_seen_at' => now()]);
         [$token] = app(GuestSessionAuthenticator::class)->issue($this->guest);

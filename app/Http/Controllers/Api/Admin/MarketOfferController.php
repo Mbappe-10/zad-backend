@@ -78,6 +78,14 @@ final class MarketOfferController extends Controller
         return response()->json(['message' => 'انحفظت الإعدادات.', 'data' => $settings->refresh()]);
     }
 
+    /** What a code really left for ZAD Sync on its paid orders: commission − gateway − its discount − the marketer. */
+    public function couponProfit(Request $request, \App\Services\Market\CouponProfitService $profit): JsonResponse
+    {
+        $code = $request->validate(['code' => ['required', 'string', 'max:80']])['code'];
+
+        return response()->json(['data' => $profit->report($code)]);
+    }
+
     public function suggestions(Request $request, MarketOfferAdvisor $advisor): JsonResponse
     {
         $data = $request->validate([

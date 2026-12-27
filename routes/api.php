@@ -335,6 +335,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/admin/custom-requests/{customRequest}/external-driver', [$kefAdmin, 'externalDriver'])->whereNumber('customRequest')->middleware('permission:orders.edit');
     Route::get('/admin/orders/{order}/schedule-contacts', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'index'])->middleware('permission:orders.view');
     Route::post('/admin/orders/{order}/schedule-contacts', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'store'])->middleware('permission:orders.edit');
+    Route::post('/admin/orders/{order}/family-apology/withdraw', [\App\Http\Controllers\Api\App\OrderPreparationDecisionController::class, 'adminWithdraw'])->whereNumber('order')->middleware('permission:orders.edit');
     Route::patch('/admin/orders/{order}/schedule', [\App\Http\Controllers\Api\Admin\OrderScheduleContactController::class, 'updateSchedule'])->middleware('permission:orders.edit');
     Route::patch('/admin/control-center/{section}', [ControlCenterController::class, 'update']);
     Route::post('/admin/control-center/actions/{action}', [ControlCenterController::class, 'action']);
@@ -457,7 +458,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/custom-requests/{customRequest}/decline', [$fk, 'decline'])->whereNumber('customRequest');
         Route::post('/custom-requests/{customRequest}/messages', [$fk, 'send'])->whereNumber('customRequest')->middleware('throttle:40,1');
         Route::get('/orders', [FamilyOrderController::class, 'index']);
-        // ZAD_V5_LOCAL_ONLY_FAMILY_ACTIONS - gated OFF by default.
+        // Family answers besides «ready» and «live»: switched from the dashboard (orders_sales).
         Route::get('/preparation-options',
             [\App\Http\Controllers\Api\App\OrderPreparationDecisionController::class, 'options']);
         Route::post('/orders/{order}/preparation-decision',

@@ -185,7 +185,7 @@ class FamilyOrderController extends Controller
             ],
         ]);
 
-        if (config('zad_v4_family_actions.enabled', false) && $data['status'] === Order::STATUS_CANCELLED) {
+        if (app(\App\Services\App\FamilyOrderChoices::class)->apologyEnabled() && $data['status'] === Order::STATUS_CANCELLED) {
             abort(409, 'استخدم مسار تعذر التنفيذ ومراجعة الاسترداد بدل إلغاء طلب مدفوع مباشرة.');
         }
         app(\App\Services\OrderPreparationDecisionGuard::class)->assertOperational($order);
@@ -485,6 +485,8 @@ class FamilyOrderController extends Controller
 
             'notes' => $order->notes,
             'schedule' => $order->loadMissing('schedule')->schedule?->toArray(),
+            'apology_reason' => \App\Models\OrderPreparationDecision::query()->where('order_id', $order->id)
+                ->where('kind', 'unable_to_fulfill')->where('status', 'refund_review')->value('reason'),
 
             'created_at' => $order->created_at,
             'updated_at' => $order->updated_at,
@@ -590,6 +592,9 @@ class FamilyOrderController extends Controller
         });
 
         $order->refresh();
+        if ($decision === 'declined') {
+            app(\App\Services\Notifications\OrderAlertService::class)->familyDeclinedTime($order, (string) $reason);
+        }
         $this->loadOrderRelations($order);
 
         return response()->json([

@@ -52,6 +52,9 @@ class OrderAlertService
             return false;
         }
         $schedule = $order->schedule;
+        if (app(\App\Services\OrderPreparationDecisionGuard::class)->hasBlockingOperation($order)) {
+            return false; // the family already answered: it apologised
+        }
 
         return $schedule === null || $schedule->family_status === 'pending';
     }
@@ -93,6 +96,41 @@ class OrderAlertService
             $store = $order->store?->name_ar ?: 'المتجر';
             $this->alertOwner($order, 'family-late', "{$store} ما رد على الطلب {$order->number} من ".self::OWNER_AFTER_MINUTES.' دقيقة. تواصل معهم.');
         }
+    }
+
+    /** The family cannot cook a paid order: the customer hears it at once and the owner follows up. */
+    public function familyApologised(Order $order, string $reason, ?int $stamp = null): void
+    {
+        try {
+            if (filled($order->guest_session_id)) {
+                InAppNotification::query()->firstOrCreate(
+                    ['idempotency_key' => $this->key($order, 'customer-apology-'.$stamp, 0)],
+                    ['guest_session_id' => $order->guest_session_id, 'type' => 'transactional', 'title' => 'اعتذرت الأسرة عن طلبك',
+                        'body' => "الأسرة ما تقدر تنفذ الطلب {$order->number}: {$reason}. نراجع طلبك ونتواصل معك.",
+                        'action_url' => "/orders/{$order->id}", 'data' => ['order_id' => $order->id]],
+                );
+            }
+            $this->alertOwner($order, 'family-apology-'.$stamp, $this->storeName($order)." اعتذر عن الطلب {$order->number}: {$reason}. راجع الطلب والمبلغ من صفحة الطلبات.");
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /** The family declined the chosen time of a paid order. The customer is told by the caller. */
+    public function familyDeclinedTime(Order $order, string $reason): void
+    {
+        try {
+            if ($order->isPaidOrSponsoredFunded()) {
+                $this->alertOwner($order, 'family-declined-time', $this->storeName($order)." اعتذر عن موعد الطلب {$order->number}: {$reason}. تواصل مع العميل أو رجّع مبلغه.");
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    private function storeName(Order $order): string
+    {
+        return $order->store?->name_ar ?: 'المتجر';
     }
 
     private function alertDrivers(Order $order): void

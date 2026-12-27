@@ -29,6 +29,7 @@ final class SponsoredPreparationDecisionTest extends TestCase
         }
 
         config()->set('zad_v4_family_actions.enabled', true);
+        config()->set('zad_v4_family_actions.extension_enabled', true);
     }
 
     private function sponsoredFixture(): array

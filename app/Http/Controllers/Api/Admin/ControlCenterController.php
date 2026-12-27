@@ -261,6 +261,13 @@ class ControlCenterController extends Controller
             ->orderBy('section')
             ->get();
 
+        // Settings newer than the saved row show their real default, not «off».
+        $orders = $controls->firstWhere('section', 'orders_sales');
+        if ($orders !== null && is_array($orders->value)) {
+            $orders->value = $orders->value + array_intersect_key(self::DEFAULT_SECTIONS['orders_sales'],
+                array_flip(['scheduleGapMinutes', 'familyApologyEnabled', 'familyExtensionEnabled']));
+        }
+
         $history = PlatformControl::query()
             ->where('section', 'action_history')
             ->value('value');

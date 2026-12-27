@@ -463,7 +463,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
             [\App\Http\Controllers\Api\App\OrderPreparationDecisionController::class, 'options']);
         Route::post('/orders/{order}/preparation-decision',
             [\App\Http\Controllers\Api\App\OrderPreparationDecisionController::class, 'familyRequest'])
-            ->middleware('throttle:5,1');
+            ->middleware('throttle:10,1,family-decision');
 
         Route::get('/orders/{order}', [FamilyOrderController::class, 'show']);
         Route::get('/receipts', [\App\Http\Controllers\Api\Receipts\FamilySaleReceiptController::class, 'index']);
@@ -1569,10 +1569,10 @@ Route::prefix('v1/app')->group(function (): void {
         [UnpaidOrderCancellationController::class, 'cancel'])
         ->whereNumber('order')->middleware('throttle:10,1');
 
-    // ZAD_V5_LOCAL_ONLY_CUSTOMER_DECISIONS - gated OFF by default.
+    // The tracking page asks every few seconds, so this has its own limit.
     Route::get('/orders/{order}/preparation-decision',
         [\App\Http\Controllers\Api\App\OrderPreparationDecisionController::class, 'customerShow'])
-        ->middleware('throttle:30,1');
+        ->middleware('throttle:60,1,order-decision');
     Route::post('/orders/{order}/preparation-decision/response',
         [\App\Http\Controllers\Api\App\OrderPreparationDecisionController::class, 'respond'])
         ->middleware('throttle:10,1');

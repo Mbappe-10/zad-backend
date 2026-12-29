@@ -329,6 +329,7 @@ class CashierZadTest extends TestCase
         $this->assertSame(365 * 86400, (int) $grant->starts_at->diffInSeconds($grant->ends_at));
         $this->assertSame('سنة (365 يوم)', \App\Services\App\CashierZadService::periodLabel(365));
         // The month is still what an app that names no period buys.
+        $this->travel(2)->minutes(); // past the limit on payment attempts a minute
         $this->buy()->assertCreated()->assertJsonPath('data.duration_days', 30);
     }
 

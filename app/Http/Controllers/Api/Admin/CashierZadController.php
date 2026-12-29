@@ -38,7 +38,7 @@ class CashierZadController extends Controller
             'price' => ['sometimes', 'numeric', 'min:1', 'max:100000'],
             'duration_days' => ['sometimes', 'integer', 'between:1,3650'],
             'selling_enabled' => ['sometimes', 'boolean'],
-            'periods' => ['sometimes', 'array:week,day'],
+            'periods' => ['sometimes', 'array:year,week,day'],
             'periods.*' => ['array:enabled,price'],
             'periods.*.enabled' => ['sometimes', 'boolean'],
             'periods.*.price' => ['sometimes', 'numeric', 'min:1', 'max:100000'],

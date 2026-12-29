@@ -306,6 +306,33 @@ class CashierZadTest extends TestCase
         $this->assertSame(2, FamilyCashierGrant::query()->count());
     }
 
+    public function test_the_year_is_off_until_the_owner_opens_it_then_lasts_365_days_at_her_price(): void
+    {
+        $this->sellingOn();
+        $this->freezeSecond();
+        $this->buy(['period' => 'year'])->assertForbidden();
+
+        Sanctum::actingAs($this->owner());
+        $this->getJson('/api/admin/cashier-zad/settings')->assertJsonPath('data.periods.year.price', '720.00')
+            ->assertJsonPath('data.periods.year.enabled', false)->assertJsonPath('data.periods.year.duration_days', 365);
+        $this->patchJson('/api/admin/cashier-zad/settings', ['periods' => ['year' => ['enabled' => true, 'price' => 700]]])
+            ->assertOk()->assertJsonPath('data.periods.year.price', '700.00')->assertJsonPath('data.periods.week.enabled', true);
+
+        Sanctum::actingAs($this->member);
+        $this->getJson('/api/v1/app/family/cashier')->assertJsonPath('data.periods.*.key', ['year', 'month', 'week', 'day']);
+        $this->getJson('/api/v1/app/cashier-account/offer')->assertOk()->assertJsonPath('data.periods.0.price', '700.00');
+        $this->buy(['period' => 'year', 'expected_final_halalas' => 72000])->assertStatus(409);
+        $this->buy(['period' => 'year', 'expected_final_halalas' => 70000])->assertCreated()
+            ->assertJsonPath('data.amount_halalas', 70000)->assertJsonPath('data.duration_days', 365);
+        $this->paid(FamilyStorePurchase::query()->latest('id')->firstOrFail());
+        $grant = FamilyCashierGrant::query()->sole();
+        $this->assertSame(365 * 86400, (int) $grant->starts_at->diffInSeconds($grant->ends_at));
+        $this->assertSame('سنة (365 يوم)', \App\Services\App\CashierZadService::periodLabel(365));
+        // The month is still what an app that names no period buys.
+        $this->travel(2)->minutes(); // past the limit on payment attempts a minute
+        $this->buy()->assertCreated()->assertJsonPath('data.duration_days', 30);
+    }
+
     public function test_owner_edits_day_and_week_prices_and_a_changed_or_closed_period_is_never_charged(): void
     {
         $this->sellingOn();
@@ -317,7 +344,7 @@ class CashierZadTest extends TestCase
             ->assertJsonPath('data.periods.week.enabled', true)->assertJsonPath('data.periods.day.price', '4.80')
             ->assertJsonPath('data.periods.day.enabled', false);
         $this->patchJson('/api/admin/cashier-zad/settings', ['periods' => ['day' => ['price' => 0.5]]])->assertUnprocessable();
-        $this->patchJson('/api/admin/cashier-zad/settings', ['periods' => ['year' => ['price' => 5]]])->assertUnprocessable();
+        $this->patchJson('/api/admin/cashier-zad/settings', ['periods' => ['decade' => ['price' => 5]]])->assertUnprocessable();
 
         Sanctum::actingAs($this->member);
         $this->getJson('/api/v1/app/cashier-account/offer')->assertOk()->assertJsonPath('data.periods.*.key', ['month', 'week']);

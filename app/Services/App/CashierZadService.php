@@ -43,10 +43,12 @@ class CashierZadService
     public const PRO_ONLY = ['inventory', 'materials', 'recipes', 'batches', 'batch_costing', 'owner_dashboard', 'receipt_style', 'zatca'];
 
     /**
-     * Shorter subscriptions beside the monthly one (which is the plan row itself). The owner edits
+     * Other subscriptions beside the monthly one (which is the plan row itself). The owner edits
      * their price and turns each on or off from the dashboard; the length never changes.
+     * The year stays off until the owner turns it on.
      */
-    public const SHORT_PERIODS = [
+    public const EXTRA_PERIODS = [
+        'year' => ['label' => 'سنة', 'days' => 365, 'price' => '720.00', 'enabled' => false],
         'week' => ['label' => 'أسبوع', 'days' => 7, 'price' => '19.00'],
         'day' => ['label' => 'يوم', 'days' => 1, 'price' => '4.80'],
     ];
@@ -79,10 +81,10 @@ class CashierZadService
         }
         $offer = (array) ($caps['launch_offer'] ?? []);
         $periods = [];
-        foreach (self::SHORT_PERIODS as $key => $default) {
+        foreach (self::EXTRA_PERIODS as $key => $default) {
             $row = (array) ($caps['periods'][$key] ?? []);
             $periods[$key] = [
-                'enabled' => (bool) ($row['enabled'] ?? true),
+                'enabled' => (bool) ($row['enabled'] ?? $default['enabled'] ?? true),
                 'price' => (string) ($row['price'] ?? $default['price']),
                 'duration_days' => $default['days'],
             ];
@@ -120,7 +122,7 @@ class CashierZadService
         ];
     }
 
-    /** What a buyer may choose from right now: the monthly plan, then the shorter ones that are on. */
+    /** What a buyer may choose from right now, longest first: only the periods that are on. */
     public function offers(?array $settings = null): array
     {
         $settings ??= $this->settings();
@@ -133,10 +135,11 @@ class CashierZadService
         ]];
         foreach ($settings['periods'] as $key => $row) {
             if ($row['enabled']) {
-                $offers[] = ['key' => $key, 'label' => self::SHORT_PERIODS[$key]['label'], 'price' => $row['price'],
+                $offers[] = ['key' => $key, 'label' => self::EXTRA_PERIODS[$key]['label'], 'price' => $row['price'],
                     'compare_at_price' => null, 'duration_days' => $row['duration_days']];
             }
         }
+        usort($offers, fn (array $a, array $b): int => $b['duration_days'] <=> $a['duration_days']);
 
         return $offers;
     }
@@ -150,7 +153,7 @@ class CashierZadService
     public static function periodLabel(int $days): string
     {
         return match ($days) {
-            1 => 'يوم واحد (24 ساعة)', 7 => 'أسبوع (7 أيام)', default => $days.' يوم',
+            1 => 'يوم واحد (24 ساعة)', 7 => 'أسبوع (7 أيام)', 365 => 'سنة (365 يوم)', default => $days.' يوم',
         };
     }
 

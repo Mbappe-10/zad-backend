@@ -95,7 +95,7 @@ class FamilyStorePurchaseService
         $price = (string) $plan->price;
         $days = (int) $plan->duration_days;
         if ($period !== 'month') {
-            // Only the cashier is sold by the day or the week, at the price the owner set for it.
+            // Only the cashier is sold by the day, the week or the year, at the price the owner set for it.
             abort_unless($code === CashierZadService::PLAN_CODE, 422, 'هذه المدة خاصة بكاشير زاد برو.');
             $offer = app(CashierZadService::class)->offer($period);
             abort_unless($offer !== null, 403, 'هذه المدة غير متاحة حالياً. اختر مدة ثانية.');
@@ -108,7 +108,7 @@ class FamilyStorePurchaseService
         // Validates the coupon first, so a wrong code never opens a payment attempt.
         $coupons = $this->couponsFor($code);
         $preview = $coupons->quote($couponCode, $plan, $family, $original);
-        // A fixed amount is sized for the monthly price: on a day or a week it would make them free.
+        // A fixed amount is sized for the monthly price: it belongs to the month only.
         abort_if($period !== 'month' && $preview['coupon'] && $preview['coupon']->discount_type !== 'percentage', 422,
             'هذا الكود للاشتراك الشهري.');
         // The price the buyer agreed to on screen. If it changed meanwhile, ask again instead of charging.

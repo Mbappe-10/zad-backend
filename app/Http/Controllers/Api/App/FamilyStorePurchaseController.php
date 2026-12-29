@@ -27,7 +27,7 @@ class FamilyStorePurchaseController extends Controller
             'plan' => ['required', 'in:silver,gold,cashier_pro,partner'],
             'coupon' => ['sometimes', 'nullable', 'string', 'max:40'],
             'expected_final_halalas' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000000'],
-            'period' => ['sometimes', 'in:month,week,day'],
+            'period' => ['sometimes', 'in:year,month,week,day'],
         ]);
         $purchase = $this->purchases->start($family, $request->user()->id, $data['plan'], $data['coupon'] ?? null,
             isset($data['expected_final_halalas']) ? (int) $data['expected_final_halalas'] : null, $data['period'] ?? 'month');

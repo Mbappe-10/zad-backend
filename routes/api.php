@@ -528,6 +528,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/cashier/credit/customers/{customer}/payments', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'pay'])->whereNumber('customer')->middleware('throttle:60,1');
         Route::post('/cashier/credit/customers/{customer}/adjust', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'adjust'])->whereNumber('customer')->middleware('throttle:30,1');
         Route::post('/cashier/credit/entries/{entry}/reverse', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'reverse'])->whereNumber('entry')->middleware('throttle:30,1');
+        // «وضع المعارض».
+        Route::get('/cashier/bazaars', [\App\Http\Controllers\Api\App\CashierBazaarController::class, 'index'])->middleware('throttle:120,1');
+        Route::post('/cashier/bazaars', [\App\Http\Controllers\Api\App\CashierBazaarController::class, 'store'])->middleware('throttle:20,1');
+        Route::get('/cashier/bazaars/{bazaar}', [\App\Http\Controllers\Api\App\CashierBazaarController::class, 'show'])->whereNumber('bazaar')->middleware('throttle:120,1');
+        Route::post('/cashier/bazaars/{bazaar}/costs', [\App\Http\Controllers\Api\App\CashierBazaarController::class, 'cost'])->whereNumber('bazaar')->middleware('throttle:30,1');
+        Route::post('/cashier/bazaars/{bazaar}/close', [\App\Http\Controllers\Api\App\CashierBazaarController::class, 'close'])->whereNumber('bazaar')->middleware('throttle:20,1');
         // «طبخة اليوم».
         Route::get('/cashier/daily-cook', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'index'])->middleware('throttle:120,1');
         Route::post('/cashier/daily-cook', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'store'])->middleware('throttle:60,1');
@@ -1879,6 +1885,12 @@ $zadCashierShared = function (): void {
     Route::post('/credit/customers/{customer}/payments', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'pay'])->whereNumber('customer')->middleware('throttle:60,1');
     Route::post('/credit/customers/{customer}/adjust', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'adjust'])->whereNumber('customer')->middleware('throttle:30,1');
     Route::post('/credit/entries/{entry}/reverse', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'reverse'])->whereNumber('entry')->middleware('throttle:30,1');
+    // «وضع المعارض».
+    Route::get('/bazaars', [\App\Http\Controllers\Api\App\CashierBazaarController::class, 'index'])->middleware('throttle:120,1');
+    Route::post('/bazaars', [\App\Http\Controllers\Api\App\CashierBazaarController::class, 'store'])->middleware('throttle:20,1');
+    Route::get('/bazaars/{bazaar}', [\App\Http\Controllers\Api\App\CashierBazaarController::class, 'show'])->whereNumber('bazaar')->middleware('throttle:120,1');
+    Route::post('/bazaars/{bazaar}/costs', [\App\Http\Controllers\Api\App\CashierBazaarController::class, 'cost'])->whereNumber('bazaar')->middleware('throttle:30,1');
+    Route::post('/bazaars/{bazaar}/close', [\App\Http\Controllers\Api\App\CashierBazaarController::class, 'close'])->whereNumber('bazaar')->middleware('throttle:20,1');
     // «طبخة اليوم».
     Route::get('/daily-cook', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'index'])->middleware('throttle:120,1');
     Route::post('/daily-cook', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'store'])->middleware('throttle:60,1');

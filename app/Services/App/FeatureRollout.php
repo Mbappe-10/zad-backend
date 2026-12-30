@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Services\App;
+
+use App\Models\PlatformControl;
+use App\Models\Store;
+
+/**
+ * New features start closed. The owner opens each one from the dashboard: first for the stores he
+ * tries it with, then for everyone. A partner's store and cashier never get them.
+ */
+class FeatureRollout
+{
+    public const SECTION = 'feature_rollout';
+
+    public const MODES = ['off', 'pilot', 'all'];
+
+    public const FEATURES = [
+        'founder_page' => ['name' => 'صفحة المؤسس', 'hint' => 'للباقة الذهبية أو بمنحة منك'],
+    ];
+
+    /** @return array{mode: string, stores: list<int>} */
+    public function setting(string $feature): array
+    {
+        $row = PlatformControl::cachedValues()[self::SECTION][$feature] ?? [];
+
+        return [
+            'mode' => in_array($row['mode'] ?? null, self::MODES, true) ? $row['mode'] : 'off',
+            'stores' => array_values(array_map('intval', (array) ($row['stores'] ?? []))),
+        ];
+    }
+
+    public function on(string $feature, ?Store $store): bool
+    {
+        if ($store === null || ! array_key_exists($feature, self::FEATURES)) {
+            return false;
+        }
+        $setting = $this->setting($feature);
+        $open = $setting['mode'] === 'all' || ($setting['mode'] === 'pilot' && in_array($store->id, $setting['stores'], true));
+
+        return $open && ! CashierReviewService::partnerShop($store);
+    }
+
+    /** @param list<int> $stores */
+    public function save(string $feature, string $mode, array $stores, ?int $by): void
+    {
+        $control = PlatformControl::query()->firstOrNew(['section' => self::SECTION]);
+        $value = is_array($control->value) ? $control->value : [];
+        $value[$feature] = ['mode' => $mode, 'stores' => array_values(array_unique(array_map('intval', $stores)))];
+        $control->value = $value;
+        $control->updated_by = $by;
+        $control->save();
+    }
+}

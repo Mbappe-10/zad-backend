@@ -94,7 +94,7 @@ final class BulkOrdersTest extends TestCase
 
     public function test_a_wholesale_request_inside_the_app_ends_as_a_normal_order(): void
     {
-        $this->getJson('/api/v1/app/stores/'.$this->store->id)->assertOk()->assertJsonFragment(['bulk_orders_enabled' => true]);
+        $this->getJson('/api/v1/app/stores/'.$this->store->id.'/products')->assertOk()->assertJsonFragment(['bulk_orders_enabled' => true]);
         auth()->forgetGuards();
         $guest = AppGuestSession::query()->create(['device_id' => 'blk-device', 'last_seen_at' => now()]);
         [$token] = app(GuestSessionAuthenticator::class)->issue($guest);

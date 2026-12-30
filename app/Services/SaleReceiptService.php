@@ -45,6 +45,7 @@ class SaleReceiptService
         'sponsored' => 'ممول من زاد سينك',
         'cash' => 'كاش',
         'credit' => 'آجل',
+        'prepaid' => 'مدفوع على دفعات',
         'network' => 'شبكة (مدى)',
         'other' => 'أخرى',
         'transfer' => 'تحويل بنكي',

@@ -39,7 +39,7 @@ class CashierArchiveService
     public const KEEP_DAYS = 180;
 
     public const METHODS = ['cash' => 'نقداً', 'network' => 'شبكة (مدى/بطاقة)', 'card' => 'شبكة (مدى/بطاقة)', 'mada' => 'شبكة (مدى/بطاقة)',
-        'apple_pay' => 'Apple Pay', 'transfer' => 'تحويل بنكي', 'online' => 'دفع إلكتروني', 'credit' => 'آجل', 'other' => 'أخرى'];
+        'apple_pay' => 'Apple Pay', 'transfer' => 'تحويل بنكي', 'online' => 'دفع إلكتروني', 'credit' => 'آجل', 'prepaid' => 'مدفوع على دفعات', 'other' => 'أخرى'];
 
     /** Chart of accounts used in the journal. */
     public const ACCOUNTS = [
@@ -49,6 +49,7 @@ class CashierArchiveService
         '1104' => 'العملاء — مبيعات آجلة',
         '1201' => 'ضريبة القيمة المضافة — المدخلات (قابلة للخصم)',
         '2201' => 'ضريبة القيمة المضافة — المخرجات (مستحقة للهيئة)',
+        '2102' => 'دفعات مقدمة من العملاء (عربون)',
         '4101' => 'إيرادات المبيعات',
         '4102' => 'مردودات المبيعات',
         '5100' => 'المصروفات التشغيلية',
@@ -288,6 +289,7 @@ class CashierArchiveService
         return match ($m) {
             'cash' => '1101',
             'credit' => '1104',
+            'prepaid' => '2102',
             'network', 'card', 'mada', 'apple_pay' => '1102',
             default => '1103',
         };
@@ -484,6 +486,16 @@ class CashierArchiveService
                     $paid > 0 ? [[$box, $paid, 0.0], ['1104', 0.0, $paid]] : [['1104', -$paid, 0.0], [$box, 0.0, -$paid]], 'دفتر الآجل #'.$c->id);
             }
         }
+        // ---- deposits: a liability until the order is delivered and its invoice is issued
+        if (Schema::hasTable('cashier_bulk_payments')) {
+            $orders = DB::table('cashier_bulk_orders')->where('store_id', $store->id)->pluck('number', 'id');
+            foreach (DB::table('cashier_bulk_payments')->where('store_id', $store->id)->whereBetween('created_at', [$from, $to])->orderBy('id')->get() as $b) {
+                $in = (float) $b->amount;
+                $box = self::methodGroup($b->method);
+                $post(Carbon::parse($b->created_at, 'UTC')->timezone(self::TZ)->toDateString(), ($in > 0 ? 'دفعة مقدمة: ' : 'رد دفعة مقدمة: ').($orders[$b->bulk_order_id] ?? ''),
+                    $in > 0 ? [[$box, $in, 0.0], ['2102', 0.0, $in]] : [['2102', -$in, 0.0], [$box, 0.0, -$in]], 'طلب كميات #'.$b->bulk_order_id);
+            }
+        }
         $expRows = [['التاريخ', 'البند', 'المبلغ', 'طريقة الدفع', 'ملاحظة']];
         $expTotal = 0.0;
         if (Schema::hasTable('cashier_expenses')) {
@@ -666,11 +678,11 @@ class CashierArchiveService
         $register[] = [];
         $register[] = ['الإجمالي', '', $t['count'].' فاتورة', '', '', '', '', '', '', self::money($t['gross']), self::money($t['discount']),
             self::money($t['net']), '', self::money($t['vat']), self::money($t['total']), '', '', '', ''];
-        $dayRows = [['التاريخ', 'عدد الفواتير', 'الصافي قبل الضريبة', 'الضريبة', 'الإجمالي', 'الخصومات', 'نقداً', 'شبكة', 'تحويل/إلكتروني', 'آجل', 'المرتجعات', 'صافي اليوم']];
+        $dayRows = [['التاريخ', 'عدد الفواتير', 'الصافي قبل الضريبة', 'الضريبة', 'الإجمالي', 'الخصومات', 'نقداً', 'شبكة', 'تحويل/إلكتروني', 'آجل', 'مدفوع مسبقاً', 'المرتجعات', 'صافي اليوم']];
         foreach ($days as $day => $d) {
             $tend = $this->tenders($store, $day);
             $dayRows[] = [$day, $d['n'], self::money($d['net']), self::money($d['vat']), self::money($d['total']), self::money($d['disc']),
-                self::money($tend['1101']), self::money($tend['1102']), self::money($tend['1103']), self::money($tend['1104']), self::money($d['ret']), self::money($d['total'] - $d['ret'])];
+                self::money($tend['1101']), self::money($tend['1102']), self::money($tend['1103']), self::money($tend['1104']), self::money($tend['2102']), self::money($d['ret']), self::money($d['total'] - $d['ret'])];
         }
         $methodRows = [['طريقة الدفع', 'عدد الفواتير', 'المبلغ', 'النسبة']];
         foreach ($methods as $m => $x) {
@@ -848,7 +860,7 @@ class CashierArchiveService
     {
         $from = Carbon::parse($day, self::TZ)->startOfDay()->utc();
         $to = Carbon::parse($day, self::TZ)->endOfDay()->utc();
-        $out = ['1101' => 0.0, '1102' => 0.0, '1103' => 0.0, '1104' => 0.0];
+        $out = ['1101' => 0.0, '1102' => 0.0, '1103' => 0.0, '1104' => 0.0, '2102' => 0.0];
         foreach (SaleReceipt::query()->where('store_id', $store->id)->where('status', '!=', 'cancelled')->whereBetween('issued_at', [$from, $to])
             ->groupBy('payment_method')->selectRaw('payment_method, SUM(total) as v')->get() as $row) {
             $out[self::methodGroup($row->payment_method)] += (float) $row->v;
@@ -861,7 +873,7 @@ class CashierArchiveService
     {
         $from = Carbon::parse($day, self::TZ)->startOfDay()->utc();
         $to = Carbon::parse($day, self::TZ)->endOfDay()->utc();
-        $out = ['1101' => 0.0, '1102' => 0.0, '1103' => 0.0, '1104' => 0.0];
+        $out = ['1101' => 0.0, '1102' => 0.0, '1103' => 0.0, '1104' => 0.0, '2102' => 0.0];
         foreach (DB::table('sale_returns')->where('store_id', $store->id)->whereBetween('issued_at', [$from, $to])
             ->groupBy('refund_method')->selectRaw('refund_method, SUM(total) as v')->get() as $row) {
             $out[self::methodGroup($row->refund_method)] += (float) $row->v;

@@ -18,6 +18,7 @@ class FeatureRollout
     public const FEATURES = [
         'founder_page' => ['name' => 'صفحة المؤسس', 'hint' => 'للباقة الذهبية أو بمنحة منك'],
         'credit_book' => ['name' => 'دفتر الآجل', 'hint' => 'كاشير برو: بيع آجل وسداد وكشف حساب. الدين بين المحل وعميله'],
+        'bulk_orders' => ['name' => 'طلبات الكميات (الجملة)', 'hint' => 'كاشير برو: طلب بعربون وموعد، وزر «اطلب بالجملة» في المتجر وصفحة المؤسس'],
     ];
 
     /** @return array{mode: string, stores: list<int>} */
@@ -40,6 +41,12 @@ class FeatureRollout
         $open = $setting['mode'] === 'all' || ($setting['mode'] === 'pilot' && in_array($store->id, $setting['stores'], true));
 
         return $open && ! CashierReviewService::partnerShop($store);
+    }
+
+    /** @return list<string> the new features open for this store now */
+    public function openFor(?Store $store): array
+    {
+        return array_values(array_filter(array_keys(self::FEATURES), fn (string $f): bool => $this->on($f, $store)));
     }
 
     /** @param list<int> $stores */

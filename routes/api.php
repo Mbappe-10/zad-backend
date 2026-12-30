@@ -528,6 +528,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/cashier/credit/customers/{customer}/payments', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'pay'])->whereNumber('customer')->middleware('throttle:60,1');
         Route::post('/cashier/credit/customers/{customer}/adjust', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'adjust'])->whereNumber('customer')->middleware('throttle:30,1');
         Route::post('/cashier/credit/entries/{entry}/reverse', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'reverse'])->whereNumber('entry')->middleware('throttle:30,1');
+        // «طلبات الكميات».
+        Route::get('/cashier/bulk-orders', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'index'])->middleware('throttle:120,1');
+        Route::post('/cashier/bulk-orders', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'store'])->middleware('throttle:30,1');
+        Route::post('/cashier/bulk-orders/{order}/payments', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'pay'])->whereNumber('order')->middleware('throttle:60,1');
+        Route::post('/cashier/bulk-orders/{order}/deliver', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'deliver'])->whereNumber('order')->middleware('throttle:30,1');
+        Route::post('/cashier/bulk-orders/{order}/cancel', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'cancel'])->whereNumber('order')->middleware('throttle:30,1');
         Route::get('/cashier/recent-sales', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'recent'])->middleware('throttle:60,1');
         Route::get('/cashier/returns-report', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'report'])->middleware('throttle:30,1');
         Route::get('/cashier/receipts/{receipt}/returnable', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'returnable'])->whereNumber('receipt');
@@ -1867,6 +1873,12 @@ $zadCashierShared = function (): void {
     Route::post('/credit/customers/{customer}/payments', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'pay'])->whereNumber('customer')->middleware('throttle:60,1');
     Route::post('/credit/customers/{customer}/adjust', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'adjust'])->whereNumber('customer')->middleware('throttle:30,1');
     Route::post('/credit/entries/{entry}/reverse', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'reverse'])->whereNumber('entry')->middleware('throttle:30,1');
+    // «طلبات الكميات».
+    Route::get('/bulk-orders', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'index'])->middleware('throttle:120,1');
+    Route::post('/bulk-orders', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'store'])->middleware('throttle:30,1');
+    Route::post('/bulk-orders/{order}/payments', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'pay'])->whereNumber('order')->middleware('throttle:60,1');
+    Route::post('/bulk-orders/{order}/deliver', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'deliver'])->whereNumber('order')->middleware('throttle:30,1');
+    Route::post('/bulk-orders/{order}/cancel', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'cancel'])->whereNumber('order')->middleware('throttle:30,1');
     Route::get('/recent-sales', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'recent'])->middleware('throttle:60,1');
     Route::get('/returns-report', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'report'])->middleware('throttle:30,1');
     Route::get('/receipts/{receipt}/returnable', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'returnable'])->whereNumber('receipt');

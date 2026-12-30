@@ -468,6 +468,10 @@ class CashierStaffService
         $collected = app(CashierCreditService::class)->collectedInShift((int) $shift->id);
         $cashCollected = round((float) $collected->where('method', 'cash')->sum('total'), 2);
 
+        // Deposits and instalments of orders for later, less what was given back.
+        $bulk = app(CashierBulkService::class)->collectedInShift((int) $shift->id);
+        $cashBulk = round((float) $bulk->where('method', 'cash')->sum('total'), 2);
+
         return [
             'sales_count' => $receipts->count(),
             'sales_total' => round((float) $receipts->sum('total'), 2),
@@ -477,8 +481,9 @@ class CashierStaffService
             'returns_total' => round((float) $returns->sum('total'), 2),
             'cash_returns' => $cashReturns,
             // Cash given back during the shift leaves the drawer.
-            'expected_cash' => round((float) $shift->opening_cash + $cash - $cashReturns + $cashCollected, 2),
+            'expected_cash' => round((float) $shift->opening_cash + $cash - $cashReturns + $cashCollected + $cashBulk, 2),
             'credit_collected' => $collected,
+            'bulk_collected' => $bulk,
             'methods' => $methods,
         ];
     }

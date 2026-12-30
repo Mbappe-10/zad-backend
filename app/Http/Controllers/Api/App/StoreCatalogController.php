@@ -123,6 +123,8 @@ class StoreCatalogController extends Controller
                 'logo_url' => $this->publicUrl($storeRecord->logo_path),
                 'cover_url' => $storefront['design']['banner_url'],
                 'plan' => $storefront['plan'],
+                // «اطلب بالجملة» inside Zad Sync.
+                'bulk_orders_enabled' => app(\App\Services\App\CashierBulkService::class)->online(Store::query()->with('productiveFamily')->findOrFail($storeRecord->id)),
                 'custom_orders_enabled' => $storefront['custom_orders_enabled'] ?? false,
                 'featured_enabled' => $featuredEnabled,
                 'design' => $storefront['design'],

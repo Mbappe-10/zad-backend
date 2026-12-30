@@ -1648,6 +1648,7 @@ Route::prefix('v1/app')->group(function (): void {
         Route::post('/productive-family/storefront/purchases', [FamilyStorePurchaseController::class, 'start'])->middleware('throttle:5,1');
         Route::post('/productive-family/storefront/coupons/quote', [FamilyStorePurchaseController::class, 'quote'])->middleware('throttle:10,1');
         Route::post('/productive-family/storefront/subscription/cancel', [FamilyStorePurchaseController::class, 'cancel'])->middleware('throttle:5,1');
+        Route::get('/productive-family/storefront/purchases', [FamilyStorePurchaseController::class, 'index'])->middleware('throttle:30,1');
         Route::get('/productive-family/storefront/purchases/latest', [FamilyStorePurchaseController::class, 'latest'])->middleware('throttle:30,1');
         Route::post('/productive-family/storefront/purchases/{purchase}/verify', [FamilyStorePurchaseController::class, 'verify'])->whereNumber('purchase')->middleware('throttle:10,1');
         Route::post('/productive-family/storefront/purchases/{purchase}/web-intent', [FamilyStorePurchaseController::class, 'webIntent'])->whereNumber('purchase')->middleware('throttle:10,1');

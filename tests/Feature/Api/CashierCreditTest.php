@@ -131,6 +131,8 @@ final class CashierCreditTest extends TestCase
     {
         $id = $this->customer(['opening_balance' => 100]);
         $noof = $this->postJson(self::URL.'/staff', ['name' => 'نوف', 'role' => 'cashier', 'pin' => '4817'])->assertCreated()->json('data');
+        $ownerRow = collect($this->getJson(self::URL.'/staff')->assertOk()->json('data.staff'))->firstWhere('role', 'owner');
+        $this->patchJson(self::URL.'/staff/'.$ownerRow['id'], ['pin' => '9253'])->assertOk(); // a device needs the owner's PIN
         $token = $this->postJson(self::URL.'/devices', ['kind' => 'cashier', 'name' => 'آيباد'])->assertCreated()->json('data.token');
         $unlock = function () use ($token, $noof): array {
             $this->app['auth']->forgetGuards();

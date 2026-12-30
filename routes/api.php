@@ -528,6 +528,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/cashier/credit/customers/{customer}/payments', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'pay'])->whereNumber('customer')->middleware('throttle:60,1');
         Route::post('/cashier/credit/customers/{customer}/adjust', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'adjust'])->whereNumber('customer')->middleware('throttle:30,1');
         Route::post('/cashier/credit/entries/{entry}/reverse', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'reverse'])->whereNumber('entry')->middleware('throttle:30,1');
+        // «طبخة اليوم».
+        Route::get('/cashier/daily-cook', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'index'])->middleware('throttle:120,1');
+        Route::post('/cashier/daily-cook', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'store'])->middleware('throttle:60,1');
+        Route::post('/cashier/daily-cook/close', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'close'])->middleware('throttle:20,1');
+        Route::patch('/cashier/daily-cook/{cook}', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'update'])->whereNumber('cook')->middleware('throttle:60,1');
+        Route::delete('/cashier/daily-cook/products/{product}', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'release'])->whereNumber('product')->middleware('throttle:60,1');
         // «طلبات الكميات».
         Route::get('/cashier/bulk-orders', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'index'])->middleware('throttle:120,1');
         Route::post('/cashier/bulk-orders', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'store'])->middleware('throttle:30,1');
@@ -1873,6 +1879,12 @@ $zadCashierShared = function (): void {
     Route::post('/credit/customers/{customer}/payments', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'pay'])->whereNumber('customer')->middleware('throttle:60,1');
     Route::post('/credit/customers/{customer}/adjust', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'adjust'])->whereNumber('customer')->middleware('throttle:30,1');
     Route::post('/credit/entries/{entry}/reverse', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'reverse'])->whereNumber('entry')->middleware('throttle:30,1');
+    // «طبخة اليوم».
+    Route::get('/daily-cook', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'index'])->middleware('throttle:120,1');
+    Route::post('/daily-cook', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'store'])->middleware('throttle:60,1');
+    Route::post('/daily-cook/close', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'close'])->middleware('throttle:20,1');
+    Route::patch('/daily-cook/{cook}', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'update'])->whereNumber('cook')->middleware('throttle:60,1');
+    Route::delete('/daily-cook/products/{product}', [\App\Http\Controllers\Api\App\CashierDailyCookController::class, 'release'])->whereNumber('product')->middleware('throttle:60,1');
     // «طلبات الكميات».
     Route::get('/bulk-orders', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'index'])->middleware('throttle:120,1');
     Route::post('/bulk-orders', [\App\Http\Controllers\Api\App\CashierBulkController::class, 'store'])->middleware('throttle:30,1');

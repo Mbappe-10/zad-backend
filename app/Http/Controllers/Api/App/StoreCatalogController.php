@@ -40,6 +40,10 @@ class StoreCatalogController extends Controller
         $entitlement = app(FamilyStorefrontService::class)->catalogEntitlement(
             Store::query()->with('productiveFamily')->findOrFail($storeRecord->id)->productiveFamily,
         );
+        $founder = app(\App\Services\App\FounderPageService::class)->publicPage(
+            Store::query()->with('productiveFamily')->findOrFail($storeRecord->id),
+            $entitlement,
+        );
         $featuredEnabled = (int) ($entitlement['capabilities']['featured_products'] ?? 0) > 0
             && \Illuminate\Support\Facades\Schema::hasColumn('products', 'is_featured');
 
@@ -122,6 +126,8 @@ class StoreCatalogController extends Controller
                 'custom_orders_enabled' => $storefront['custom_orders_enabled'] ?? false,
                 'featured_enabled' => $featuredEnabled,
                 'design' => $storefront['design'],
+                // «صفحة المؤسس»: null unless the store turned it on and its plan or gift allows it.
+                'founder' => $founder,
                 'rating' => (float) $storeRecord->rating,
                 'rating_count' => (int) $storeRecord->rating_count,
                 'working_hours' =>

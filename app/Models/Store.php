@@ -60,6 +60,8 @@ class Store extends Model
             'pickup_latitude' => 'decimal:7',
             'pickup_longitude' => 'decimal:7',
             'storefront_design' => 'array',
+            'founder_page' => 'array',
+            'founder_page_granted_until' => 'datetime',
             'family_logo_changes' => 'integer',
             'family_name_changed_at' => 'datetime',
         ];

@@ -271,6 +271,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/admin/cashier-zad/accounts/{store}/screen-link', [\App\Http\Controllers\Api\Admin\CashierStoreAccessController::class, 'screenLink'])->whereNumber('store')->middleware('throttle:20,1');
     Route::post('/admin/cashier-zad/grants', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'grant'])->middleware('throttle:20,1');
     Route::post('/admin/cashier-zad/grants/{grant}/revoke', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'revoke'])->whereNumber('grant')->middleware('throttle:20,1');
+    // New features: closed, on trial with chosen stores, or open for everyone.
+    Route::get('/admin/feature-rollout', [\App\Http\Controllers\Api\Admin\FeatureRolloutController::class, 'index']);
+    Route::get('/admin/feature-rollout/stores', [\App\Http\Controllers\Api\Admin\FeatureRolloutController::class, 'stores'])->middleware('throttle:60,1');
+    Route::put('/admin/feature-rollout/{feature}', [\App\Http\Controllers\Api\Admin\FeatureRolloutController::class, 'update'])->where('feature', '[a-z_]+')->middleware('throttle:30,1');
+    Route::post('/admin/founder-pages/{store}/grant', [\App\Http\Controllers\Api\Admin\FeatureRolloutController::class, 'grantFounder'])->whereNumber('store')->middleware('throttle:30,1');
+    Route::post('/admin/founder-pages/{store}/block', [\App\Http\Controllers\Api\Admin\FeatureRolloutController::class, 'blockFounder'])->whereNumber('store')->middleware('throttle:30,1');
     Route::get('/admin/family-store-plans', [FamilyStoreSubscriptionController::class, 'plans']);
     Route::get('/admin/family-store-purchases', [FamilyStoreSubscriptionController::class, 'purchases']);
     Route::get('/admin/family-store-purchases/lookup', [FamilyStoreSubscriptionController::class, 'lookup']);
@@ -1656,6 +1662,9 @@ Route::prefix('v1/app')->group(function (): void {
         Route::post('/productive-family/storefront/purchases/{purchase}/email-receipt', \App\Http\Controllers\Api\App\SubscriptionReceiptEmailController::class)->whereNumber('purchase')->middleware('throttle:5,1');
         Route::get('/productive-family/storefront/plans', [FamilyStorefrontController::class, 'plans']);
         Route::get('/productive-family/storefront', [FamilyStorefrontController::class, 'show']);
+        Route::get('/productive-family/storefront/founder', [\App\Http\Controllers\Api\App\FounderPageController::class, 'show']);
+        Route::patch('/productive-family/storefront/founder', [\App\Http\Controllers\Api\App\FounderPageController::class, 'update'])->middleware('throttle:30,1');
+        Route::post('/productive-family/storefront/founder/photo', [\App\Http\Controllers\Api\App\FounderPageController::class, 'photo'])->middleware('throttle:10,1');
         Route::get('/productive-family/storefront/status', [FamilyStorefrontController::class, 'status']);
         Route::patch('/productive-family/storefront', [FamilyStorefrontController::class, 'update'])->middleware('throttle:20,1');
         Route::post('/productive-family/storefront/images/{kind}', [FamilyStorefrontController::class, 'upload'])->where('kind', 'logo|banner')->middleware('throttle:5,1');

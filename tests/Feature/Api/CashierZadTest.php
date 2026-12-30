@@ -250,6 +250,13 @@ class CashierZadTest extends TestCase
     /** Moyasar says the given purchase was paid exactly as asked. */
     private function paid(FamilyStorePurchase $p): void
     {
+        $this->moyasarSaysPaid();
+        $this->postJson('/api/v1/app/productive-family/storefront/purchases/'.$p->id.'/verify')
+            ->assertOk()->assertJsonPath('data.status', 'paid');
+    }
+
+    private function moyasarSaysPaid(): void
+    {
         Http::fake(['api.moyasar.com/v1/payments/*' => function ($request) {
             $p = FamilyStorePurchase::query()->where('given_id', basename($request->url()))->firstOrFail();
 
@@ -257,8 +264,6 @@ class CashierZadTest extends TestCase
                 'metadata' => ['family_store_purchase_id' => (string) $p->id,
                     'productive_family_id' => (string) $p->productive_family_id, 'environment' => 'sandbox']]);
         }]);
-        $this->postJson('/api/v1/app/productive-family/storefront/purchases/'.$p->id.'/verify')
-            ->assertOk()->assertJsonPath('data.status', 'paid');
     }
 
     private function buy(array $data = []): \Illuminate\Testing\TestResponse
@@ -331,6 +336,63 @@ class CashierZadTest extends TestCase
         // The month is still what an app that names no period buys.
         $this->travel(2)->minutes(); // past the limit on payment attempts a minute
         $this->buy()->assertCreated()->assertJsonPath('data.duration_days', 30);
+    }
+
+    public function test_a_paid_year_runs_to_its_last_day_whatever_the_owner_changes_later(): void
+    {
+        $this->sellingOn();
+        $this->freezeSecond();
+        $plan = \App\Models\FamilyStorePlan::query()->where('code', 'cashier_pro')->firstOrFail();
+        $plan->update(['capabilities' => array_replace((array) $plan->capabilities, ['periods' => ['year' => ['enabled' => true, 'price' => '720.00']]])]);
+        $this->buy(['period' => 'year', 'expected_final_halalas' => 72000])->assertCreated();
+        $this->paid(FamilyStorePurchase::query()->sole());
+
+        // The owner stops selling and changes the price: what was paid for stays.
+        $plan->refresh()->update(['price' => 200, 'is_visible' => false,
+            'capabilities' => array_replace((array) $plan->capabilities, ['periods' => ['year' => ['enabled' => false, 'price' => '900.00']]])]);
+        $this->travel(365 * 86400 - 1)->seconds();
+        $this->artisan('family-subscriptions:reconcile')->assertSuccessful();
+        $this->getJson('/api/v1/app/family/cashier')->assertJsonPath('data.tier', 'pro');
+        $this->getJson('/api/v1/app/productive-family/storefront/purchases')->assertOk()->assertJsonPath('data.0.state', 'active');
+        $this->travel(2)->seconds();
+        $this->getJson('/api/v1/app/family/cashier')->assertJsonPath('data.tier', 'none');
+        // The invoice stays after the year ends.
+        $this->getJson('/api/v1/app/productive-family/storefront/purchases')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.state', 'ended')->assertJsonPath('data.0.duration_days', 365)
+            ->assertJsonPath('data.0.amount_halalas', 72000);
+    }
+
+    public function test_the_invoice_is_emailed_once_even_when_the_buyer_closed_the_app(): void
+    {
+        $this->sellingOn();
+        $plan = \App\Models\FamilyStorePlan::query()->where('code', 'cashier_pro')->firstOrFail();
+        $plan->update(['capabilities' => array_replace((array) $plan->capabilities, ['periods' => ['year' => ['enabled' => true, 'price' => '720.00']]])]);
+        \Illuminate\Support\Facades\Mail::fake();
+        config(['mail.default' => 'smtp', 'mail.from.address' => 'zad@example.org']);
+        $this->buy(['period' => 'year'])->assertCreated();
+        $this->artisan('family-subscriptions:email-receipts')->assertSuccessful();
+        \Illuminate\Support\Facades\Mail::assertNothingSent();
+
+        // Nobody opened the app again: the scheduler confirms the payment and sends the invoice.
+        $this->moyasarSaysPaid();
+        $this->artisan('family-subscriptions:reconcile')->assertSuccessful();
+        $this->artisan('family-subscriptions:email-receipts')->assertSuccessful();
+        $this->travel(20)->minutes();
+        $this->artisan('family-subscriptions:email-receipts')->assertSuccessful();
+        \Illuminate\Support\Facades\Mail::assertSentCount(1);
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\SubscriptionReceiptMail::class, fn ($m) => $m->hasTo($this->member->email)
+            && str_contains($m->planTitle(), 'الباقة السنوية') && str_contains($m->render(), 'الباقة السنوية') && count($m->attachments()) === 1);
+        $purchase = FamilyStorePurchase::query()->sole();
+        $this->assertNotNull($purchase->receipt_emailed_at);
+        $this->assertSame('تم سداد اشتراك الكاشير عبر ميسر.', $purchase->receipt_snapshot['intro']);
+
+        // Another account never sees it.
+        $other = ProductiveFamily::query()->create(['code' => 'PF-CASH2', 'owner_name' => 'أسرة ثانية', 'phone' => '0551114444', 'status' => 'approved']);
+        $user = User::factory()->create();
+        AppProfile::query()->create(['user_id' => $user->id, 'productive_family_id' => $other->id,
+            'roles' => ['productive_family'], 'active_mode' => 'productive_family']);
+        Sanctum::actingAs($user);
+        $this->getJson('/api/v1/app/productive-family/storefront/purchases')->assertOk()->assertJsonCount(0, 'data');
     }
 
     public function test_owner_edits_day_and_week_prices_and_a_changed_or_closed_period_is_never_charged(): void

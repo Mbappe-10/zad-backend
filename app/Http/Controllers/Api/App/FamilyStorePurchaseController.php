@@ -35,6 +35,42 @@ class FamilyStorePurchaseController extends Controller
         return response()->json(['data' => $this->summary($purchase)], $purchase->wasRecentlyCreated ? 201 : 200);
     }
 
+    /** «اشتراكاتي وفواتيري»: every paid subscription of this account with its invoice, newest first. */
+    public function index(Request $request): JsonResponse
+    {
+        $family = $this->family($request);
+        $purchases = FamilyStorePurchase::query()->where('productive_family_id', $family->id)->where('status', 'paid')
+            ->latest('paid_at')->latest('id')->limit(100)->get();
+        // A cancelled plan must not look as if it is still running.
+        $storeGrants = \App\Models\FamilyStoreGrant::query()->whereIn('id', $purchases->pluck('grant_id')->filter())->get()->keyBy('id');
+        $cashierGrants = \App\Models\FamilyCashierGrant::query()->whereIn('purchase_id', $purchases->pluck('id'))->get()->keyBy('purchase_id');
+
+        return response()->json(['data' => $purchases->map(function (FamilyStorePurchase $p) use ($storeGrants, $cashierGrants): array {
+            $grant = $p->grant_id ? $storeGrants->get($p->grant_id) : $cashierGrants->get($p->id);
+            $snapshot = $p->receipt_snapshot ?? [];
+            $starts = $grant?->starts_at ?? (isset($snapshot['starts_at']) ? \Illuminate\Support\Carbon::parse($snapshot['starts_at']) : null);
+            $ends = $grant?->ends_at ?? (isset($snapshot['ends_at']) ? \Illuminate\Support\Carbon::parse($snapshot['ends_at']) : null);
+
+            return [
+                'id' => $p->id,
+                'plan' => $p->plan_code,
+                'plan_name' => $snapshot['plan_name'] ?? $p->plan_code,
+                'duration_days' => $p->duration_days,
+                'amount_halalas' => $p->amount_halalas,
+                'receipt_number' => $p->receipt_number,
+                'paid_at' => $p->paid_at?->toISOString(),
+                'starts_at' => $starts?->toISOString(),
+                'ends_at' => $ends?->toISOString(),
+                'state' => match (true) {
+                    $grant?->revoked_at !== null => 'cancelled',
+                    $ends === null || $ends->isPast() => 'ended',
+                    $starts?->isFuture() === true => 'upcoming',
+                    default => 'active',
+                },
+            ];
+        })->values()]);
+    }
+
     public function latest(Request $request): JsonResponse
     {
         $family = $this->family($request);

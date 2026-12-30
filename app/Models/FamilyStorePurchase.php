@@ -11,7 +11,7 @@ class FamilyStorePurchase extends Model
         'currency', 'mode', 'status', 'invoice_id', 'checkout_url',
         'callback_token_hash', 'provider_payment_id', 'expires_at',
         'paid_at', 'grant_id', 'created_by', 'given_id', 'receipt_number',
-        'receipt_snapshot', 'receipt_hash', 'receipt_pdf_path', 'receipt_pdf_sha256', 'last_checked_at',
+        'receipt_snapshot', 'receipt_hash', 'receipt_pdf_path', 'receipt_pdf_sha256', 'last_checked_at', 'receipt_emailed_at',
         'web_intent_id', 'web_intent_state', 'web_client_secret_enc',
         'original_amount_halalas', 'discount_halalas', 'coupon_id', 'coupon_code', 'partner_coupon_id',
     ];
@@ -29,6 +29,7 @@ class FamilyStorePurchase extends Model
             'paid_at' => 'datetime',
             'receipt_snapshot' => 'array',
             'last_checked_at' => 'datetime',
+            'receipt_emailed_at' => 'datetime',
         ];
     }
 }

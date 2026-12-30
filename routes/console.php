@@ -162,6 +162,12 @@ Artisan::command('family-subscriptions:reconcile', function (): void {
 })->purpose('Verify pending family subscriptions directly with Moyasar');
 
 Schedule::command('family-subscriptions:reconcile')->everyMinute()->withoutOverlapping();
+
+// The invoice reaches the buyer's email even if the app was closed right after paying.
+Artisan::command('family-subscriptions:email-receipts', function (): void {
+    $this->info((string) app(\App\Services\App\SubscriptionReceiptMailer::class)->sendWaiting());
+})->purpose('Email the invoices of paid subscriptions that were not emailed yet');
+Schedule::command('family-subscriptions:email-receipts')->everyMinute()->withoutOverlapping(10);
 Artisan::command('orders:expire-unaccepted', function (): void {
     $gate = app(\App\Services\App\PlatformOperationGate::class);
     if (! $gate->enabled('operations', 'schedulerEnabled', true)) {

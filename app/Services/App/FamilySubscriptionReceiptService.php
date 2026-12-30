@@ -49,7 +49,12 @@ class FamilySubscriptionReceiptService
             'number' => $number,
             'issuer_name' => (string) $settings['issuer_name'],
             'heading' => (string) $settings['heading'],
-            'intro' => $partner ? 'تم سداد اشتراك حساب الشريك عبر ميسر.' : (string) $settings['intro'],
+            'intro' => match (true) {
+                $partner !== null => 'تم سداد اشتراك حساب الشريك عبر ميسر.',
+                $purchase->plan_code === CashierZadService::PLAN_CODE => $purchase->mode === 'coupon'
+                    ? 'تم تفعيل اشتراك الكاشير بكود خصم كامل.' : 'تم سداد اشتراك الكاشير عبر ميسر.',
+                default => (string) $settings['intro'],
+            },
             'footer' => (string) $settings['footer'],
             'accent_color' => (string) $settings['accent_color'],
             'layout' => (string) $settings['layout'],
@@ -59,7 +64,7 @@ class FamilySubscriptionReceiptService
             'issued_at' => now()->toIso8601String(),
             'family_id' => $partner?->id ?? $family->id,
             'family_name' => (string) ($partner?->legal_name ?? $family->owner_name),
-            'account_label' => $partner ? 'رقم الشريك' : 'رقم الأسرة',
+            'account_label' => $partner ? 'رقم الشريك' : (CashierAccountService::isCashierOnly($store) ? 'رقم الحساب' : 'رقم الأسرة'),
             'store_name' => (string) ($store?->name_ar ?? 'متجر الأسرة'),
             'plan_code' => $purchase->plan_code,
             'plan_name' => (string) (\App\Models\FamilyStorePlan::query()->where('code', $purchase->plan_code)->value('name') ?? $purchase->plan_code),

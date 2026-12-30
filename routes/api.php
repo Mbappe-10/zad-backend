@@ -520,6 +520,14 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::put('/cashier/zatca/profile', [\App\Http\Controllers\Api\App\ZatcaController::class, 'saveProfile'])->middleware('throttle:20,1');
         Route::post('/cashier/zatca/onboard', [\App\Http\Controllers\Api\App\ZatcaController::class, 'onboard'])->middleware('throttle:6,1');
         Route::post('/cashier/zatca/retry', [\App\Http\Controllers\Api\App\ZatcaController::class, 'retry'])->middleware('throttle:10,1');
+        // «دفتر الآجل».
+        Route::get('/cashier/credit', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'index'])->middleware('throttle:120,1');
+        Route::post('/cashier/credit/customers', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'save'])->middleware('throttle:30,1');
+        Route::get('/cashier/credit/customers/{customer}', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'show'])->whereNumber('customer')->middleware('throttle:120,1');
+        Route::patch('/cashier/credit/customers/{customer}', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'save'])->whereNumber('customer')->middleware('throttle:30,1');
+        Route::post('/cashier/credit/customers/{customer}/payments', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'pay'])->whereNumber('customer')->middleware('throttle:60,1');
+        Route::post('/cashier/credit/customers/{customer}/adjust', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'adjust'])->whereNumber('customer')->middleware('throttle:30,1');
+        Route::post('/cashier/credit/entries/{entry}/reverse', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'reverse'])->whereNumber('entry')->middleware('throttle:30,1');
         Route::get('/cashier/recent-sales', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'recent'])->middleware('throttle:60,1');
         Route::get('/cashier/returns-report', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'report'])->middleware('throttle:30,1');
         Route::get('/cashier/receipts/{receipt}/returnable', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'returnable'])->whereNumber('receipt');
@@ -1851,6 +1859,14 @@ $zadCashierShared = function (): void {
     Route::get('/operations-settings', [\App\Http\Controllers\Api\App\CashierBatchController::class, 'settings']);
     Route::put('/operations-settings', [\App\Http\Controllers\Api\App\CashierBatchController::class, 'saveSettings']);
     Route::post('/sales', [$c, 'sell'])->withoutMiddleware(['throttle:api', 'throttle:300,1'])->middleware(['throttle:cashier-sale', \App\Http\Middleware\DedupeCashierSale::class]);
+    // «دفتر الآجل».
+    Route::get('/credit', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'index'])->middleware('throttle:120,1');
+    Route::post('/credit/customers', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'save'])->middleware('throttle:30,1');
+    Route::get('/credit/customers/{customer}', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'show'])->whereNumber('customer')->middleware('throttle:120,1');
+    Route::patch('/credit/customers/{customer}', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'save'])->whereNumber('customer')->middleware('throttle:30,1');
+    Route::post('/credit/customers/{customer}/payments', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'pay'])->whereNumber('customer')->middleware('throttle:60,1');
+    Route::post('/credit/customers/{customer}/adjust', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'adjust'])->whereNumber('customer')->middleware('throttle:30,1');
+    Route::post('/credit/entries/{entry}/reverse', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'reverse'])->whereNumber('entry')->middleware('throttle:30,1');
     Route::get('/recent-sales', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'recent'])->middleware('throttle:60,1');
     Route::get('/returns-report', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'report'])->middleware('throttle:30,1');
     Route::get('/receipts/{receipt}/returnable', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'returnable'])->whereNumber('receipt');

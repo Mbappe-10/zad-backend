@@ -52,6 +52,9 @@ class FamilyCashierController extends Controller
             'support_whatsapp' => \App\Services\App\CashierGrowthService::supportWhatsapp(),
             // «كاشير مستقل»: account management and sign-out live in the cashier itself.
             'cashier_only' => \App\Services\App\CashierAccountService::isCashierOnly($store),
+            // New features this shop may use now (see FeatureRollout).
+            'credit_book' => app(\App\Services\App\CashierCreditService::class)->usable($store),
+            'credit_open' => app(\App\Services\App\CashierCreditService::class)->open($store),
             // A partner's cashier also sells its families' products.
             'partner' => $this->isPartner($store),
             'loyalty' => app(\App\Services\App\CashierGrowthService::class)->ready() ? app(\App\Services\App\CashierGrowthService::class)->program($store) : null,
@@ -108,7 +111,10 @@ class FamilyCashierController extends Controller
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:10000'],
             'items.*.option_id' => ['nullable', 'integer'],
             'items.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'payment_method' => ['required', 'in:cash,network,transfer,apple_pay,other'],
+            'payment_method' => ['required', 'in:cash,network,transfer,apple_pay,other,credit'],
+            // «آجل»: whose account, and when he pays (optional).
+            'credit_customer_id' => ['required_if:payment_method,credit', 'nullable', 'integer'],
+            'credit_due_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.now(self::TZ)->toDateString()],
             'channel' => ['required', 'in:door,shop,bazaar'],
             'customer_phone' => ['nullable', 'string', 'regex:/^\+?[0-9\s-]{9,15}$/'],
             'discount' => ['nullable', 'numeric', 'min:0', 'max:100000'],
@@ -127,6 +133,8 @@ class FamilyCashierController extends Controller
             // «شاشتك في جوالك»: the counter sticker whose customer's phone gets this sale.
             'mirror_station_id' => ['nullable', 'integer', 'min:1'],
         ], [
+            'credit_customer_id.required_if' => 'اختر العميل اللي بيشتري آجل.',
+            'credit_due_on.after_or_equal' => 'موعد السداد لازم يكون اليوم أو بعده.',
             'customer_vat_number.regex' => 'رقم العميل الضريبي ١٥ رقم، يبدأ بـ 3 وينتهي بـ 3.',
             'customer_building.digits' => 'رقم مبنى العميل ٤ أرقام.',
             'customer_postal.digits' => 'الرمز البريدي للعميل ٥ أرقام.',
@@ -137,6 +145,17 @@ class FamilyCashierController extends Controller
                 'customer_district' => 'الحي', 'customer_city' => 'المدينة', 'customer_postal' => 'الرمز البريدي'] as $k => $label) {
                 abort_if(blank($data[$k] ?? null), 422, 'للفاتورة الضريبية لمنشأة: اكتب '.$label.' للعميل.');
             }
+        }
+        $creditCustomer = null;
+        if ($data['payment_method'] === \App\Services\App\CashierCreditService::METHOD) {
+            $credit = app(\App\Services\App\CashierCreditService::class);
+            abort_unless($credit->open($store), 403, 'البيع بالآجل ما انفتح لمحلك لسه.');
+            abort_unless($ctx->can('credit'), 403, 'ما عندك صلاحية البيع بالآجل.');
+            $creditCustomer = \App\Models\CashierCreditCustomer::query()->where('store_id', $store->id)->find($data['credit_customer_id']);
+            abort_unless($creditCustomer, 422, 'العميل غير موجود في دفتر الآجل.');
+            // The invoice carries his name and phone.
+            $data['customer_phone'] = $data['customer_phone'] ?? '0'.substr($creditCustomer->phone, 3);
+            $data['customer_name'] = $data['customer_name'] ?? $creditCustomer->name;
         }
         $pager = app(\App\Services\App\CashierPagerService::class);
         if (! empty($data['loyalty_card']) && $pager->ready()) {
@@ -228,7 +247,9 @@ class FamilyCashierController extends Controller
                 'customer_district' => $data['customer_district'] ?? null,
                 'customer_city' => $data['customer_city'] ?? null,
                 'customer_postal' => $data['customer_postal'] ?? null,
-            ]);
+            ], $creditCustomer ? fn (SaleReceipt $r) => app(\App\Services\App\CashierCreditService::class)->recordSale($creditCustomer, $r, $data['credit_due_on'] ?? null, [
+                'staff_id' => $ctx->staff?->id, 'staff_name' => $ctx->staff?->name, 'shift_id' => $shift?->id,
+            ]) : null);
         $loyalty = $growth->ready() ? $growth->applySale($store, $receipt, $redeem) : null;
         $order = null;
         if ($pager->ready()) {
@@ -683,6 +704,8 @@ class FamilyCashierController extends Controller
             'online_total' => round((float) $receipts->where('sale_type', SaleReceipt::TYPE_PLATFORM)->sum('total'), 2),
             'online_count' => $receipts->where('sale_type', SaleReceipt::TYPE_PLATFORM)->count(),
             'methods' => $methods,
+            // Old debts paid back today. They are not sales, so they stand apart.
+            'credit_collected' => app(\App\Services\App\CashierCreditService::class)->collected($store, $day->copy()->startOfDay()->utc(), $day->copy()->endOfDay()->utc()),
         ];
     }
 

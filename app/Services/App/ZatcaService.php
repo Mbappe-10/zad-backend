@@ -46,7 +46,7 @@ class ZatcaService
         'OTH' => 'رقم آخر (مثل وثيقة العمل الحر)',
     ];
 
-    public const PAYMENT_CODES = ['cash' => '10', 'network' => '48', 'apple_pay' => '48', 'transfer' => '42', 'other' => '1'];
+    public const PAYMENT_CODES = ['cash' => '10', 'network' => '48', 'apple_pay' => '48', 'transfer' => '42', 'credit' => '30', 'other' => '1'];
 
     public function ready(): bool
     {

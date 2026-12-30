@@ -46,28 +46,34 @@ class CustomRequestController extends Controller
     {
         $guest = $this->guest($request);
         $data = $request->validate([
-            'description' => ['required', 'string', 'max:1000'],
+            // A wholesale request says what it wants with products and quantities.
+            'description' => ['required_without:bulk_items', 'nullable', 'string', 'max:1000'],
+            'bulk_items' => ['sometimes', 'array', 'min:1', 'max:30'],
+            'bulk_items.*.product_id' => ['required', 'integer', 'distinct'],
+            'bulk_items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
             // Speech is written down in the app; audio never reaches a family (it could carry a phone number).
             'voice' => ['prohibited'],
             'image' => ['nullable', 'file', 'image', 'max:6144'],
             'delivery_at' => ['required', 'date'],
-            'budget_min' => ['required', 'numeric', 'min:1', 'max:100000'],
-            'budget_max' => ['required', 'numeric', 'min:1', 'max:100000'],
+            'budget_min' => ['required_without:bulk_items', 'numeric', 'min:1', 'max:100000'],
+            'budget_max' => ['required_without:bulk_items', 'numeric', 'min:1', 'max:100000'],
             'contact_phone' => ['required', 'string', 'regex:/^05[0-9]{8}$/D'],
             'latitude' => ['required', 'numeric', 'between:-90,90'],
             'longitude' => ['required', 'numeric', 'between:-180,180'],
             'address' => ['nullable', 'array'],
             'city_id' => ['nullable', 'integer', 'exists:cities,id'],
-            'store_id' => ['nullable', 'integer', 'exists:stores,id'],
+            'store_id' => ['required_with:bulk_items', 'nullable', 'integer', 'exists:stores,id'],
         ], [
-            'description.required' => 'اكتب أو قل بصوتك وش خاطرك تاكل.',
+            'description.required_without' => 'اكتب أو قل بصوتك وش خاطرك تاكل.',
             'voice.prohibited' => CustomRequestService::VOICE_AS_TEXT,
             'contact_phone.regex' => 'اكتب رقم جوال سعودي يبدأ بـ 05.',
         ]);
 
-        $created = $this->service->create($guest->id, $request->user()?->id, $data, $request->file('image'));
+        $created = empty($data['bulk_items'])
+            ? $this->service->create($guest->id, $request->user()?->id, $data, $request->file('image'))
+            : $this->service->createBulk($guest->id, $request->user()?->id, $data);
 
-        return response()->json(['message' => 'وصل طلبك للأسر.', 'data' => $this->service->customerPayload($created)], 201);
+        return response()->json(['message' => $created->isBulk() ? 'وصل طلبك للمتجر.' : 'وصل طلبك للأسر.', 'data' => $this->service->customerPayload($created)], 201);
     }
 
     public function show(Request $request, CustomRequest $customRequest): JsonResponse

@@ -53,6 +53,9 @@ class CustomRequestService
 
     public const VOICE_AS_TEXT = 'صوتك صار ينكتب قدامك بدل ما ينرسل. حدّث الصفحة وجرّب مرة ثانية.';
 
+    /** Wholesale needs more time on both sides than a meal for tonight. */
+    public const BULK = ['min_lead_hours' => 24, 'max_days_ahead' => 60, 'request_ttl_hours' => 48, 'offer_valid_hours' => 24, 'max_open_per_customer' => 5];
+
     public const STORE_DEFAULTS = [
         'enabled' => true,
         'open_requests' => true,
@@ -175,6 +178,58 @@ class CustomRequestService
         });
     }
 
+    /**
+     * «اطلب بالجملة»: products of one store with their quantities. The store answers with one price for all
+     * of it, and the rest is the usual way: accept the card, pay inside Zad Sync, a normal order.
+     */
+    public function createBulk(string $guestSessionId, ?int $userId, array $data): CustomRequest
+    {
+        $store = Store::query()->with('productiveFamily')->findOrFail((int) $data['store_id']);
+        if (! app(CashierBulkService::class)->online($store)) {
+            throw ValidationException::withMessages(['request' => ['هذا المتجر ما يستقبل طلبات جملة حالياً.']]);
+        }
+        $deliveryAt = Carbon::parse($data['delivery_at']);
+        if ($deliveryAt->lt(now()->addHours(self::BULK['min_lead_hours'])->subMinutes(2))) {
+            throw ValidationException::withMessages(['delivery_at' => ['طلب الجملة يحتاج يوم على الأقل.']]);
+        }
+        if ($deliveryAt->gt(now()->addDays(self::BULK['max_days_ahead']))) {
+            throw ValidationException::withMessages(['delivery_at' => ['أبعد موعد '.self::BULK['max_days_ahead'].' يوم.']]);
+        }
+        if (CustomRequest::query()->where('guest_session_id', $guestSessionId)->whereIn('status', ['open', 'agreed'])->count() >= self::BULK['max_open_per_customer']) {
+            throw ValidationException::withMessages(['request' => ['عندك طلبات كثيرة مفتوحة. أنهِ واحد منها أول.']]);
+        }
+        $wanted = collect($data['bulk_items'])->pluck('quantity', 'product_id');
+        $products = Product::query()->where('store_id', $store->id)->where('status', 'active')->onlineVisible()->whereIn('id', $wanted->keys())->get();
+        if ($products->count() !== $wanted->count()) {
+            throw ValidationException::withMessages(['bulk_items' => ['فيه منتج ما عاد متوفر. حدّث الصفحة واختر من جديد.']]);
+        }
+        $items = $products->map(fn (Product $p): array => ['product_id' => $p->id, 'name' => (string) $p->name_ar,
+            'quantity' => (int) $wanted[$p->id], 'unit_price' => round((float) $p->price, 2)])->values()->all();
+        $list = round(array_sum(array_map(fn (array $i): float => $i['quantity'] * $i['unit_price'], $items)), 2);
+        $note = $this->mask(trim((string) ($data['description'] ?? '')));
+        $lines = implode('، ', array_map(fn (array $i): string => $i['quantity'].' × '.$i['name'], $items));
+
+        return DB::transaction(function () use ($guestSessionId, $userId, $data, $store, $deliveryAt, $items, $list, $note, $lines): CustomRequest {
+            $request = CustomRequest::query()->create([
+                'number' => $this->number(), 'guest_session_id' => $guestSessionId, 'user_id' => $userId,
+                'contact_phone' => $data['contact_phone'],
+                'description' => $lines.($note !== '' ? "\n".$note : ''),
+                'bulk_items' => $items,
+                'delivery_at' => $deliveryAt->utc(), 'budget_min' => $list, 'budget_max' => $list,
+                'latitude' => (float) $data['latitude'], 'longitude' => (float) $data['longitude'],
+                'address' => $data['address'] ?? null, 'city_id' => $data['city_id'] ?? null,
+                'target_store_id' => $store->id, 'status' => 'open',
+                'expires_at' => now()->addHours(self::BULK['request_ttl_hours']),
+            ]);
+            CustomRequestStore::query()->create(['custom_request_id' => $request->id, 'store_id' => $store->id, 'status' => 'invited',
+                'distance_km' => $this->straightKm((float) $store->pickup_latitude, (float) $store->pickup_longitude, (float) $data['latitude'], (float) $data['longitude']),
+                'added_by' => 'customer']);
+            $this->notifyFamily($store, $request, 'طلب جملة جديد', Str::limit($lines, 90).'. رد عليه بالسعر.');
+
+            return $request;
+        });
+    }
+
     public function cancelByCustomer(CustomRequest $request): CustomRequest
     {
         $this->refreshState($request);
@@ -263,8 +318,8 @@ class CustomRequestService
                 'pickup_address' => $store->pickup_address,
                 'pickup_latitude' => $store->pickup_latitude,
                 'pickup_longitude' => $store->pickup_longitude,
-                'notes' => 'طلب خاص «على كيفك» '.$request->number.': '.Str::limit($request->description, 900),
-                'package_size' => 'medium',
+                'notes' => ($request->isBulk() ? 'طلب جملة ' : 'طلب خاص «على كيفك» ').$request->number.': '.Str::limit($request->description, 900),
+                'package_size' => $request->isBulk() ? 'large' : 'medium',
                 'recommended_vehicle_type' => $vehicle,
             ]);
             if (\Illuminate\Support\Facades\Schema::hasColumn('orders', 'custom_request_id')) {
@@ -273,7 +328,7 @@ class CustomRequestService
             OrderItem::query()->create([
                 'order_id' => $order->id,
                 'product_id' => null,
-                'product_name' => 'طلب خاص: '.Str::limit($request->description, 70),
+                'product_name' => ($request->isBulk() ? 'طلب جملة: ' : 'طلب خاص: ').Str::limit($request->description, 70),
                 'preparation_mode' => Product::PREPARATION_MADE_TO_ORDER,
                 'quantity' => 1,
                 'unit_price' => $price,
@@ -282,7 +337,7 @@ class CustomRequestService
             OrderSchedule::query()->create([
                 'order_id' => $order->id,
                 'delivery_at' => $request->delivery_at,
-                'occasion' => 'طلب خاص «على كيفك»',
+                'occasion' => $request->isBulk() ? 'طلب جملة' : 'طلب خاص «على كيفك»',
                 'family_status' => 'confirmed', // the time was agreed in the price card
                 'decided_at' => now(),
             ]);
@@ -341,7 +396,7 @@ class CustomRequestService
                 'price' => round($price, 2),
                 'note' => $note !== null ? $this->mask(Str::limit(trim($note), 290, '')) : null,
                 'status' => 'active',
-                'expires_at' => now()->addMinutes((int) $settings['offer_valid_minutes']),
+                'expires_at' => $request->isBulk() ? now()->addHours(self::BULK['offer_valid_hours']) : now()->addMinutes((int) $settings['offer_valid_minutes']),
                 'created_by_user_id' => $userId,
             ]);
             $participant->forceFill(['status' => 'offered'])->save();
@@ -360,7 +415,7 @@ class CustomRequestService
             if ($request->expires_at === null || $request->expires_at->lt($validUntil)) {
                 $request->forceFill(['expires_at' => $validUntil])->save();
             }
-            $this->notifyCustomer($request, 'وصلك عرض سعر', $store->name_ar.': '.$this->money((float) $offer->price).' ر.س لطلبك «على كيفك».');
+            $this->notifyCustomer($request, 'وصلك عرض سعر', $store->name_ar.': '.$this->money((float) $offer->price).' ر.س لطلب '.$request->label().'.');
 
             return $offer;
         });
@@ -488,7 +543,7 @@ class CustomRequestService
         if ($request->status === 'agreed' && $request->order?->payment_status === Order::PAYMENT_PAID) {
             $request->forceFill(['status' => 'paid'])->save();
             $this->system($request, $request->order->store_id, 'تم الدفع — الطلب '.$request->order->number.' صار طلب رسمي.');
-            $this->notifyFamily(Store::query()->find($request->order->store_id), $request, 'تم الدفع لطلب «على كيفك»', 'الطلب '.$request->order->number.' مدفوع. جهّزه في موعده.');
+            $this->notifyFamily(Store::query()->find($request->order->store_id), $request, 'تم الدفع لطلب '.$request->label(), 'الطلب '.$request->order->number.' مدفوع. جهّزه في موعده.');
 
             return;
         }
@@ -609,6 +664,8 @@ class CustomRequestService
             'number' => $request->number,
             'status' => $request->status,
             'description' => $request->description,
+            // Wholesale: products, quantities and their usual prices; the store answers with one price.
+            'bulk_items' => $request->bulk_items,
             'voice_url' => $request->voice_url,
             'voice_seconds' => $request->voice_seconds,
             'image_url' => $request->image_url,
@@ -703,7 +760,7 @@ class CustomRequestService
         } catch (Throwable $exception) {
             report($exception);
         }
-        $vehicle = $this->vehicles->recommend('medium', $distance);
+        $vehicle = $this->vehicles->recommend($request->isBulk() ? 'large' : 'medium', $distance);
         $cityId = $request->city_id ?? $store->city_id;
         $fee = $this->pricing->quote($cityId !== null ? (int) $cityId : null, $vehicle, $distance);
 

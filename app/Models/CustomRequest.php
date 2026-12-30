@@ -21,9 +21,22 @@ class CustomRequest extends Model
             'latitude' => 'float',
             'longitude' => 'float',
             'address' => 'array',
+            'bulk_items' => 'array',
             'price_adjustments' => 'array',
             'external_driver' => 'array',
         ];
+    }
+
+    /** A wholesale request: chosen products and quantities, to one store. */
+    public function isBulk(): bool
+    {
+        return ! empty($this->bulk_items);
+    }
+
+    /** What notices call it. */
+    public function label(): string
+    {
+        return $this->isBulk() ? 'الجملة' : '«على كيفك»';
     }
 
     public function participants(): HasMany

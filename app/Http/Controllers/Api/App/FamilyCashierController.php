@@ -54,6 +54,8 @@ class FamilyCashierController extends Controller
             'cashier_only' => \App\Services\App\CashierAccountService::isCashierOnly($store),
             // New features this shop may use now (see FeatureRollout).
             'credit_book' => app(\App\Services\App\CashierCreditService::class)->usable($store),
+            'bulk_book' => app(\App\Services\App\CashierBulkService::class)->usable($store),
+            'new_features' => app(\App\Services\App\FeatureRollout::class)->openFor($store),
             'credit_open' => app(\App\Services\App\CashierCreditService::class)->open($store),
             // A partner's cashier also sells its families' products.
             'partner' => $this->isPartner($store),
@@ -706,6 +708,8 @@ class FamilyCashierController extends Controller
             'methods' => $methods,
             // Old debts paid back today. They are not sales, so they stand apart.
             'credit_collected' => app(\App\Services\App\CashierCreditService::class)->collected($store, $day->copy()->startOfDay()->utc(), $day->copy()->endOfDay()->utc()),
+            // Deposits and payments for orders for later: their sale counts on the day of delivery.
+            'bulk_collected' => app(\App\Services\App\CashierBulkService::class)->collected($store, $day->copy()->startOfDay()->utc(), $day->copy()->endOfDay()->utc()),
         ];
     }
 

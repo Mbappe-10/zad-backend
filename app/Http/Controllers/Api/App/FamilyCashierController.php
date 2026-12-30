@@ -54,6 +54,7 @@ class FamilyCashierController extends Controller
             'cashier_only' => \App\Services\App\CashierAccountService::isCashierOnly($store),
             // New features this shop may use now (see FeatureRollout).
             'credit_book' => app(\App\Services\App\CashierCreditService::class)->usable($store),
+            'daily_cook' => app(\App\Services\App\CashierDailyCookService::class)->open($store),
             'bulk_book' => app(\App\Services\App\CashierBulkService::class)->usable($store),
             'new_features' => app(\App\Services\App\FeatureRollout::class)->openFor($store),
             'credit_open' => app(\App\Services\App\CashierCreditService::class)->open($store),

@@ -7,6 +7,8 @@ use App\Models\FamilyStoreGrant;
 use App\Models\ProductiveFamily;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\App\FamilyStorefrontService;
+use App\Services\App\FeatureRollout;
 use App\Services\App\FounderPageService;
 use App\Support\FounderPhoto;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -37,7 +39,13 @@ final class FounderPageTest extends TestCase
         AppProfile::query()->create(['user_id' => $this->member->id, 'productive_family_id' => $this->family->id, 'roles' => ['productive_family'], 'active_mode' => 'productive_family']);
         $this->owner = User::factory()->create();
         $this->owner->forceFill(['is_platform_owner' => true])->save();
-        $this->partialMock(FounderPageService::class, fn ($m) => $m->shouldReceive('upload')->andReturn('https://res.example.com/founder.webp'));
+        $this->app->bind(FounderPageService::class, fn ($app) => new class($app->make(FeatureRollout::class), $app->make(FamilyStorefrontService::class)) extends FounderPageService
+        {
+            public function upload(string $bytes): string
+            {
+                return 'https://res.example.com/founder.webp';
+            }
+        });
         Sanctum::actingAs($this->member);
     }
 

@@ -181,7 +181,7 @@ class CashierMirrorService
         if (! $open) {
             return;
         }
-        $methods = ['cash' => 'كاش', 'network' => 'شبكة', 'transfer' => 'تحويل', 'apple_pay' => 'Apple Pay', 'other' => 'أخرى'];
+        $methods = ['cash' => 'كاش', 'network' => 'شبكة', 'transfer' => 'تحويل', 'apple_pay' => 'Apple Pay', 'credit' => 'آجل', 'other' => 'أخرى'];
         $self = app(CashierSelfOrderService::class);
         $result = [
             'number' => $payload['number'] ?? $receipt->number,

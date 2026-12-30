@@ -29,6 +29,7 @@ class CashierStaffService
         'sell' => 'البيع وإصدار الإيصال',
         'discount' => 'الخصم على البيعة',
         'refund' => 'المرتجع وإلغاء البيعة',
+        'credit' => 'البيع بالآجل وتسجيل السداد',
         'packaging' => 'تجهيز الطلبات والتغليف',
         'inventory' => 'متابعة المخزون والكميات',
         'reports' => 'الأرباح والتقارير',
@@ -48,7 +49,7 @@ class CashierStaffService
         'online_manager' => ['label' => 'مسؤول المتجر الأونلاين', 'permissions' => ['online']],
         'menu_manager' => ['label' => 'مسؤول المنيو', 'permissions' => ['menu']],
         'purchaser' => ['label' => 'محاسب / مسؤول المشتريات', 'permissions' => ['bills']],
-        'supervisor' => ['label' => 'مشرفة', 'permissions' => ['sell', 'discount', 'refund', 'packaging', 'inventory', 'reports', 'approve']],
+        'supervisor' => ['label' => 'مشرفة', 'permissions' => ['sell', 'discount', 'refund', 'credit', 'packaging', 'inventory', 'reports', 'approve']],
     ];
 
     public const COLORS = ['#FF7900', '#1D7A45', '#5B3FD1', '#0E7C86', '#D6457A', '#C99A2E', '#3B5BDB', '#8C5A3C'];
@@ -463,6 +464,9 @@ class CashierStaffService
             ? \App\Models\SaleReturn::query()->where('cashier_shift_id', $shift->id)->get(['refund_method', 'total'])
             : collect();
         $cashReturns = round((float) $returns->where('refund_method', 'cash')->sum('total'), 2);
+        // Old debts paid back during the shift: the cash part is in the drawer too.
+        $collected = app(CashierCreditService::class)->collectedInShift((int) $shift->id);
+        $cashCollected = round((float) $collected->where('method', 'cash')->sum('total'), 2);
 
         return [
             'sales_count' => $receipts->count(),
@@ -473,7 +477,8 @@ class CashierStaffService
             'returns_total' => round((float) $returns->sum('total'), 2),
             'cash_returns' => $cashReturns,
             // Cash given back during the shift leaves the drawer.
-            'expected_cash' => round((float) $shift->opening_cash + $cash - $cashReturns, 2),
+            'expected_cash' => round((float) $shift->opening_cash + $cash - $cashReturns + $cashCollected, 2),
+            'credit_collected' => $collected,
             'methods' => $methods,
         ];
     }

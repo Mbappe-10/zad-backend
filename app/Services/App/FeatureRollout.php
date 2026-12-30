@@ -17,6 +17,7 @@ class FeatureRollout
 
     public const FEATURES = [
         'founder_page' => ['name' => 'صفحة المؤسس', 'hint' => 'للباقة الذهبية أو بمنحة منك'],
+        'credit_book' => ['name' => 'دفتر الآجل', 'hint' => 'كاشير برو: بيع آجل وسداد وكشف حساب. الدين بين المحل وعميله'],
     ];
 
     /** @return array{mode: string, stores: list<int>} */

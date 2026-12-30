@@ -32,6 +32,8 @@ class CashierStaffController extends Controller
     {
         $store = $this->ownerStore($request);
         $this->staff->ownerRow($store);
+        // «البيع بالآجل» shows only where the credit book is open (never in a partner's store).
+        $hidden = app(\App\Services\App\CashierCreditService::class)->usable($store) ? [] : ['credit'];
 
         return response()->json(['data' => [
             'enabled' => $this->staff->enabled($store),
@@ -40,8 +42,8 @@ class CashierStaffController extends Controller
             'staff' => $this->staff->members($store)->map(fn ($s) => $this->staff->staffPayload($s))->values(),
             'devices' => CashierDevice::query()->where('store_id', $store->id)->where('kind', 'cashier')->whereNull('revoked_at')->latest('id')->get()
                 ->map(fn (CashierDevice $d) => $this->devicePayload($d))->values(),
-            'permissions' => CashierStaffService::PERMISSIONS,
-            'roles' => array_map(fn ($r) => $r, CashierStaffService::ROLES),
+            'permissions' => array_diff_key(CashierStaffService::PERMISSIONS, array_flip($hidden)),
+            'roles' => array_map(fn ($r) => ['permissions' => array_values(array_diff($r['permissions'], $hidden))] + $r, CashierStaffService::ROLES),
         ]]);
     }
 
@@ -156,7 +158,8 @@ class CashierStaffController extends Controller
                 'average_ticket' => $group->count() ? round($total / $group->count(), 2) : 0,
                 'cash' => round((float) $group->where('payment_method', 'cash')->sum('total'), 2),
                 'network' => round((float) $group->where('payment_method', 'network')->sum('total'), 2),
-                'other' => round((float) $group->whereNotIn('payment_method', ['cash', 'network'])->sum('total'), 2),
+                'other' => round((float) $group->whereNotIn('payment_method', ['cash', 'network', 'credit'])->sum('total'), 2),
+                'credit' => round((float) $group->where('payment_method', 'credit')->sum('total'), 2),
                 'discounts' => $discounts,
                 'discount_percent' => $gross > 0 ? round($discounts / $gross * 100, 1) : 0,
                 'shifts' => $shifts->count(),

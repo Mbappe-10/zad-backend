@@ -17,11 +17,12 @@ use Illuminate\Support\Str;
  */
 class SaleReturnService
 {
-    public const REFUND_METHODS = ['cash', 'network', 'transfer', 'store_credit', 'exchange'];
+    public const REFUND_METHODS = ['cash', 'network', 'transfer', 'store_credit', 'exchange', 'credit'];
 
     public const REFUND_LABELS = [
         'cash' => 'كاش', 'network' => 'شبكة (مدى)', 'transfer' => 'تحويل بنكي',
         'store_credit' => 'رصيد للعميل', 'exchange' => 'استبدال بمنتج آخر',
+        'credit' => 'ينزل من حسابه الآجل',
     ];
 
     public function ready(): bool
@@ -51,6 +52,9 @@ class SaleReturnService
     {
         abort_unless($receipt->sale_type !== SaleReceipt::TYPE_PLATFORM, 422, 'مرتجع طلبات الأونلاين يكون من صفحة الطلب.');
         abort_unless($receipt->status === 'paid', 422, 'هذا الإيصال ملغي أو مسترد.');
+        // Nothing was received for a credit sale, so nothing goes out: the debt gets smaller.
+        abort_if($receipt->payment_method === 'credit' && $method !== 'credit', 422, 'هذي بيعة آجل: المرتجع ينزل من حساب العميل. اختر «ينزل من حسابه الآجل».');
+        abort_if($receipt->payment_method !== 'credit' && $method === 'credit', 422, 'هذي البيعة مدفوعة، اختر كيف ترجع الفلوس.');
 
         $return = DB::transaction(function () use ($receipt, $lines, $reason, $method, $restock, $actor): SaleReturn {
             $locked = SaleReceipt::query()->whereKey($receipt->id)->lockForUpdate()->firstOrFail();
@@ -106,6 +110,10 @@ class SaleReturnService
             $return->update(['number' => 'ZS-CN-'.str_pad((string) $return->id, 6, '0', STR_PAD_LEFT)]);
             if (Schema::hasColumn('sale_receipts', 'returned_total')) {
                 $locked->forceFill(['returned_total' => round((float) $locked->returned_total + (float) $return->total, 2)])->save();
+            }
+            if ($method === 'credit') {
+                app(CashierCreditService::class)->recordReturn($locked, $return, [
+                    'staff_id' => $actor['cashier_staff_id'] ?? null, 'staff_name' => $actor['staff_name'] ?? null, 'shift_id' => $actor['cashier_shift_id'] ?? null]);
             }
             if ($restock) {
                 foreach ($picked as $p) {

@@ -51,7 +51,8 @@ class CashierReturnController extends Controller
             'lines' => $this->returns->returnable($receipt),
             'returns' => SaleReturn::query()->where('sale_receipt_id', $receipt->id)->latest('id')->get()
                 ->map(fn (SaleReturn $r) => $this->returns->payload($r))->values(),
-            'methods' => collect(SaleReturnService::REFUND_LABELS)->map(fn ($l, $k) => ['key' => $k, 'label' => $l])->values(),
+            'methods' => collect(SaleReturnService::REFUND_LABELS)
+                ->filter(fn ($l, $k) => ($k === 'credit') === ($receipt->payment_method === 'credit'))->map(fn ($l, $k) => ['key' => $k, 'label' => $l])->values(),
         ]]);
     }
 

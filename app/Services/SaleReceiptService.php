@@ -44,6 +44,7 @@ class SaleReceiptService
         'stcpay' => 'STC Pay',
         'sponsored' => 'ممول من زاد سينك',
         'cash' => 'كاش',
+        'credit' => 'آجل',
         'network' => 'شبكة (مدى)',
         'other' => 'أخرى',
         'transfer' => 'تحويل بنكي',
@@ -106,7 +107,7 @@ class SaleReceiptService
      *
      * @param  array<int, array{name: string, quantity: int, unit_price: float, product_id?: int|null}>  $items
      */
-    public function issueQuickSale(Store $store, array $items, string $method, string $channel, ?string $phone, float $discount = 0, array $actor = [], array $invoice = []): SaleReceipt
+    public function issueQuickSale(Store $store, array $items, string $method, string $channel, ?string $phone, float $discount = 0, array $actor = [], array $invoice = [], ?callable $within = null): SaleReceipt
     {
         $subtotal = round(array_sum(array_map(fn ($i) => $i['quantity'] * $i['unit_price'], $items)), 2);
         $discount = min(max(0, round($discount, 2)), $subtotal);
@@ -143,7 +144,7 @@ class SaleReceiptService
             }
         }
 
-        $receipt = DB::transaction(function () use ($store, $items, $method, $channel, $phone, $subtotal, $discount, $actor, $net, $vat, $extra): SaleReceipt {
+        $receipt = DB::transaction(function () use ($store, $items, $method, $channel, $phone, $subtotal, $discount, $actor, $net, $vat, $extra, $within): SaleReceipt {
             $receipt = SaleReceipt::query()->create([
                 'public_token' => Str::random(40),
                 'sale_type' => SaleReceipt::TYPE_QUICK,
@@ -176,6 +177,8 @@ class SaleReceiptService
             ] + $extra + array_intersect_key($actor, array_flip(array_filter(['cashier_staff_id', 'cashier_shift_id', 'staff_name',
                 \Illuminate\Support\Facades\Schema::hasColumn('sale_receipts', 'cashier_device_id') ? 'cashier_device_id' : null]))));
             $receipt->update(['number' => $this->number($receipt)]);
+            // What must exist together with the sale, like the debt of a credit sale.
+            $within && $within($receipt);
 
             return $receipt;
         });
@@ -279,7 +282,8 @@ class SaleReceiptService
             'discount' => (float) $receipt->discount,
             'total' => (float) $receipt->total,
             'status' => $receipt->status,
-            'status_label' => self::STATUS_LABELS[$receipt->status] ?? $receipt->status,
+            // A credit sale is not money received yet: its invoice never says «مدفوع».
+            'status_label' => $receipt->status === 'paid' && $receipt->payment_method === 'credit' ? 'آجل' : (self::STATUS_LABELS[$receipt->status] ?? $receipt->status),
             'issued_at' => $receipt->issued_at?->toIso8601String(),
             'opened_at' => $receipt->opened_at?->toIso8601String(),
             'url' => $this->publicUrl($receipt),

@@ -68,7 +68,7 @@ final class DailyCookTest extends TestCase
         $this->sell(3)->assertStatus(422);
         $row = $this->row();
         $this->assertSame([10, 8, 2], [$row['cooked'], $row['sold'], $row['left']]);
-        $online = collect($this->getJson("/api/v1/app/stores/{$this->store->id}/products")->assertOk()->json('data'))->firstWhere('id', $this->rice->id);
+        $online = collect($this->getJson("/api/v1/app/stores/{$this->store->id}/products")->assertOk()->json('data.products'))->firstWhere('id', $this->rice->id);
         $this->assertSame(2, $online['stock_left']);
 
         $this->patchJson(self::URL.'/daily-cook/'.$row['cook_id'], ['cooked' => 7])->assertStatus(422);

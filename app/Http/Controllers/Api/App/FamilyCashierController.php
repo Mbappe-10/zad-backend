@@ -54,6 +54,7 @@ class FamilyCashierController extends Controller
             'cashier_only' => \App\Services\App\CashierAccountService::isCashierOnly($store),
             // New features this shop may use now (see FeatureRollout).
             'credit_book' => app(\App\Services\App\CashierCreditService::class)->usable($store),
+            'bazaar' => app(\App\Services\App\CashierBazaarService::class)->usable($store),
             'daily_cook' => app(\App\Services\App\CashierDailyCookService::class)->open($store),
             'bulk_book' => app(\App\Services\App\CashierBulkService::class)->usable($store),
             'new_features' => app(\App\Services\App\FeatureRollout::class)->openFor($store),
@@ -131,6 +132,8 @@ class FamilyCashierController extends Controller
             'customer_postal' => ['nullable', 'digits:5'],
             'loyalty_redeem' => ['sometimes', 'boolean'],
             'loyalty_card' => ['nullable', 'string', 'max:120'],
+            // «وضع المعارض»: the sale belongs to the open fair.
+            'bazaar_id' => ['nullable', 'integer'],
             'order_pager' => ['sometimes', 'boolean'],
             'order_eta_minutes' => ['nullable', 'integer', 'min:1', 'max:180'],
             // «شاشتك في جوالك»: the counter sticker whose customer's phone gets this sale.
@@ -148,6 +151,12 @@ class FamilyCashierController extends Controller
                 'customer_district' => 'الحي', 'customer_city' => 'المدينة', 'customer_postal' => 'الرمز البريدي'] as $k => $label) {
                 abort_if(blank($data[$k] ?? null), 422, 'للفاتورة الضريبية لمنشأة: اكتب '.$label.' للعميل.');
             }
+        }
+        $bazaar = null;
+        if (! empty($data['bazaar_id'])) {
+            $bazaar = app(\App\Services\App\CashierBazaarService::class)->current($store);
+            abort_unless($bazaar?->id === (int) $data['bazaar_id'], 422, 'المعرض انقفل. ارجع وبِع من المحل.');
+            $data['channel'] = 'bazaar';
         }
         $creditCustomer = null;
         if ($data['payment_method'] === \App\Services\App\CashierCreditService::METHOD) {
@@ -250,9 +259,12 @@ class FamilyCashierController extends Controller
                 'customer_district' => $data['customer_district'] ?? null,
                 'customer_city' => $data['customer_city'] ?? null,
                 'customer_postal' => $data['customer_postal'] ?? null,
-            ], $creditCustomer ? fn (SaleReceipt $r) => app(\App\Services\App\CashierCreditService::class)->recordSale($creditCustomer, $r, $data['credit_due_on'] ?? null, [
-                'staff_id' => $ctx->staff?->id, 'staff_name' => $ctx->staff?->name, 'shift_id' => $shift?->id,
-            ]) : null);
+            ], $creditCustomer || $bazaar ? function (SaleReceipt $r) use ($creditCustomer, $bazaar, $data, $ctx, $shift): void {
+                $bazaar && $r->forceFill(['bazaar_id' => $bazaar->id])->save();
+                $creditCustomer && app(\App\Services\App\CashierCreditService::class)->recordSale($creditCustomer, $r, $data['credit_due_on'] ?? null, [
+                    'staff_id' => $ctx->staff?->id, 'staff_name' => $ctx->staff?->name, 'shift_id' => $shift?->id,
+                ]);
+            } : null);
         $loyalty = $growth->ready() ? $growth->applySale($store, $receipt, $redeem) : null;
         $order = null;
         if ($pager->ready()) {

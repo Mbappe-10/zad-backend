@@ -224,7 +224,7 @@ class PartnerFamiliesTest extends TestCase
             ->assertJsonPath('errors.national_id.0', 'رقم الهوية أو الإقامة 10 أرقام ويبدأ بـ 1 أو 2.');
         $this->join($token)->assertCreated();
         $msg = $this->join($token)->assertStatus(422)->json('errors.phone.0');
-        $this->assertStringContainsString('ادخلي بالجوال والرمز', $msg);
+        $this->assertStringContainsString('الدخول بالجوال والرمز', $msg);
         $this->assertStringNotContainsString('الشريك', $msg);
     }
 

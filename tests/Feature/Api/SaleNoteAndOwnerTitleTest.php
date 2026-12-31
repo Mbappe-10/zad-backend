@@ -63,7 +63,7 @@ final class SaleNoteAndOwnerTitleTest extends TestCase
         // No note: nothing is written.
         $this->sell(['note' => '   '])->assertCreated();
         $this->assertNull(SaleReceipt::query()->latest('id')->firstOrFail()->note);
-        $this->sell(['note' => str_repeat('ا', 301)])->assertStatus(422);
+        $this->sell(['note' => str_repeat('ا', 201)])->assertStatus(422);
     }
 
     public function test_the_note_of_a_credit_sale_is_in_the_customers_account(): void

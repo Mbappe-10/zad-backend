@@ -167,7 +167,7 @@ class FamilyCashierController extends Controller
             'delivery.longitude' => ['nullable', 'numeric', 'between:34,56', 'required_with:delivery.latitude'],
             'delivery.note' => ['nullable', 'string', 'max:200'],
             // «ملاحظة»: for the shop; on the invoice only when the cashier says so.
-            'note' => ['nullable', 'string', 'max:300'],
+            'note' => ['nullable', 'string', 'max:200'],
             'note_public' => ['sometimes', 'boolean'],
             'order_pager' => ['sometimes', 'boolean'],
             'order_eta_minutes' => ['nullable', 'integer', 'min:1', 'max:180'],

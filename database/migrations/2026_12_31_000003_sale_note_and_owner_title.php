@@ -11,7 +11,7 @@ return new class extends Migration
     {
         if (Schema::hasTable('sale_receipts') && ! Schema::hasColumn('sale_receipts', 'note')) {
             Schema::table('sale_receipts', function (Blueprint $table): void {
-                $table->string('note', 300)->nullable();
+                $table->string('note', 200)->nullable();
                 $table->boolean('note_public')->default(false);
             });
         }

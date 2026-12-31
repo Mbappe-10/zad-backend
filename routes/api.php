@@ -453,7 +453,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         [OrderJourneyAdminController::class, 'bulk'],
     );
     
-    Route::prefix('v1/app/family')->group(function (): void {
+    Route::prefix('v1/app/family')->middleware(\App\Http\Middleware\KeepCashierSession::class)->group(function (): void {
         Route::get('/overview', [FamilyOrderController::class, 'overview']);
         // «على كيفك»: family side.
         $fk = \App\Http\Controllers\Api\App\FamilyCustomRequestController::class;
@@ -521,6 +521,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/cashier/zatca/onboard', [\App\Http\Controllers\Api\App\ZatcaController::class, 'onboard'])->middleware('throttle:6,1');
         Route::post('/cashier/zatca/retry', [\App\Http\Controllers\Api\App\ZatcaController::class, 'retry'])->middleware('throttle:10,1');
         // «دفتر الآجل».
+        Route::get('/cashier/customers', [\App\Http\Controllers\Api\App\CashierCustomerController::class, 'index'])->middleware('throttle:240,1');
+        Route::post('/cashier/places/resolve', [\App\Http\Controllers\Api\App\CashierCustomerController::class, 'place'])->middleware('throttle:30,1');
         Route::get('/cashier/credit', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'index'])->middleware('throttle:120,1');
         Route::post('/cashier/credit/customers', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'save'])->middleware('throttle:30,1');
         Route::get('/cashier/credit/customers/{customer}', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'show'])->whereNumber('customer')->middleware('throttle:120,1');
@@ -1878,6 +1880,8 @@ $zadCashierShared = function (): void {
     Route::put('/operations-settings', [\App\Http\Controllers\Api\App\CashierBatchController::class, 'saveSettings']);
     Route::post('/sales', [$c, 'sell'])->withoutMiddleware(['throttle:api', 'throttle:300,1'])->middleware(['throttle:cashier-sale', \App\Http\Middleware\DedupeCashierSale::class]);
     // «دفتر الآجل».
+    Route::get('/customers', [\App\Http\Controllers\Api\App\CashierCustomerController::class, 'index'])->middleware('throttle:240,1');
+    Route::post('/places/resolve', [\App\Http\Controllers\Api\App\CashierCustomerController::class, 'place'])->middleware('throttle:30,1');
     Route::get('/credit', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'index'])->middleware('throttle:120,1');
     Route::post('/credit/customers', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'save'])->middleware('throttle:30,1');
     Route::get('/credit/customers/{customer}', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'show'])->whereNumber('customer')->middleware('throttle:120,1');

@@ -56,9 +56,16 @@ class CashierCreditService
     {
         $phone = CashierGrowthService::normalizePhone($data['phone'] ?? $customer?->phone);
         abort_if($phone === null, 422, 'اكتب جوال العميل صحيح، مثل 05XXXXXXXX.');
-        $taken = CashierCreditCustomer::query()->where('store_id', $store->id)->where('phone', $phone)
-            ->when($customer, fn ($q) => $q->whereKeyNot($customer->id))->first();
-        abort_if($taken !== null, 422, 'هذا الجوال مسجل باسم «'.$taken?->name.'».');
+        $name = trim((string) ($data['name'] ?? $customer?->name));
+        $same = CashierCreditCustomer::query()->where('store_id', $store->id)->where('phone', $phone)
+            ->when($customer, fn ($q) => $q->whereKeyNot($customer->id))->get();
+        abort_if($same->contains('name', $name), 422, 'هذا العميل مسجل بنفس الاسم والجوال. لو فرع ثاني، اكتب اسم الفرع مع الاسم.');
+        // One owner, several branches: the same phone again is asked about once, so nobody is opened twice by mistake.
+        $phoneChanged = $customer === null || $customer->phone !== $phone;
+        abort_if($same->isNotEmpty() && $phoneChanged && empty($data['another_branch']), 422, 'هذا الجوال مسجل باسم «'.$same->first()?->name.'».');
+        if (isset($data['name'])) {
+            $data['name'] = $name;
+        }
         $customer ??= new CashierCreditCustomer(['store_id' => $store->id]);
         $customer->fill(array_intersect_key($data, array_flip(['name', 'credit_limit', 'note', 'stopped'])) + ['phone' => $phone])->save();
 

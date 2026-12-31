@@ -31,7 +31,7 @@ class FamilyOrderController extends Controller
             ->where('productive_family_id', $familyId)
             ->pluck('id');
 
-        $orders = Order::query()
+        $orders = Order::query()->marketSales()
             ->whereIn('store_id', $storeIds)
             ->where(function ($query) {
                 $query->where('payment_status', Order::PAYMENT_PAID)
@@ -90,7 +90,7 @@ class FamilyOrderController extends Controller
             ->where('productive_family_id', $familyId)
             ->pluck('id');
 
-        $orders = Order::query()
+        $orders = Order::query()->marketSales()
             ->whereIn('store_id', $storeIds)
             ->where(function ($query) {
                 $query->where('payment_status', Order::PAYMENT_PAID)

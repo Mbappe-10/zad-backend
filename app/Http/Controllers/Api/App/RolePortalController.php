@@ -516,6 +516,7 @@ class RolePortalController extends Controller
 
         return [
             'wallet' => $wallet,
+            'balance_parts' => \App\Services\App\ShopWalletService::parts($wallet),
             'payout_policy' => $this->payoutPolicy($context['role']),
             'payout_eligibility' => $this->payoutEligibility($context, $wallet),
             'transactions' => WalletTransaction::query()
@@ -625,7 +626,7 @@ class RolePortalController extends Controller
             'signed_at' => $signedContract['acceptance']->effective_at,
         ];
         if ($wallet->is_frozen) return ['eligible' => false, 'code' => 'wallet_frozen', 'message' => 'المحفظة مجمدة مؤقتًا.'];
-        if ((float) $wallet->available_balance < (float) $policy['minimum_amount']) return ['eligible' => false, 'code' => 'minimum_not_met', 'message' => 'لم يصل الرصيد إلى الحد الأدنى للسحب.'];
+        if (\App\Services\App\ShopWalletService::parts($wallet)['sales'] < (float) $policy['minimum_amount']) return ['eligible' => false, 'code' => 'minimum_not_met', 'message' => 'لم يصل الرصيد إلى الحد الأدنى للسحب.'];
         if (Payout::query()->where('wallet_id', $wallet->id)->whereIn('status', ['pending', 'approved', 'processing'])->exists()) return ['eligible' => false, 'code' => 'open_payout', 'message' => 'يوجد طلب سحب مفتوح.'];
         $last = Payout::query()->where('wallet_id', $wallet->id)->where('status', '!=', 'rejected')->latest()->first();
         $next = $last?->created_at?->copy()->addDays((int) $policy['cycle_days']);
@@ -789,7 +790,7 @@ class RolePortalController extends Controller
     {
         return Order::query()->when(
             $context['role'] === 'family',
-            fn (Builder $query): Builder => $query->where('store_id', $context['store_id']),
+            fn (Builder $query): Builder => $query->marketSales()->where('store_id', $context['store_id']),
             fn (Builder $query): Builder => $query->where('driver_id', $context['owner_id']),
         );
     }

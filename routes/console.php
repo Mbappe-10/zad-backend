@@ -54,6 +54,13 @@ Artisan::command('orders:alerts', function (): void {
 
 Schedule::command('orders:alerts')->everyMinute()->withoutOverlapping(5);
 
+// A ride asked for «after 20 minutes» is offered to the couriers when its time comes.
+Artisan::command('courier:release', function (): void {
+    app(\App\Services\App\CashierCourierService::class)->releaseDue();
+})->purpose('Offer cashier courier rides whose goods are ready');
+
+Schedule::command('courier:release')->everyMinute()->withoutOverlapping(5);
+
 // One reminder a day at most for a commission marketer who asked for them, between 10:00 and 21:00.
 Artisan::command('marketers:motivate', function (): void {
     $content = app(\App\Services\Marketers\MarketerContentService::class);

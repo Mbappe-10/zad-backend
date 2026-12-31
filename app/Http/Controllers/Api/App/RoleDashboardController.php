@@ -76,7 +76,7 @@ class RoleDashboardController extends Controller
     {
         [$family, $store] = $this->familyAndStore($request);
         $metadata = is_array($family->metadata) ? $family->metadata : [];
-        $orders = Order::query()->where('store_id', $store->id);
+        $orders = Order::query()->marketSales()->where('store_id', $store->id);
         $wallet = $this->wallet(ProductiveFamily::class, $family->id);
 
         $latestOrder = (clone $orders)

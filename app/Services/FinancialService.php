@@ -30,6 +30,37 @@ class FinancialService
         });
     }
 
+    /** Pays for a service from the wallet. The balance was checked by the caller under the same lock. */
+    public function debitForService(Wallet $wallet, float $amount, string $type, string $description, object $source, ?int $userId): WalletTransaction
+    {
+        return $this->serviceMove($wallet, -$amount, $type, $description, $source, $userId);
+    }
+
+    /** Gives back a service that did not happen, also to a frozen wallet: the money is the shop's. */
+    public function refundForService(Wallet $wallet, float $amount, string $type, string $description, object $source, ?int $userId): WalletTransaction
+    {
+        return $this->serviceMove($wallet, $amount, $type, $description, $source, $userId);
+    }
+
+    private function serviceMove(Wallet $wallet, float $signed, string $type, string $description, object $source, ?int $userId): WalletTransaction
+    {
+        return DB::transaction(function () use ($wallet, $signed, $type, $description, $source, $userId): WalletTransaction {
+            $wallet = Wallet::query()->lockForUpdate()->findOrFail($wallet->id);
+            $after = round((float) $wallet->available_balance + $signed, 2);
+            if ($after < 0) {
+                throw ValidationException::withMessages(['wallet' => ['رصيد المحفظة ما يكفي.']]);
+            }
+            $wallet->available_balance = $after;
+            $wallet->save();
+            $tx = WalletTransaction::query()->create(['wallet_id' => $wallet->id, 'reference' => 'WTX-'.Str::upper(Str::random(14)), 'type' => $type,
+                'amount' => round(abs($signed), 2), 'balance_after' => $after, 'status' => 'completed', 'related_type' => $source->getMorphClass(),
+                'related_id' => $source->getKey(), 'description' => $description, 'created_by' => $userId]);
+            $this->ledger('wallet_liability', $signed < 0 ? 'debit' : 'credit', round(abs($signed), 2), $description, $source, $userId);
+
+            return $tx;
+        });
+    }
+
     public function holdCredit(
         Wallet $wallet,
         float $amount,
@@ -230,6 +261,10 @@ class FinancialService
                 throw ValidationException::withMessages(['payout' => 'ظٹظˆط¬ط¯ ط·ظ„ط¨ ط³ط­ط¨ ظ…ظپطھظˆط­ ظ„ظ‡ط°ط§ ط§ظ„ط­ط³ط§ط¨.']);
             }
             $amount = (float) $data['amount'];
+            // Money a shop paid in is for services; only what it earned is withdrawn.
+            if ($amount > 0 && $amount <= (float) $wallet->available_balance && $amount > \App\Services\App\ShopWalletService::parts($wallet)['sales']) {
+                throw ValidationException::withMessages(['amount' => 'السحب من رصيد المبيعات فقط. رصيد الإيداع لخدمات زاد سينك.']);
+            }
             if ($amount <= 0 || $amount > (float) $wallet->available_balance) {
                 throw ValidationException::withMessages(['amount' => 'ط§ظ„ط±طµظٹط¯ ط§ظ„ظ…طھط§ط­ ط؛ظٹط± ظƒط§ظپظچ.']);
             }

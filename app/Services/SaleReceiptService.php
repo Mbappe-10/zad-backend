@@ -66,8 +66,8 @@ class SaleReceiptService
     public function syncOrder(Order $order): ?SaleReceipt
     {
         try {
-            if (! $this->available()) {
-                return null;
+            if (! $this->available() || ($order->kind ?? null) === \App\Services\App\CashierCourierService::KIND) {
+                return null; // a ride from the cashier: its sale has its own receipt
             }
             $existing = SaleReceipt::query()->where('order_id', $order->id)->first();
             if ($existing) {
@@ -212,7 +212,7 @@ class SaleReceiptService
         if (! $this->available()) {
             return 0;
         }
-        $orders = Order::query()
+        $orders = Order::query()->marketSales()
             ->where('payment_status', Order::PAYMENT_PAID)
             ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('sale_receipts')->whereColumn('sale_receipts.order_id', 'orders.id'))
             ->orderByDesc('id')->limit($limit)->get();

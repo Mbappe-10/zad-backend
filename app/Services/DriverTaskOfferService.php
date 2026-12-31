@@ -13,13 +13,21 @@ class DriverTaskOfferService
 {
     public static function enabled(): bool
     {
-        return (bool) config('zad_driver_offers.enabled', false);
+        return (bool) config('zad_driver_offers.enabled', false) || self::cashierCouriers();
+    }
+
+    /** Rides asked for from a cashier are always offered this way, whatever the market's own orders do. */
+    private static function cashierCouriers(): bool
+    {
+        return \App\Services\App\ShopWalletService::ready()
+            && app(\App\Services\App\FeatureRollout::class)->setting(\App\Services\App\CashierCourierService::FEATURE)['mode'] !== 'off';
     }
 
     /** Only orders explicitly selected for pilot receive first-accept offers. */
     public static function enabledForOrder(Order $order): bool
     {
-        if (! self::enabled()) return false;
+        if (($order->kind ?? null) === \App\Services\App\CashierCourierService::KIND) return true;
+        if (! (bool) config('zad_driver_offers.enabled', false)) return false;
         if ((bool) config('zad_driver_offers.all_orders', false)) return true;
         return in_array((int) $order->id, (array) config('zad_driver_offers.test_order_ids', []), true);
     }
@@ -68,8 +76,11 @@ class DriverTaskOfferService
         if (! self::enabled() || ! $this->approved($driver)) return [];
 
         $pilotIds = (array) config('zad_driver_offers.test_order_ids', []);
-        $allOrders = (bool) config('zad_driver_offers.all_orders', false);
-        if (! $allOrders && count($pilotIds) === 0) return [];
+        $market = (bool) config('zad_driver_offers.enabled', false);
+        $allOrders = $market && (bool) config('zad_driver_offers.all_orders', false);
+        $pilotIds = $market ? $pilotIds : [];
+        $rides = \App\Services\App\ShopWalletService::ready();
+        if (! $allOrders && count($pilotIds) === 0 && ! $rides) return [];
 
         $orders = Order::query()
             ->where('status', Order::STATUS_READY)
@@ -85,7 +96,8 @@ class DriverTaskOfferService
             })
             ->whereNull('driver_id')
             ->operationallyReleased()
-            ->when(! $allOrders, fn ($query) => $query->whereIn('id', $pilotIds))
+            ->when(! $allOrders, fn ($query) => $query->where(fn ($q) => $q->whereIn('id', $pilotIds)
+                ->when($rides, fn ($r) => $r->orWhere('kind', \App\Services\App\CashierCourierService::KIND))))
             ->when($driver->city_id, fn ($query) => $query->where('city_id', $driver->city_id))
             ->with('store:id,name_ar,name_en')
             ->oldest('ready_at')
@@ -172,6 +184,7 @@ class DriverTaskOfferService
         return [
             'id' => (int) $order->id,
             'number' => $order->number,
+            'from_cashier' => ($order->kind ?? null) === \App\Services\App\CashierCourierService::KIND,
             'store_name' => $order->store?->name_ar ?: ($order->store?->name_en ?: 'أسرة منتجة'),
             'delivery_distance_km' => $distanceKm === null ? null : (float) $distanceKm,
             'driver_earning' => $payout, // null means no verified net earning in order.

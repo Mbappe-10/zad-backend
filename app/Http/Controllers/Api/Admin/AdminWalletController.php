@@ -381,7 +381,8 @@ class AdminWalletController extends Controller
                     ->where('owner_name', 'like', "%{$search}%")
                     ->orWhere('phone', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
-                    ->orWhere('code', 'like', "%{$search}%");
+                    ->orWhere('code', 'like', "%{$search}%")
+                    ->orWhereHas('store', fn (Builder $store) => $store->where('name_ar', 'like', "%{$search}%"));
             })
             ->limit(500)
             ->pluck('id');
@@ -455,7 +456,7 @@ class AdminWalletController extends Controller
 
         return [
             'families' => ProductiveFamily::query()
-                ->with('city')
+                ->with(['city', 'store'])
                 ->whereIn('id', $familyIds)
                 ->get()
                 ->keyBy('id'),
@@ -509,6 +510,11 @@ class AdminWalletController extends Controller
                     'name_ar' => $owner->city->name_ar ?? null,
                     'name_en' => $owner->city->name_en ?? null,
                 ],
+            // «محفظة كاشير» for a shop that only has the cashier, so it is never taken for a family's.
+            'account_kind' => $ownerType === 'family' ? (\App\Services\App\CashierAccountService::isCashierOnly($owner?->store) ? 'cashier' : 'store') : $ownerType,
+            'store_name' => $ownerType === 'family' ? $owner?->store?->name_ar : null,
+            'deposit_balance' => \App\Services\App\ShopWalletService::parts($wallet)['deposit'],
+            'sales_balance' => \App\Services\App\ShopWalletService::parts($wallet)['sales'],
             'available_balance' => (float) $wallet->available_balance,
             'pending_balance' => (float) $wallet->pending_balance,
             'total_balance' => round(

@@ -60,6 +60,9 @@ Route::get('/j/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerControll
 Route::post('/j/{token}', [\App\Http\Controllers\Api\Receipts\PublicPagerController::class, 'join'])
     ->where('token', '[A-Za-z0-9]{16}')->middleware('throttle:10,1');
 
+// Where the courier is, for the person who receives it.
+Route::get('/d/{token}', fn (string $token) => response()->view('courier.track', ['t' => app(\App\Services\App\CashierCourierService::class)->track($token)])
+    ->header('X-Robots-Tag', 'noindex')->header('Cache-Control', 'no-store'))->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1');
 // Self-service ordering at the counter: the menu page and the customer's order page.
 Route::get('/s/{token}', [\App\Http\Controllers\Api\Receipts\PublicSelfOrderController::class, 'menu'])
     ->where('token', '[A-Za-z0-9]{16,40}')->middleware('throttle:self-order-read');

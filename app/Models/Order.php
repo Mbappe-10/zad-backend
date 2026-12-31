@@ -227,6 +227,12 @@ class Order extends Model
         return $query->where('payment_status', self::PAYMENT_PAID);
     }
 
+    /** The shop's own sales, without the courier rides it asked for from its cashier. */
+    public function scopeMarketSales(Builder $query): Builder
+    {
+        return \App\Services\App\ShopWalletService::ready() ? $query->whereNull($query->qualifyColumn('kind')) : $query;
+    }
+
     public function scopeUnassigned(Builder $query): Builder
     {
         return $query->whereNull('driver_id');

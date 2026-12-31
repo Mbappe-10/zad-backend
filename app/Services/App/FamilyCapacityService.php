@@ -32,7 +32,7 @@ class FamilyCapacityService
 
     public function activeOrders(Store $store): int
     {
-        return Order::query()
+        return Order::query()->marketSales()
             ->where('store_id', $store->id)
             ->where('payment_status', Order::PAYMENT_PAID)
             ->whereIn('status', Order::runningStatuses())

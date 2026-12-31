@@ -521,6 +521,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/cashier/zatca/onboard', [\App\Http\Controllers\Api\App\ZatcaController::class, 'onboard'])->middleware('throttle:6,1');
         Route::post('/cashier/zatca/retry', [\App\Http\Controllers\Api\App\ZatcaController::class, 'retry'])->middleware('throttle:10,1');
         // «دفتر الآجل».
+        Route::get('/cashier/couriers', [\App\Http\Controllers\Api\App\CashierCourierController::class, 'show'])->middleware('throttle:120,1');
+        Route::post('/cashier/couriers/quote', [\App\Http\Controllers\Api\App\CashierCourierController::class, 'quote'])->middleware('throttle:60,1');
+        Route::put('/cashier/couriers/place', [\App\Http\Controllers\Api\App\CashierCourierController::class, 'place'])->middleware('throttle:20,1');
+        Route::post('/cashier/couriers/topups', [\App\Http\Controllers\Api\App\CashierCourierController::class, 'topup'])->middleware('throttle:10,1');
+        Route::post('/cashier/couriers/{job}/release', [\App\Http\Controllers\Api\App\CashierCourierController::class, 'release'])->whereNumber('job')->middleware('throttle:30,1');
+        Route::post('/cashier/couriers/{job}/cancel', [\App\Http\Controllers\Api\App\CashierCourierController::class, 'cancel'])->whereNumber('job')->middleware('throttle:30,1');
         Route::get('/cashier/customers', [\App\Http\Controllers\Api\App\CashierCustomerController::class, 'index'])->middleware('throttle:240,1');
         Route::post('/cashier/places/resolve', [\App\Http\Controllers\Api\App\CashierCustomerController::class, 'place'])->middleware('throttle:30,1');
         Route::get('/cashier/credit', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'index'])->middleware('throttle:120,1');
@@ -1174,6 +1180,10 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         | They read the real wallets, transactions and order settlements.
         |
         */
+        Route::get('/wallets/topups', [\App\Http\Controllers\Api\Admin\ShopWalletAdminController::class, 'index']);
+        Route::put('/wallets/topups/bank', [\App\Http\Controllers\Api\Admin\ShopWalletAdminController::class, 'saveBank'])->middleware(['sponsored.owner', 'throttle:10,1']);
+        Route::post('/wallets/topups/{topup}/confirm', [\App\Http\Controllers\Api\Admin\ShopWalletAdminController::class, 'confirm'])->whereNumber('topup')->middleware(['sponsored.owner', 'throttle:30,1']);
+        Route::post('/wallets/topups/{topup}/reject', [\App\Http\Controllers\Api\Admin\ShopWalletAdminController::class, 'reject'])->whereNumber('topup')->middleware(['sponsored.owner', 'throttle:30,1']);
         Route::get('/wallets/overview', [AdminWalletController::class, 'overview']);
         Route::get('/wallets', [AdminWalletController::class, 'index']);
         Route::get('/wallets/{wallet}', [AdminWalletController::class, 'show'])
@@ -1880,6 +1890,12 @@ $zadCashierShared = function (): void {
     Route::put('/operations-settings', [\App\Http\Controllers\Api\App\CashierBatchController::class, 'saveSettings']);
     Route::post('/sales', [$c, 'sell'])->withoutMiddleware(['throttle:api', 'throttle:300,1'])->middleware(['throttle:cashier-sale', \App\Http\Middleware\DedupeCashierSale::class]);
     // «دفتر الآجل».
+    Route::get('/couriers', [\App\Http\Controllers\Api\App\CashierCourierController::class, 'show'])->middleware('throttle:120,1');
+    Route::post('/couriers/quote', [\App\Http\Controllers\Api\App\CashierCourierController::class, 'quote'])->middleware('throttle:60,1');
+    Route::put('/couriers/place', [\App\Http\Controllers\Api\App\CashierCourierController::class, 'place'])->middleware('throttle:20,1');
+    Route::post('/couriers/topups', [\App\Http\Controllers\Api\App\CashierCourierController::class, 'topup'])->middleware('throttle:10,1');
+    Route::post('/couriers/{job}/release', [\App\Http\Controllers\Api\App\CashierCourierController::class, 'release'])->whereNumber('job')->middleware('throttle:30,1');
+    Route::post('/couriers/{job}/cancel', [\App\Http\Controllers\Api\App\CashierCourierController::class, 'cancel'])->whereNumber('job')->middleware('throttle:30,1');
     Route::get('/customers', [\App\Http\Controllers\Api\App\CashierCustomerController::class, 'index'])->middleware('throttle:240,1');
     Route::post('/places/resolve', [\App\Http\Controllers\Api\App\CashierCustomerController::class, 'place'])->middleware('throttle:30,1');
     Route::get('/credit', [\App\Http\Controllers\Api\App\CashierCreditController::class, 'index'])->middleware('throttle:120,1');

@@ -59,7 +59,8 @@ class FamilyCashierController extends Controller
             'bulk_book' => app(\App\Services\App\CashierBulkService::class)->usable($store),
             'new_features' => app(\App\Services\App\FeatureRollout::class)->openFor($store),
             // What this server can do for the sale screen; an older one does not say.
-            'sale_tools' => $this->isPartner($store) ? [] : ['customers', 'final_price', 'delivery'],
+            'sale_tools' => $this->isPartner($store) ? [] : array_merge(['customers', 'final_price', 'delivery'], app(\App\Services\App\CashierCourierService::class)->open($store) ? ['courier'] : []),
+            'couriers' => app(\App\Services\App\CashierCourierService::class)->usable($store),
             // Whose unfinished cart is kept on the device: this shop and this person, nobody else.
             'draft_key' => substr(hash('sha256', $store->id.'|'.($this->ctx($request)->staff?->id ?? 'owner')), 0, 16),
             'credit_open' => app(\App\Services\App\CashierCreditService::class)->open($store),
@@ -142,7 +143,11 @@ class FamilyCashierController extends Controller
             'bazaar_id' => ['nullable', 'integer'],
             // «توصيل من عندي»: the shop delivers it itself; the price is its own and goes on the same invoice.
             'delivery' => ['nullable', 'array'],
-            'delivery.mode' => ['required_with:delivery', 'in:own'],
+            // «zad»: a Zad Sync courier, paid from the shop's wallet; delivery.fee is then what the customer pays the shop.
+            'delivery.mode' => ['required_with:delivery', 'in:own,zad'],
+            'delivery.size' => ['nullable', 'in:small,medium,large'],
+            'delivery.expected_price' => ['required_if:delivery.mode,zad', 'nullable', 'numeric', 'min:0'],
+            'delivery.ready_in' => ['nullable', 'integer', 'min:0', 'max:180'],
             'delivery.fee' => ['nullable', 'numeric', 'min:0', 'max:5000', 'decimal:0,2'],
             'delivery.latitude' => ['nullable', 'numeric', 'between:16,32.5', 'required_with:delivery.longitude'],
             'delivery.longitude' => ['nullable', 'numeric', 'between:34,56', 'required_with:delivery.latitude'],
@@ -260,13 +265,25 @@ class FamilyCashierController extends Controller
             $max = (int) ($ctx->staff?->max_discount_percent ?? 0);
             abort_if($linePercent > $max || $discount > $subtotal * $max / 100 + 0.011, 422, "أقصى خصم لك {$max}٪.");
         }
-        $delivery = null;
+        $delivery = $quote = $courierPhone = $courier = null;
         if (! empty($data['delivery'])) {
             abort_if($this->isPartner($store), 422, 'التوصيل مو متاح في هذا الكاشير.');
-            $delivery = ['mode' => 'own', 'fee' => round((float) ($data['delivery']['fee'] ?? 0), 2),
+            $delivery = ['mode' => $data['delivery']['mode'], 'fee' => round((float) ($data['delivery']['fee'] ?? 0), 2),
                 'latitude' => isset($data['delivery']['latitude']) ? (float) $data['delivery']['latitude'] : null,
                 'longitude' => isset($data['delivery']['longitude']) ? (float) $data['delivery']['longitude'] : null,
                 'note' => $data['delivery']['note'] ?? null];
+            if ($delivery['mode'] === 'zad') {
+                $couriers = app(\App\Services\App\CashierCourierService::class);
+                abort_unless($couriers->open($store), 403, 'مندوب زاد سينك ما انفتح لمحلك لسه.');
+                abort_if($delivery['latitude'] === null, 422, 'حدد موقع العميل عشان نحسب سعر المندوب.');
+                $courierPhone = \App\Services\App\CashierGrowthService::normalizePhone($data['customer_phone'] ?? null);
+                abort_if($courierPhone === null, 422, 'اكتب جوال العميل عشان المندوب يتواصل معه.');
+                $quote = $couriers->quote($store, $delivery['latitude'], $delivery['longitude'], $data['delivery']['size'] ?? 'medium');
+                // The price agreed to on the screen; if it changed meanwhile, ask again.
+                abort_if(abs($quote['price'] - (float) $data['delivery']['expected_price']) > 0.01, 409,
+                    'سعر المندوب تغيّر إلى '.\App\Services\App\CashierCreditService::money($quote['price']).' ر.س. افتح التوصيل ووافق عليه من جديد.');
+                $delivery['cost'] = $quote['price'];
+            }
             if ($delivery['fee'] > 0) {
                 // Added after the discounts were checked: a discount is on the goods, never on the ride.
                 $items[] = ['product_id' => null, 'name' => 'توصيل', 'quantity' => 1, 'unit_price' => $delivery['fee'], 'delivery' => true];
@@ -289,13 +306,25 @@ class FamilyCashierController extends Controller
                 'customer_district' => $data['customer_district'] ?? null,
                 'customer_city' => $data['customer_city'] ?? null,
                 'customer_postal' => $data['customer_postal'] ?? null,
-            ], $creditCustomer || $bazaar || $delivery ? function (SaleReceipt $r) use ($creditCustomer, $bazaar, $delivery, $data, $ctx, $shift): void {
+            ], $creditCustomer || $bazaar || $delivery ? function (SaleReceipt $r) use ($store, $creditCustomer, $bazaar, $delivery, $data, $ctx, $shift, $quote, $courierPhone, &$courier): void {
                 $delivery && $r->forceFill(['delivery' => $delivery])->save();
+                if ($quote !== null) {
+                    $courier = app(\App\Services\App\CashierCourierService::class)->create($store, $r, ['latitude' => $delivery['latitude'], 'longitude' => $delivery['longitude'],
+                        'size' => $data['delivery']['size'] ?? 'medium', 'note' => $delivery['note'], 'ready_in' => (int) ($data['delivery']['ready_in'] ?? 0),
+                        'customer_fee' => $delivery['fee'], 'phone' => '0'.substr($courierPhone, 3), 'name' => $data['customer_name'] ?? null], $quote, request()->user()?->id);
+                }
                 $bazaar && $r->forceFill(['bazaar_id' => $bazaar->id])->save();
                 $creditCustomer && app(\App\Services\App\CashierCreditService::class)->recordSale($creditCustomer, $r, $data['credit_due_on'] ?? null, [
                     'staff_id' => $ctx->staff?->id, 'staff_name' => $ctx->staff?->name, 'shift_id' => $shift?->id,
                 ]);
             } : null);
+        if ($courier !== null && (int) ($data['delivery']['ready_in'] ?? 0) === 0) {
+            try {
+                app(\App\Services\App\CashierCourierService::class)->release($courier, $request->user()?->id);
+            } catch (\Throwable $e) {
+                report($e); // the minute command offers it
+            }
+        }
         try {
             app(\App\Services\App\CashierCustomerBook::class)->remember($store, ['name' => $data['customer_name'] ?? null, 'phone' => $data['customer_phone'] ?? null,
                 'vat_number' => $data['customer_vat_number'] ?? null, 'street' => $data['customer_street'] ?? null, 'building' => $data['customer_building'] ?? null,
@@ -326,7 +355,9 @@ class FamilyCashierController extends Controller
             'mirrored' => $mirrored,
             'loyalty' => $loyalty,
             'order' => $order,
-            'whatsapp' => $growth->whatsappMessage($store, $receipt, $payload['url'], $loyalty, $order['order_url'] ?? null),
+            'courier' => $courier ? app(\App\Services\App\CashierCourierService::class)->payload($courier->fresh('order.driver')) : null,
+            'whatsapp' => $growth->whatsappMessage($store, $receipt, $payload['url'], $loyalty, $order['order_url'] ?? null,
+                $courier ? \App\Services\App\CashierCourierService::trackUrl($courier) : null),
         ]], 201);
     }
 

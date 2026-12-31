@@ -177,7 +177,7 @@ class FamilySalesController extends Controller
 
     private function completedOrders(Store $store, Carbon $from, Carbon $to): Collection
     {
-        return Order::query()
+        return Order::query()->marketSales()
             ->where('store_id', $store->id)
             ->whereIn('status', Order::completedStatuses())
             ->where('payment_status', Order::PAYMENT_PAID)

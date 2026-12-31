@@ -100,7 +100,7 @@ class ShopWalletService
         } while (WalletTopup::query()->where('code', $code)->exists());
 
         return WalletTopup::query()->create(['wallet_id' => $this->wallet($store)->id, 'store_id' => $store->id, 'code' => $code,
-            'amount' => $amount, 'sender_name' => trim($sender), 'requested_by' => $userId]);
+            'amount' => $amount, 'sender_name' => trim($sender), 'status' => 'pending', 'requested_by' => $userId]);
     }
 
     /** The owner saw the money in the bank. The amount he confirms is what is added. */

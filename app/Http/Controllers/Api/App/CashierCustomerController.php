@@ -28,7 +28,7 @@ class CashierCustomerController extends Controller
         $this->ctx($request);
         $text = $request->validate(['text' => ['required', 'string', 'max:2000']], ['text.required' => 'الصق رابط الموقع.'])['text'];
         $point = $maps->resolve($text);
-        abort_if($point === null, 422, 'ما قدرنا نقرأ الموقع من هذا الرابط. حدده على الخريطة، أو خله يرسل موقعه الحالي من جديد.');
+        abort_if($point === null, 422, 'ما قدرنا نقرأ الموقع من هذا الرابط. افتحه في خرائط قوقل، واضغط «مشاركة» ثم «نسخ الرابط»، والصقه من جديد.');
 
         return response()->json(['data' => $point + ['map_url' => self::mapUrl($point['latitude'], $point['longitude'])]]);
     }

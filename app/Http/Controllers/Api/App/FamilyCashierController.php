@@ -60,6 +60,8 @@ class FamilyCashierController extends Controller
             'new_features' => app(\App\Services\App\FeatureRollout::class)->openFor($store),
             // What this server can do for the sale screen; an older one does not say.
             'sale_tools' => $this->isPartner($store) ? [] : ['customers', 'final_price', 'delivery'],
+            // Whose unfinished cart is kept on the device: this shop and this person, nobody else.
+            'draft_key' => substr(hash('sha256', $store->id.'|'.($this->ctx($request)->staff?->id ?? 'owner')), 0, 16),
             'credit_open' => app(\App\Services\App\CashierCreditService::class)->open($store),
             // A partner's cashier also sells its families' products.
             'partner' => $this->isPartner($store),

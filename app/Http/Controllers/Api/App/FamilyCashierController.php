@@ -58,6 +58,10 @@ class FamilyCashierController extends Controller
             'daily_cook' => app(\App\Services\App\CashierDailyCookService::class)->open($store),
             'bulk_book' => app(\App\Services\App\CashierBulkService::class)->usable($store),
             'new_features' => app(\App\Services\App\FeatureRollout::class)->openFor($store),
+            // What this server can do for the sale screen; an older one does not say.
+            'sale_tools' => $this->isPartner($store) ? [] : ['customers', 'final_price', 'delivery'],
+            // Whose unfinished cart is kept on the device: this shop and this person, nobody else.
+            'draft_key' => substr(hash('sha256', $store->id.'|'.($this->ctx($request)->staff?->id ?? 'owner')), 0, 16),
             'credit_open' => app(\App\Services\App\CashierCreditService::class)->open($store),
             // A partner's cashier also sells its families' products.
             'partner' => $this->isPartner($store),
@@ -115,6 +119,8 @@ class FamilyCashierController extends Controller
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:10000'],
             'items.*.option_id' => ['nullable', 'integer'],
             'items.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            // «السعر بعد الخصم»: the exact price of one piece; it wins over the percent.
+            'items.*.final_price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'payment_method' => ['required', 'in:cash,network,transfer,apple_pay,other,credit'],
             // «آجل»: whose account, and when he pays (optional).
             'credit_customer_id' => ['required_if:payment_method,credit', 'nullable', 'integer'],
@@ -134,6 +140,13 @@ class FamilyCashierController extends Controller
             'loyalty_card' => ['nullable', 'string', 'max:120'],
             // «وضع المعارض»: the sale belongs to the open fair.
             'bazaar_id' => ['nullable', 'integer'],
+            // «توصيل من عندي»: the shop delivers it itself; the price is its own and goes on the same invoice.
+            'delivery' => ['nullable', 'array'],
+            'delivery.mode' => ['required_with:delivery', 'in:own'],
+            'delivery.fee' => ['nullable', 'numeric', 'min:0', 'max:5000', 'decimal:0,2'],
+            'delivery.latitude' => ['nullable', 'numeric', 'between:16,32.5', 'required_with:delivery.longitude'],
+            'delivery.longitude' => ['nullable', 'numeric', 'between:34,56', 'required_with:delivery.latitude'],
+            'delivery.note' => ['nullable', 'string', 'max:200'],
             'order_pager' => ['sometimes', 'boolean'],
             'order_eta_minutes' => ['nullable', 'integer', 'min:1', 'max:180'],
             // «شاشتك في جوالك»: the counter sticker whose customer's phone gets this sale.
@@ -212,12 +225,17 @@ class FamilyCashierController extends Controller
                 default => (float) $i['unit_price'],
             };
             $percent = (float) ($i['discount_percent'] ?? 0);
+            $final = isset($i['final_price']) ? round((float) $i['final_price'], 2) : null;
+            if ($final !== null) {
+                abort_if($final > $list + 0.001, 422, 'السعر بعد الخصم أعلى من السعر الأساسي.');
+                $percent = $final < $list ? max(0.01, round((1 - $final / $list) * 100, 2)) : 0.0;
+            }
 
             return [
                 'product_id' => $product?->id,
                 'name' => ($product ? (string) $product->name_ar : trim((string) $i['name'])).($option ? ' — '.$option->name : ''),
                 'quantity' => (int) $i['quantity'],
-                'unit_price' => $percent > 0 ? $pricing::discounted($list, $percent) : $list,
+                'unit_price' => $final ?? ($percent > 0 ? $pricing::discounted($list, $percent) : $list),
                 'list_price' => $list,
                 'base_price' => $showBase ? max($list, $product && ! $option ? (float) $pricing::basePrice($product, $row) : 0) : 0,
                 'discount_percent' => $percent,
@@ -242,6 +260,18 @@ class FamilyCashierController extends Controller
             $max = (int) ($ctx->staff?->max_discount_percent ?? 0);
             abort_if($linePercent > $max || $discount > $subtotal * $max / 100 + 0.011, 422, "أقصى خصم لك {$max}٪.");
         }
+        $delivery = null;
+        if (! empty($data['delivery'])) {
+            abort_if($this->isPartner($store), 422, 'التوصيل مو متاح في هذا الكاشير.');
+            $delivery = ['mode' => 'own', 'fee' => round((float) ($data['delivery']['fee'] ?? 0), 2),
+                'latitude' => isset($data['delivery']['latitude']) ? (float) $data['delivery']['latitude'] : null,
+                'longitude' => isset($data['delivery']['longitude']) ? (float) $data['delivery']['longitude'] : null,
+                'note' => $data['delivery']['note'] ?? null];
+            if ($delivery['fee'] > 0) {
+                // Added after the discounts were checked: a discount is on the goods, never on the ride.
+                $items[] = ['product_id' => null, 'name' => 'توصيل', 'quantity' => 1, 'unit_price' => $delivery['fee'], 'delivery' => true];
+            }
+        }
         $shift = $this->staffService->openShift($ctx);
         abort_if($shift === null && ! $ctx->isOwner(), 422, 'افتح الوردية أول.');
         $receipt = $this->receipts->issueQuickSale($store, $items, $data['payment_method'], $data['channel'],
@@ -259,12 +289,21 @@ class FamilyCashierController extends Controller
                 'customer_district' => $data['customer_district'] ?? null,
                 'customer_city' => $data['customer_city'] ?? null,
                 'customer_postal' => $data['customer_postal'] ?? null,
-            ], $creditCustomer || $bazaar ? function (SaleReceipt $r) use ($creditCustomer, $bazaar, $data, $ctx, $shift): void {
+            ], $creditCustomer || $bazaar || $delivery ? function (SaleReceipt $r) use ($creditCustomer, $bazaar, $delivery, $data, $ctx, $shift): void {
+                $delivery && $r->forceFill(['delivery' => $delivery])->save();
                 $bazaar && $r->forceFill(['bazaar_id' => $bazaar->id])->save();
                 $creditCustomer && app(\App\Services\App\CashierCreditService::class)->recordSale($creditCustomer, $r, $data['credit_due_on'] ?? null, [
                     'staff_id' => $ctx->staff?->id, 'staff_name' => $ctx->staff?->name, 'shift_id' => $shift?->id,
                 ]);
             } : null);
+        try {
+            app(\App\Services\App\CashierCustomerBook::class)->remember($store, ['name' => $data['customer_name'] ?? null, 'phone' => $data['customer_phone'] ?? null,
+                'vat_number' => $data['customer_vat_number'] ?? null, 'street' => $data['customer_street'] ?? null, 'building' => $data['customer_building'] ?? null,
+                'district' => $data['customer_district'] ?? null, 'city' => $data['customer_city'] ?? null, 'postal' => $data['customer_postal'] ?? null,
+                'latitude' => $delivery['latitude'] ?? null, 'longitude' => $delivery['longitude'] ?? null, 'place_note' => $delivery['note'] ?? null]);
+        } catch (\Throwable $e) {
+            report($e); // the sale stands without it
+        }
         $loyalty = $growth->ready() ? $growth->applySale($store, $receipt, $redeem) : null;
         $order = null;
         if ($pager->ready()) {

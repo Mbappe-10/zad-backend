@@ -19,6 +19,7 @@ class SaleReceipt extends Model
     {
         return [
             'items' => 'array',
+            'delivery' => 'array',
             'subtotal' => 'decimal:2',
             'delivery_fee' => 'decimal:2',
             'discount' => 'decimal:2',

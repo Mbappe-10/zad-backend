@@ -277,6 +277,8 @@ return response()->json($q->latest('entry_date')->latest('id')->paginate(min((in
                     'settlements.driver_commission_percentage',
                     0,
                 ),
+                // An active rule for couriers on the commissions page is used before this percent.
+                'driver_commission_rule' => CommissionRule::query()->where('beneficiary_type', 'driver')->where('is_active', true)->orderBy('priority')->value('name'),
                 'plan_commissions' => $this->planCommissions(),
                 'automatic_release_enabled' => (bool) $this->settlementSetting(
                     'settlements.automatic_release_enabled',

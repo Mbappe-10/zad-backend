@@ -47,6 +47,8 @@ class CashierCreditController extends Controller
             'credit_limit' => ['sometimes', 'nullable', 'numeric', 'min:1', 'max:1000000'],
             'note' => ['sometimes', 'nullable', 'string', 'max:200'],
             'stopped' => ['sometimes', 'boolean'],
+            // The owner of the phone has more than one branch, each with its own account.
+            'another_branch' => ['sometimes', 'boolean'],
             'opening_balance' => ['sometimes', 'nullable', 'numeric', 'gt:0', 'max:1000000'],
         ]);
         if (! $ctx->isOwner()) {

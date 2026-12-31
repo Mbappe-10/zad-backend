@@ -395,7 +395,7 @@ class PartnerArchiveService
                     ->whereBetween('created_at', [$from, $to])->orderBy('sequence')->pluck('id');
                 $volumes = $ids->chunk(self::VOLUME)->values();
                 $cover = [
-                    ['الأسرة (البائع)', $f->store_name], ['صاحبة الحساب', $f->owner_name ?? ''], ['وثيقة العمل الحر', $f->fl_number ?? '—'],
+                    ['الأسرة (البائع)', $f->store_name], ['المسؤول عن الحساب', $f->owner_name ?? ''], ['وثيقة العمل الحر', $f->fl_number ?? '—'],
                     ['الرقم الضريبي', ($f->tax_status ?? '') === 'registered' ? ($f->vat_number ?? '—') : 'غير مسجلة ضريبياً — فواتير وكالة بلا ضريبة'],
                     ['الوكيل', $partnerName], ['رقم عقد الوكالة', $latest->contract_number ?? '—'], ['الفترة', $period],
                     ['عدد الفواتير', $stats['invoices']], ['إجمالي المبيعات', number_format($stats['gross'], 2).' ر.س'],

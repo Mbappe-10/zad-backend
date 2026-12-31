@@ -33,7 +33,7 @@ class FamilySaleReceiptController extends Controller
         $page = $query->paginate((int) ($validated['per_page'] ?? 30));
 
         return response()->json([
-            'data' => collect($page->items())->map(fn (SaleReceipt $r) => $this->receipts->payload($r))->values(),
+            'data' => collect($page->items())->map(fn (SaleReceipt $r) => $this->receipts->shopPayload($r))->values(),
             'meta' => ['total' => $page->total(), 'current_page' => $page->currentPage(), 'last_page' => $page->lastPage()],
         ]);
     }

@@ -558,6 +558,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/cashier/returns-report', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'report'])->middleware('throttle:30,1');
         Route::get('/cashier/receipts/{receipt}/returnable', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'returnable'])->whereNumber('receipt');
         Route::post('/cashier/receipts/{receipt}/returns', [\App\Http\Controllers\Api\App\CashierReturnController::class, 'store'])->whereNumber('receipt')->middleware('throttle:30,1');
+        Route::match(['get', 'put'], '/cashier/owner-title', [\App\Http\Controllers\Api\App\FamilyCashierController::class, 'ownerTitle'])->middleware('throttle:60,1');
         Route::get('/cashier/receipt-style', [\App\Http\Controllers\Api\App\ReceiptStyleController::class, 'show']);
         Route::put('/cashier/receipt-style', [\App\Http\Controllers\Api\App\ReceiptStyleController::class, 'save'])->middleware('throttle:30,1');
         Route::get('/cashier/batches', [\App\Http\Controllers\Api\App\CashierBatchController::class, 'index']);

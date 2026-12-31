@@ -60,7 +60,7 @@ class PartnerFamilyTradeController extends Controller
             'items.*.expires_on' => ['nullable', 'date', 'after_or_equal:today'],
             'note' => ['nullable', 'string', 'max:300'],
         ], [
-            'items.required' => 'اختاري منتج واحد على الأقل.', 'items.*.qty.min' => 'الكمية لازم تكون 1 أو أكثر.',
+            'items.required' => 'اختيار منتج واحد على الأقل مطلوب.', 'items.*.qty.min' => 'الكمية لازم تكون 1 أو أكثر.',
             'items.*.expires_on.after_or_equal' => 'تاريخ الصلاحية لازم يكون اليوم أو بعده.',
         ]);
         $r = $this->trade->requestSupply($family, $data['items'], $data['note'] ?? null);
@@ -84,13 +84,13 @@ class PartnerFamilyTradeController extends Controller
             : null;
         $data = $this->input($request, $existing === null);
         if ($existing === null && ! $request->hasFile('image')) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['image' => ['أضيفي صورة المنتج.']]);
+            throw \Illuminate\Validation\ValidationException::withMessages(['image' => ['صورة المنتج مطلوبة.']]);
         }
         $more = $request->validate([
             'qty' => ['required', 'integer', 'min:1', 'max:10000'],
             'expires_on' => ['nullable', 'date', 'after_or_equal:today'],
             'note' => ['nullable', 'string', 'max:300'],
-        ], ['qty.required' => 'اكتبي الكمية.', 'qty.min' => 'الكمية لازم تكون 1 أو أكثر.',
+        ], ['qty.required' => 'الكمية مطلوبة.', 'qty.min' => 'الكمية لازم تكون 1 أو أكثر.',
             'expires_on.after_or_equal' => 'تاريخ الصلاحية لازم يكون اليوم أو بعده.']);
         $r = \Illuminate\Support\Facades\DB::transaction(function () use ($family, $data, $request, $existing, $more) {
             $p = $this->trade->saveProduct($family, $existing ? array_filter($data, fn ($v) => $v !== null) : $data + ['is_active' => true],
@@ -136,7 +136,7 @@ class PartnerFamilyTradeController extends Controller
     public function approveStatement(Request $request, int $settlement): JsonResponse
     {
         $data = $request->validate(['signature' => ['required', 'string', 'max:400000'], 'accepted' => ['accepted']],
-            ['accepted.accepted' => 'لازم توافقين على الكشف.', 'signature.required' => 'وقّعي أولاً.']);
+            ['accepted.accepted' => 'الموافقة على الكشف مطلوبة.', 'signature.required' => 'التوقيع مطلوب.']);
         app(\App\Services\Partners\PartnerSettlementService::class)->approveStatement($this->family($request), $settlement, $data['signature'], $request->ip());
 
         return response()->json(['message' => 'تمت موافقتك على الكشف. هذي موافقة على المبالغ، مو إقرار استلام.']);
@@ -144,7 +144,7 @@ class PartnerFamilyTradeController extends Controller
 
     public function disputeStatement(Request $request, int $settlement): JsonResponse
     {
-        $reason = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:300']], ['reason.required' => 'اكتبي سبب الاعتراض.'])['reason'];
+        $reason = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:300']], ['reason.required' => 'سبب الاعتراض مطلوب.'])['reason'];
         app(\App\Services\Partners\PartnerSettlementService::class)->disputeStatement($this->family($request), $settlement, $reason, $request->ip());
 
         return response()->json(['message' => 'وصل اعتراضك للشريك.']);
@@ -196,7 +196,7 @@ class PartnerFamilyTradeController extends Controller
         $data = $request->validate([
             'signature' => ['required', 'string', 'max:400000'],
             'accepted' => ['accepted'],
-        ], ['accepted.accepted' => 'لازم تقرّين إنك استلمتي المبلغ.', 'signature.required' => 'وقّعي أولاً.']);
+        ], ['accepted.accepted' => 'الإقرار باستلام المبلغ مطلوب.', 'signature.required' => 'التوقيع مطلوب.']);
         $ack = app(\App\Services\Partners\PartnerFinanceService::class)->acknowledge($this->family($request), $settlement, $data['signature'], $request->ip());
 
         return response()->json(['data' => ['signed_at' => $ack->signed_at?->toIso8601String()], 'message' => 'تم توقيع إقرار الاستلام.']);

@@ -31,6 +31,7 @@
     <tr><td class="mu">نوع البيع</td><td style="text-align:left"><b>{{ $r['sale_type_label'] }} — {{ $r['channel_label'] }}</b></td></tr>
     @if(!empty($r['staff_name']))<tr><td class="mu">الكاشير</td><td style="text-align:left"><b>{{ $r['staff_name'] }}</b></td></tr>@endif
     @if(!empty($r['customer_name']))<tr><td class="mu">العميل</td><td style="text-align:left"><b>{{ $r['customer_name'] }}</b></td></tr>@endif
+    @if(!empty($r['customer_note']))<tr><td class="mu">ملاحظة</td><td style="text-align:left"><b>{{ $r['customer_note'] }}</b></td></tr>@endif
 </table>
 <div class="hr"></div>
 <table width="100%">

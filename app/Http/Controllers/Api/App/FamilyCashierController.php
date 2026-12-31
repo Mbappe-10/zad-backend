@@ -59,7 +59,8 @@ class FamilyCashierController extends Controller
             'bulk_book' => app(\App\Services\App\CashierBulkService::class)->usable($store),
             'new_features' => app(\App\Services\App\FeatureRollout::class)->openFor($store),
             // What this server can do for the sale screen; an older one does not say.
-            'sale_tools' => $this->isPartner($store) ? [] : array_merge(['customers', 'final_price', 'delivery'], app(\App\Services\App\CashierCourierService::class)->open($store) ? ['courier'] : []),
+            'sale_tools' => $this->isPartner($store) ? [] : array_merge(['customers', 'final_price', 'delivery', 'note'], app(\App\Services\App\CashierCourierService::class)->open($store) ? ['courier'] : []),
+            'owner_title' => \App\Support\OwnerTitle::key($store),
             'couriers' => app(\App\Services\App\CashierCourierService::class)->usable($store),
             // Whose unfinished cart is kept on the device: this shop and this person, nobody else.
             'draft_key' => substr(hash('sha256', $store->id.'|'.($this->ctx($request)->staff?->id ?? 'owner')), 0, 16),
@@ -79,7 +80,7 @@ class FamilyCashierController extends Controller
 
     public function saveTax(Request $request): JsonResponse
     {
-        abort_unless($this->ctx($request)->isOwner(), 403, 'هذه للمالكة فقط.');
+        abort_unless($this->ctx($request)->isOwner(), 403, 'هذه لصاحب المتجر فقط.');
         $tax = app(\App\Services\App\StoreTaxService::class);
         $data = $request->validate($tax->rules(), ['vat_number.regex' => 'الرقم الضريبي ١٥ رقم، يبدأ بـ 3 وينتهي بـ 3.']);
         $store = $this->store($request);
@@ -88,11 +89,24 @@ class FamilyCashierController extends Controller
         return response()->json(['message' => 'تم حفظ البيانات الضريبية.', 'data' => $tax->payload($store->refresh())]);
     }
 
+    /** «صفة المسؤول»: the owner is called المالك or المالكة wherever the title shows. */
+    public function ownerTitle(Request $request): JsonResponse
+    {
+        $store = $this->store($request);
+        abort_unless($this->ctx($request)->isOwner(), 403, 'هذه لصاحب المتجر فقط.');
+        if ($request->isMethod('put')) {
+            $data = $request->validate(['value' => ['required', 'in:'.implode(',', array_keys(\App\Support\OwnerTitle::LABELS))]]);
+            $store->forceFill(['owner_title' => $data['value']])->save();
+        }
+
+        return response()->json(['message' => 'تم الحفظ.', 'data' => \App\Support\OwnerTitle::payload($store)]);
+    }
+
     /** One launch offer per family, when the owner switched it on for its plan. */
     public function claimLaunchOffer(Request $request): JsonResponse
     {
         $store = $this->store($request);
-        abort_unless($this->ctx($request)->isOwner(), 403, 'هذه للمالكة فقط.');
+        abort_unless($this->ctx($request)->isOwner(), 403, 'هذه لصاحب المتجر فقط.');
         $result = DB::transaction(function () use ($store): array {
             $family = \App\Models\ProductiveFamily::query()->whereKey($store->productive_family_id)->lockForUpdate()->firstOrFail();
             $plan = app(\App\Services\App\FamilyStorefrontService::class)->catalogEntitlement($family)['plan'] ?? 'free';
@@ -152,6 +166,9 @@ class FamilyCashierController extends Controller
             'delivery.latitude' => ['nullable', 'numeric', 'between:16,32.5', 'required_with:delivery.longitude'],
             'delivery.longitude' => ['nullable', 'numeric', 'between:34,56', 'required_with:delivery.latitude'],
             'delivery.note' => ['nullable', 'string', 'max:200'],
+            // «ملاحظة»: for the shop; on the invoice only when the cashier says so.
+            'note' => ['nullable', 'string', 'max:200'],
+            'note_public' => ['sometimes', 'boolean'],
             'order_pager' => ['sometimes', 'boolean'],
             'order_eta_minutes' => ['nullable', 'integer', 'min:1', 'max:180'],
             // «شاشتك في جوالك»: the counter sticker whose customer's phone gets this sale.
@@ -289,6 +306,7 @@ class FamilyCashierController extends Controller
                 $items[] = ['product_id' => null, 'name' => 'توصيل', 'quantity' => 1, 'unit_price' => $delivery['fee'], 'delivery' => true];
             }
         }
+        $note = $this->isPartner($store) ? '' : trim((string) ($data['note'] ?? ''));
         $shift = $this->staffService->openShift($ctx);
         abort_if($shift === null && ! $ctx->isOwner(), 422, 'افتح الوردية أول.');
         $receipt = $this->receipts->issueQuickSale($store, $items, $data['payment_method'], $data['channel'],
@@ -306,7 +324,8 @@ class FamilyCashierController extends Controller
                 'customer_district' => $data['customer_district'] ?? null,
                 'customer_city' => $data['customer_city'] ?? null,
                 'customer_postal' => $data['customer_postal'] ?? null,
-            ], $creditCustomer || $bazaar || $delivery ? function (SaleReceipt $r) use ($store, $creditCustomer, $bazaar, $delivery, $data, $ctx, $shift, $quote, $courierPhone, &$courier): void {
+            ], $creditCustomer || $bazaar || $delivery || $note !== '' ? function (SaleReceipt $r) use ($note, $store, $creditCustomer, $bazaar, $delivery, $data, $ctx, $shift, $quote, $courierPhone, &$courier): void {
+                $note !== '' && $r->forceFill(['note' => $note, 'note_public' => (bool) ($data['note_public'] ?? false)])->save();
                 $delivery && $r->forceFill(['delivery' => $delivery])->save();
                 if ($quote !== null) {
                     $courier = app(\App\Services\App\CashierCourierService::class)->create($store, $r, ['latitude' => $delivery['latitude'], 'longitude' => $delivery['longitude'],
@@ -315,7 +334,7 @@ class FamilyCashierController extends Controller
                 }
                 $bazaar && $r->forceFill(['bazaar_id' => $bazaar->id])->save();
                 $creditCustomer && app(\App\Services\App\CashierCreditService::class)->recordSale($creditCustomer, $r, $data['credit_due_on'] ?? null, [
-                    'staff_id' => $ctx->staff?->id, 'staff_name' => $ctx->staff?->name, 'shift_id' => $shift?->id,
+                    'staff_id' => $ctx->staff?->id, 'staff_name' => $ctx->staff?->name, 'shift_id' => $shift?->id, 'note' => $note !== '' ? $note : null,
                 ]);
             } : null);
         if ($courier !== null && (int) ($data['delivery']['ready_in'] ?? 0) === 0) {

@@ -50,7 +50,7 @@ class AdminSaleReceiptController extends Controller
     {
         $receipt->loadMissing('order:id,number');
 
-        return response()->json(['data' => $this->receipts->payload($receipt, true) + [
+        return response()->json(['data' => $this->receipts->shopPayload($receipt, true) + [
             'events' => array_values(array_filter([
                 ['at' => $receipt->issued_at?->toIso8601String(), 'label' => 'صدر الإيصال'],
                 $receipt->opened_at ? ['at' => $receipt->opened_at->toIso8601String(), 'label' => 'فتح العميل الإيصال'] : null,
@@ -122,7 +122,7 @@ class AdminSaleReceiptController extends Controller
             $p['store_name'] ?? '', $p['sale_type_label'], $p['channel_label'], $p['payment_method_label'], $p['customer'] ?? '',
             collect($p['items'])->map(fn ($i) => $i['quantity'].'× '.$i['name'])->implode('، '),
             $p['discount'], $p['total'], $p['status_label'],
-            $r->sale_type === SaleReceipt::TYPE_PLATFORM ? '' : ($r->staff_name ?: 'المالكة'),
+            $r->sale_type === SaleReceipt::TYPE_PLATFORM ? '' : ($r->staff_name ?: 'المالك'),
         ];
     }
 

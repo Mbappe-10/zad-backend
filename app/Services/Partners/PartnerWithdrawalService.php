@@ -127,10 +127,10 @@ class PartnerWithdrawalService
             $iban = self::normalizeIban((string) ($d['iban'] ?? ''));
             $errors = [];
             if (mb_strlen(trim((string) ($d['account_holder'] ?? ''))) < 3) {
-                $errors['account_holder'] = ['اكتبي اسم صاحب الحساب.'];
+                $errors['account_holder'] = ['اسم صاحب الحساب مطلوب.'];
             }
             if (mb_strlen(trim((string) ($d['bank_name'] ?? ''))) < 2) {
-                $errors['bank_name'] = ['اكتبي اسم البنك.'];
+                $errors['bank_name'] = ['اسم البنك مطلوب.'];
             }
             if (! self::validIban($iban)) {
                 $errors['iban'] = ['رقم الآيبان غير صحيح. الآيبان السعودي يبدأ بـ SA ويتكون من 24 خانة.'];
@@ -170,7 +170,7 @@ class PartnerWithdrawalService
             }
             $last = PartnerSettlementRequest::query()->where('partner_family_id', $family->id)->whereNotIn('status', ['cancelled', 'rejected'])->max('created_at');
             if ($last && ($next = Carbon::parse($last)->addDays((int) $partner->withdrawal_wait_days))->isFuture()) {
-                abort(409, 'تقدرين تطلبين سحب جديد من '.$next->timezone('Asia/Riyadh')->format('Y/m/d H:i').'.');
+                abort(409, 'طلب سحب جديد متاح من '.$next->timezone('Asia/Riyadh')->format('Y/m/d H:i').'.');
             }
             $seq = PartnerSettlementRequest::query()->where('partner_account_id', $partner->id)->whereNotNull('number')->count() + 1;
             $r = PartnerSettlementRequest::query()->create([
@@ -319,7 +319,7 @@ class PartnerWithdrawalService
             $this->audit->log($partner->id, 'withdrawal.paid', $actor, 'withdrawal', $r->id, null,
                 ['method' => $r->method, 'amount' => (float) $r->amount, 'reference' => $d['reference'] ?? null, 'proof_sha256' => $sha], null, $ip);
             $this->notify->send($r->partner_family_id, 'withdrawal', 'انصرف لك '.number_format((float) $r->amount, 2).' ر.س',
-                'طلب '.$r->number.'. افتحي «مستحقاتي» ووقّعي إقرار الاستلام.');
+                'طلب '.$r->number.'. باقي توقيع إقرار الاستلام من «مستحقاتي».');
 
             return $r->fresh();
         });

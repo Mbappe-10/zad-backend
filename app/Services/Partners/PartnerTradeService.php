@@ -150,7 +150,7 @@ class PartnerTradeService
             $ok = (int) $request->items()->sum('qty_accepted');
             $bad = (int) $request->items()->sum('qty_rejected');
             app(PartnerFamilyNotifier::class)->send($request->partner_family_id, 'supply_received', "تم استلام التوريد {$request->number}",
-                "انقبل {$ok}".($bad > 0 ? " وانرد {$bad}. افتحي «التوريد» تشوفين السبب." : '. كله دخل المخزون.'));
+                "انقبل {$ok}".($bad > 0 ? " وانرد {$bad}. السبب موجود في «التوريد»." : '. كله دخل المخزون.'));
             $this->families->audit($partner, PartnerFamily::query()->find($request->partner_family_id), 'partner', $actorId,
                 'supply_received', ['number' => [null, $request->number]], null, null);
 

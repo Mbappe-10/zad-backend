@@ -151,7 +151,7 @@ class CashierStaffController extends Controller
             $member = $staffRows->get($staffId);
             $people[] = [
                 'staff_id' => $staffId ?: null,
-                'name' => $group->first()->staff_name ?: 'المالكة',
+                'name' => \App\Support\OwnerTitle::name($group->first()->staff_name, $store),
                 'role' => $member?->role,
                 'sales_count' => $group->count(),
                 'sales_total' => $total,
@@ -183,7 +183,7 @@ class CashierStaffController extends Controller
             unset($row);
             foreach ($goods as $name => $g) {
                 $member = $staffRows->firstWhere('name', $name);
-                $people[] = ['staff_id' => $member?->id, 'name' => $name ?: 'المالكة', 'role' => $member?->role, 'sales_count' => 0, 'sales_total' => 0.0,
+                $people[] = ['staff_id' => $member?->id, 'name' => $name ?: \App\Support\OwnerTitle::of($store), 'role' => $member?->role, 'sales_count' => 0, 'sales_total' => 0.0,
                     'average_ticket' => 0, 'cash' => 0.0, 'network' => 0.0, 'other' => 0.0, 'discounts' => 0.0, 'discount_percent' => 0,
                     'shifts' => $shiftRows->where('staff_id', $member?->id ?? -1)->count(),
                     'cash_difference' => round((float) $shiftRows->where('staff_id', $member?->id ?? -1)->sum(fn ($sh) => (float) ($sh->summary['difference'] ?? 0)), 2),
@@ -220,7 +220,7 @@ class CashierStaffController extends Controller
             'receipts' => $receipts->map(fn (SaleReceipt $r) => [
                 'id' => $r->id,
                 'number' => $r->number,
-                'staff_name' => $r->staff_name ?: 'المالكة',
+                'staff_name' => \App\Support\OwnerTitle::name($r->staff_name, $store),
                 'total' => (float) $r->total,
                 'discount' => (float) $r->discount,
                 'payment_method' => $r->payment_method,
@@ -383,7 +383,7 @@ class CashierStaffController extends Controller
     {
         abort_unless($this->staff->ready(), 503, 'الميزة قيد التجهيز.');
         $ctx = $this->staff->resolve($request);
-        abort_unless($ctx->isOwner() && $ctx->device === null, 403, 'هذه للمالكة فقط.');
+        abort_unless($ctx->isOwner() && $ctx->device === null, 403, 'هذه لصاحب المتجر فقط.');
 
         return $ctx->store;
     }

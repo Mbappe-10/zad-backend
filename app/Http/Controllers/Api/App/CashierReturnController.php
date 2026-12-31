@@ -47,7 +47,7 @@ class CashierReturnController extends Controller
         abort_unless($receipt->store_id === $ctx->store->id, 404);
 
         return response()->json(['data' => [
-            'receipt' => $this->receipts->payload($receipt),
+            'receipt' => $this->receipts->shopPayload($receipt),
             'lines' => $this->returns->returnable($receipt),
             'returns' => SaleReturn::query()->where('sale_receipt_id', $receipt->id)->latest('id')->get()
                 ->map(fn (SaleReturn $r) => $this->returns->payload($r))->values(),

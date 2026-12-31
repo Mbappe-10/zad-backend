@@ -174,7 +174,7 @@ class PartnerFinanceService
                 ->whereIn('status', ['paid_awaiting_ack', 'completed'])->update(['absorbed_settlement_id' => $settlement->id]);
             foreach ($notifyFamilies ? $summary['families'] : [] as $f) {
                 app(PartnerFamilyNotifier::class)->send($f['family_id'], 'settlement', 'كشف مستحقات جديد: '.number_format($f['due'], 2).' ر.س',
-                    "الكشف {$settlement->number} عن {$f['qty']} قطعة. افتحي «مستحقاتي» وراجعيه ووافقي عليه أو اعترضي.");
+                    "الكشف {$settlement->number} عن {$f['qty']} قطعة. المراجعة والموافقة أو الاعتراض من «مستحقاتي».");
             }
             app(PartnerFinanceAuditor::class)->log($partner->id, 'settlement.statement_created',
                 ['type' => $actorId ? 'partner' : 'family', 'id' => $actorId ?: null, 'name' => $actorId ? \App\Models\User::query()->whereKey($actorId)->value('name') : 'طلب سحب من الأسرة'],
@@ -327,7 +327,7 @@ class PartnerFinanceService
         abort_if($due['pending_request'] !== null, 409, 'عندك طلب تسوية مفتوح، '.PartnerFamilyService::displayName($family->partner_account_id).' يراجعه.');
         abort_if($due['unpaid'] <= 0, 409, 'ما عندك مستحقات غير مسوّاة الحين.');
         if ($due['next_request_at']) {
-            abort(409, 'تقدرين تطلبين تسوية جديدة بعد '.$due['request_wait_days'].' أيام من آخر طلب أو كشف، يعني من '
+            abort(409, 'طلب تسوية جديدة متاح بعد '.$due['request_wait_days'].' أيام من آخر طلب أو كشف، يعني من '
                 .Carbon::parse($due['next_request_at'])->timezone('Asia/Riyadh')->format('Y/m/d H:i').'.');
         }
 

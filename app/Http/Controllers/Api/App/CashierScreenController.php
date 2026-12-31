@@ -217,7 +217,7 @@ class CashierScreenController extends Controller
         $ctx = $this->staff->resolve($request);
         // The owner; or, for the menu, an employee given «إدارة المنيو» from its own account.
         $allowed = $ctx->isOwner() || ($staffPermission !== null && $ctx->can($staffPermission));
-        abort_unless($allowed && $ctx->device === null, 403, 'هذه للمالكة فقط.');
+        abort_unless($allowed && $ctx->device === null, 403, 'هذه لصاحب المتجر فقط.');
 
         return $ctx->store;
     }

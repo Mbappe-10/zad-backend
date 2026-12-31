@@ -63,6 +63,7 @@
         @if(!empty($r['customer_name']))<span class="value">{{ $r['customer_name'] }}</span><br>@endif
         @if(!empty($r['customer_vat_number']))<span class="label">الرقم الضريبي</span> <b>{{ $r['customer_vat_number'] }}</b><br>@endif
         @if(!empty($r['customer_address']))<span class="label">العنوان</span> {{ $r['customer_address'] }}<br>@endif
+        @if(!empty($r['customer_note']))<span class="label">ملاحظة</span> {{ $r['customer_note'] }}<br>@endif
         <span class="value" style="direction:ltr">{{ $r['customer'] ?: (empty($r['customer_name']) ? '—' : '') }}</span></td>
 </tr></table>
 

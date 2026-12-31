@@ -292,6 +292,8 @@ class SaleReceiptService
             'url' => $this->publicUrl($receipt),
             'staff_name' => $receipt->sale_type === SaleReceipt::TYPE_PLATFORM ? null : ($receipt->staff_name ?? null),
             'customer_name' => $receipt->customer_name ?? null,
+            // Only a note the cashier chose to show: this shape also reaches the customer.
+            'customer_note' => ($receipt->note_public ?? false) ? ($receipt->note ?? null) : null,
             'customer_vat_number' => $receipt->customer_vat_number ?? null,
             'customer_address' => implode('، ', array_filter([$receipt->customer_street ?? null, ($receipt->customer_building ?? null) ? 'مبنى '.$receipt->customer_building : null,
                 $receipt->customer_district ?? null, $receipt->customer_city ?? null, $receipt->customer_postal ?? null])) ?: null,
@@ -302,6 +304,12 @@ class SaleReceiptService
             'returned_total' => (float) ($receipt->returned_total ?? 0),
             'zatca_status' => app(\App\Services\App\ZatcaService::class)->documentFor($receipt)?->status,
         ] + ($admin ? ['public_token' => $receipt->public_token] : []);
+    }
+
+    /** The same, with the shop's own note. Never for a page a customer can open. */
+    public function shopPayload(SaleReceipt $receipt, bool $admin = false): array
+    {
+        return $this->payload($receipt, $admin) + ['note' => $receipt->note ?? null];
     }
 
     /** VAT block of a tax invoice, or null for a normal (non-tax) receipt. */
@@ -331,7 +339,7 @@ class SaleReceiptService
         File::ensureDirectoryExists($temp);
         $thermal = app(\App\Services\App\ReceiptStyleService::class)->thermalFor($receipt);
         // The long receipt prints on an 80 mm roll; its height grows with the number of items.
-        $format = $thermal ? [80, 160 + 11 * count($receipt->items ?? []) + 5 * collect($receipt->items ?? [])->where('base_price', '>', 0)->count() + ($receipt->seller_vat_number ? 45 : 0) + ($thermal['hide_zad_branding'] ? 0 : 30)] : 'A4';
+        $format = $thermal ? [80, 160 + (($receipt->note_public ?? false) ? 22 : 0) + 11 * count($receipt->items ?? []) + 5 * collect($receipt->items ?? [])->where('base_price', '>', 0)->count() + ($receipt->seller_vat_number ? 45 : 0) + ($thermal['hide_zad_branding'] ? 0 : 30)] : 'A4';
         $margins = $thermal ? ['margin_left' => 4, 'margin_right' => 4, 'margin_top' => 4, 'margin_bottom' => 4]
             : ['margin_left' => 14, 'margin_right' => 14, 'margin_top' => 12, 'margin_bottom' => 12];
         $pdf = new Mpdf(['mode' => 'utf-8', 'format' => $format, 'tempDir' => $temp,

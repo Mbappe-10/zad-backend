@@ -59,7 +59,7 @@ class PartnerSettlementService
     public static function signature(string $png): void
     {
         if (! preg_match('#^data:image/png;base64,[A-Za-z0-9+/=]{100,}$#', $png) || strlen($png) > 400_000) {
-            throw ValidationException::withMessages(['signature' => ['التوقيع غير صالح. وقّعي مرة ثانية.']]);
+            throw ValidationException::withMessages(['signature' => ['التوقيع غير صالح. أعد التوقيع.']]);
         }
     }
 
@@ -92,7 +92,7 @@ class PartnerSettlementService
     /** Step 1, the other way: the family disputes its statement with a reason. */
     public function disputeStatement(PartnerFamily $family, int $id, string $reason, ?string $ip): PartnerSettlement
     {
-        abort_if(trim($reason) === '', 422, 'اكتبي سبب الاعتراض.');
+        abort_if(trim($reason) === '', 422, 'سبب الاعتراض مطلوب.');
 
         return DB::transaction(function () use ($family, $id, $reason, $ip): PartnerSettlement {
             $s = $this->settlementFor($family->partner_account_id, $id, true);
@@ -180,7 +180,7 @@ class PartnerSettlementService
                 'reference' => $data['reference'] ?? null, 'proof_sha256' => $sha,
             ], null, $ip);
             $this->notify->send($familyId, 'settlement_paid', 'انصرف لك '.number_format((float) $mine['due'], 2).' ر.س',
-                "تسوية {$s->number} ".($data['method'] === 'cash' ? 'نقداً' : 'بتحويل بنكي').'. افتحي «مستحقاتي» ووقّعي إقرار الاستلام.');
+                "تسوية {$s->number} ".($data['method'] === 'cash' ? 'نقداً' : 'بتحويل بنكي').'. باقي توقيع إقرار الاستلام من «مستحقاتي».');
 
             return $payout;
         });

@@ -49,7 +49,7 @@ class PartnerFamilyPortalController extends Controller
         $data = $request->validate([
             'signature' => ['required', 'string', 'max:400000'],
             'accepted' => ['accepted'],
-        ], ['accepted.accepted' => 'لازم توافقين على بنود العقد.', 'signature.required' => 'وقّعي أولاً.']);
+        ], ['accepted.accepted' => 'الموافقة على بنود العقد مطلوبة.', 'signature.required' => 'التوقيع مطلوب.']);
         $row = $this->agency->sign($family, $data['signature'], $request->ip());
         $this->families->audit(PartnerAccount::query()->findOrFail($family->partner_account_id), $family, 'family', $family->id,
             'agency_signed', ['contract' => [null, $row->contract_number]], null, $request->ip());
@@ -127,7 +127,7 @@ class PartnerFamilyPortalController extends Controller
             'fl_number.regex' => 'رقم وثيقة العمل الحر غير صحيح.',
             'pin.digits' => 'الرمز 4 أرقام.',
             'pin.confirmed' => 'تأكيد الرمز ما يطابق.',
-            'consent.accepted' => 'لازم توافقين على حفظ بياناتك.',
+            'consent.accepted' => 'الموافقة على حفظ بياناتك مطلوبة.',
             'min' => 'القيمة قصيرة.',
             'max' => 'القيمة طويلة.',
             'invite.*' => 'رابط الدعوة غير صالح.',
@@ -147,7 +147,7 @@ class PartnerFamilyPortalController extends Controller
         ], ['required' => 'هذا الحقل مطلوب.', 'pin.digits' => 'الرمز 4 أرقام.']);
         $result = $this->families->login($data['phone'], $data['pin'], $data['family_id'] ?? null);
         if (is_array($result)) {
-            return response()->json(['message' => 'رقمك مسجّل عند أكثر من متجر. اختاري المتجر.', 'choose' => $result], 409);
+            return response()->json(['message' => 'رقمك مسجّل عند أكثر من متجر. اختر المتجر.', 'choose' => $result], 409);
         }
 
         return $this->session($request, $result, 'أهلاً فيك.');

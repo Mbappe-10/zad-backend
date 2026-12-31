@@ -32,6 +32,7 @@
         @endif
         @if(!empty($r['customer_name']))<div class="row"><span class="muted">العميل</span><b>{{ $r['customer_name'] }}</b></div>@endif
         @if(!empty($r['customer_vat_number']))<div class="row"><span class="muted">الرقم الضريبي للعميل</span><b dir="ltr">{{ $r['customer_vat_number'] }}</b></div>@endif
+        @if(!empty($r['customer_note']))<div class="row"><span class="muted">ملاحظة</span><b>{{ $r['customer_note'] }}</b></div>@endif
         <div class="row"><span class="muted">رقم الإيصال</span><b dir="ltr">{{ $r['number'] }}</b></div>
         @if($r['order_number'])<div class="row"><span class="muted">رقم الطلب</span><b dir="ltr">{{ $r['order_number'] }}</b></div>@endif
         <div class="row"><span class="muted">التاريخ</span><b>{{ $issued?->format('Y/m/d — h:i A') }}</b></div>

@@ -37,7 +37,7 @@ class PartnerWithdrawalController extends Controller
             'account_holder' => ['nullable', 'string', 'max:120'], 'bank_name' => ['nullable', 'string', 'max:80'],
             'iban' => ['nullable', 'string', 'max:40'], 'iban_confirmation' => ['nullable', 'string', 'max:40'],
             'note' => ['nullable', 'string', 'max:300'],
-        ], ['method.required' => 'اختاري طريقة الاستلام.', 'signature.required' => 'وقّعي على الطلب.']);
+        ], ['method.required' => 'طريقة الاستلام مطلوبة.', 'signature.required' => 'التوقيع على الطلب مطلوب.']);
         $r = $this->withdrawals->request($this->family($request), $d, $request->ip());
 
         return response()->json(['data' => $this->withdrawals->payload($r, false), 'message' => 'وصل طلب السحب '.$r->number.'.'], 201);

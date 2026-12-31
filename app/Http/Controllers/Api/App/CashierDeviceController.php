@@ -39,8 +39,8 @@ class CashierDeviceController extends Controller
                 ->filter(fn ($s) => $ctx->device->personal_staff_id === null || (int) $s->id === (int) $ctx->device->personal_staff_id)
                 ->map(fn ($s) => [
                     'id' => $s->id,
-                    'name' => $s->name,
-                    'role_label' => $s->isOwner() ? 'المالكة' : (CashierStaffService::ROLES[$s->role]['label'] ?? $s->role),
+                    'name' => $s->isOwner() ? \App\Support\OwnerTitle::name($s->name, (int) $s->store_id) : $s->name,
+                    'role_label' => $s->isOwner() ? \App\Support\OwnerTitle::of((int) $s->store_id) : (CashierStaffService::ROLES[$s->role]['label'] ?? $s->role),
                     'color' => $s->color,
                     'has_pin' => $s->pin_hash !== null,
                 ])->values(),
@@ -58,7 +58,7 @@ class CashierDeviceController extends Controller
             'device_name' => ['nullable', 'string', 'max:60'],
         ]);
         $code = preg_match('/([A-Za-z2-9]{6})\s*$/', trim($data['code']), $m) ? $m[1] : $data['code'];
-        [$device, $token, $member] = $this->staff->joinWithDevice($code, $data['device_name'] ?? 'جوال الموظفة');
+        [$device, $token, $member] = $this->staff->joinWithDevice($code, $data['device_name'] ?? 'جوال الموظف');
         if (empty($data['device_name'])) {
             $device->forceFill(['name' => 'جوال '.$member->name])->save();
         }

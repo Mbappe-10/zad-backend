@@ -68,6 +68,7 @@
     @if(!empty($r['staff_name']))<div class="row"><span class="mu">الكاشير</span><b>{{ $r['staff_name'] }}</b></div>@endif
     @if(!empty($r['customer_name']))<div class="row"><span class="mu">العميل</span><b>{{ $r['customer_name'] }}</b></div>@endif
     @if(!empty($r['customer_vat_number']))<div class="row"><span class="mu">الرقم الضريبي للعميل</span><b class="n">{{ $r['customer_vat_number'] }}</b></div>@endif
+    @if(!empty($r['customer_note']))<div class="row"><span class="mu">ملاحظة</span><b>{{ $r['customer_note'] }}</b></div>@endif
     <div class="hr"></div>
     <table>
         <tr><th>الكمية</th><th>المنتج</th><th class="n">سعر الوحدة</th><th class="n">{{ $tax ? 'شامل الضريبة' : 'المبلغ' }}</th></tr>

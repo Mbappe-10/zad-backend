@@ -220,7 +220,7 @@ class PartnerFamiliesTest extends TestCase
         $user = $this->partner();
         $token = $this->inviteToken($user);
         $this->join($token, ['consent' => false, 'national_id' => '123'])->assertStatus(422)
-            ->assertJsonPath('errors.consent.0', 'لازم توافقين على حفظ بياناتك.')
+            ->assertJsonPath('errors.consent.0', 'الموافقة على حفظ بياناتك مطلوبة.')
             ->assertJsonPath('errors.national_id.0', 'رقم الهوية أو الإقامة 10 أرقام ويبدأ بـ 1 أو 2.');
         $this->join($token)->assertCreated();
         $msg = $this->join($token)->assertStatus(422)->json('errors.phone.0');

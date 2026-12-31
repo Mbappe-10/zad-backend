@@ -3,11 +3,11 @@
 namespace App\Http\Middleware;
 
 use App\Models\AppProfile;
+use App\Models\PersonalAccessToken;
 use App\Models\Store;
 use App\Services\App\CashierReviewService;
 use Closure;
 use Illuminate\Http\Request;
-use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -23,7 +23,7 @@ class KeepCashierSession
     {
         $response = $next($request);
         $token = $request->user()?->currentAccessToken();
-        if ($response->getStatusCode() < 400 && $token instanceof PersonalAccessToken && $token->expires_at !== null
+        if ($response->getStatusCode() < 400 && $token !== null && $token::class === PersonalAccessToken::class && $token->expires_at !== null
             && ! EnsureDashboardToken::isDashboardToken($token)
             // One write in half an hour at most.
             && $token->expires_at->lt(now()->addHours(self::HOURS)->subMinutes(30))

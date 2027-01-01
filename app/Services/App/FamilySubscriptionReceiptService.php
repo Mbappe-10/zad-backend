@@ -29,7 +29,7 @@ class FamilySubscriptionReceiptService
     }
 
     /** Called inside the payment/grant transaction. Historical receipts never follow later edits. */
-    public function issue(FamilyStorePurchase $purchase, string $paymentId): void
+    public function issue(FamilyStorePurchase $purchase, string $paymentId, array $overrides = []): void
     {
         if ($purchase->receipt_snapshot) {
             return;
@@ -80,6 +80,7 @@ class FamilySubscriptionReceiptService
             'moyasar_payment_id' => $paymentId,
             'payment_mode' => $purchase->mode,
         ];
+        $snapshot = array_replace($snapshot, $overrides);
         $hash = hash('sha256', json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
         $purchase->update(['receipt_number' => $number, 'receipt_snapshot' => $snapshot, 'receipt_hash' => $hash]);
     }

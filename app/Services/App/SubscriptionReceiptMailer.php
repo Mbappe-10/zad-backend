@@ -37,7 +37,8 @@ class SubscriptionReceiptMailer
     /** The shop's email, or the email of the account that paid. */
     public function recipient(FamilyStorePurchase $purchase, ?User $payer = null): ?string
     {
-        $payer ??= $purchase->created_by ? User::query()->find($purchase->created_by) : null;
+        // A directly paid invoice is written by the platform owner, who is not the buyer.
+        $payer ??= $purchase->created_by && $purchase->mode !== ManualCashierInvoiceService::MODE ? User::query()->find($purchase->created_by) : null;
         $shop = ProductiveFamily::query()->whereKey($purchase->productive_family_id)->value('email');
         foreach ([$shop, $payer?->email] as $email) {
             if (filter_var((string) $email, FILTER_VALIDATE_EMAIL)) {

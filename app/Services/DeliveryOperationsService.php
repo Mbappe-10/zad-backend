@@ -82,6 +82,18 @@ class DeliveryOperationsService
                 ]);
             }
 
+            // A paid ride needs its courier before pickup; otherwise his fee is settled to nobody.
+            if (
+                $status === Order::STATUS_PICKED_UP &&
+                $order->driver_id === null &&
+                (float) $order->delivery_fee > 0 &&
+                ! OrderSettlementService::hasExternalCourier((int) $order->id)
+            ) {
+                throw ValidationException::withMessages([
+                    'status' => ['حدد المندوب واضغط «إسناد» قبل «تم الاستلام»، عشان أجرته تروح لمحفظته.'],
+                ]);
+            }
+
             $now = now();
 
             $updates = [

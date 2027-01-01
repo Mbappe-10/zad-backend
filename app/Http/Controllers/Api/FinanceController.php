@@ -229,6 +229,7 @@ return response()->json($q->latest('entry_date')->latest('id')->paginate(min((in
             ])
             ->latest('id')
             ->paginate((int) ($data['per_page'] ?? 25));
+        $result->getCollection()->each(fn (OrderSettlement $row) => $row->setAttribute('driver_missing', \App\Services\OrderSettlementService::missingCourier($row)));
 
         $summaryQuery = $this->settlementQuery($data);
 
@@ -368,6 +369,29 @@ return response()->json($q->latest('entry_date')->latest('id')->paginate(min((in
 
         return response()->json([
             'message' => 'تم إيقاف التسوية للمراجعة.',
+            'data' => $settlement,
+        ]);
+    }
+
+    /** Who can be named as the courier of a finished order; the last one it was offered to comes first. */
+    public function settlementCouriers(OrderSettlement $settlement): JsonResponse
+    {
+        $last = \App\Models\DeliveryAssignment::query()->where('order_id', $settlement->order_id)->latest('id')->value('driver_id');
+
+        return response()->json([
+            'data' => \App\Models\Driver::query()->whereNotIn('status', ['pending', 'rejected'])->orderBy('name')->get(['id', 'name', 'phone']),
+            'suggested_id' => $last,
+        ]);
+    }
+
+    public function attachSettlementCourier(Request $request, OrderSettlement $settlement): JsonResponse
+    {
+        $data = $request->validate(['driver_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('drivers', 'id')->whereNull('deleted_at')]]);
+        $driver = \App\Models\Driver::query()->findOrFail($data['driver_id']);
+        $settlement = $this->settlementsService->attachCourier($settlement, $driver, $request->user()?->id);
+
+        return response()->json([
+            'message' => "راحت {$settlement->driver_net} ر.س لمحفظة {$driver->name}.",
             'data' => $settlement,
         ]);
     }

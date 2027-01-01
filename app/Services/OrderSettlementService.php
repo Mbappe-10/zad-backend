@@ -407,6 +407,78 @@ class OrderSettlementService
         });
     }
 
+    /** «مندوب خارجي طوارئ»: an outside courier is paid outside the platform and has no wallet here. */
+    public static function hasExternalCourier(int $orderId): bool
+    {
+        return \Illuminate\Support\Facades\Schema::hasColumn('custom_requests', 'external_driver')
+            && DB::table('custom_requests')->where('order_id', $orderId)->whereNotNull('external_driver')->exists();
+    }
+
+    /** The courier's fee was worked out, but the order was finished without naming him: nobody was paid. */
+    public static function missingCourier(OrderSettlement $settlement): bool
+    {
+        return $settlement->driver_id === null
+            && $settlement->driver_wallet_transaction_id === null
+            && (float) $settlement->driver_net > 0
+            && $settlement->status !== OrderSettlement::STATUS_REVERSED
+            && ! self::hasExternalCourier((int) $settlement->order_id);
+    }
+
+    /**
+     * The owner names who delivered a finished order that had no courier on it. The fee already worked out goes
+     * to his wallet once, in the settlement's own state (pending or released). No other amount changes.
+     */
+    public function attachCourier(OrderSettlement $settlement, Driver $driver, ?int $userId = null): OrderSettlement
+    {
+        return DB::transaction(function () use ($settlement, $driver, $userId): OrderSettlement {
+            $settlement = OrderSettlement::query()->lockForUpdate()->findOrFail($settlement->id);
+            $order = Order::query()->lockForUpdate()->findOrFail($settlement->order_id);
+            $this->assertNotProductionTestPayment((int) $order->id);
+
+            if (! self::missingCourier($settlement) || ($order->driver_id !== null && $order->driver_id !== $driver->id)) {
+                throw ValidationException::withMessages([
+                    'driver_id' => ['هذي التسوية لها مندوب أو ما فيها أجرة مندوب.'],
+                ]);
+            }
+
+            $transaction = $this->financial->holdCredit(
+                $this->wallet(Driver::class, $driver->id),
+                (float) $settlement->driver_net,
+                "SET-{$order->id}-DRIVER",
+                'order_settlement_driver',
+                "ربح رحلة الطلب {$order->number}",
+                $settlement,
+                $userId,
+            );
+            if ($settlement->status === OrderSettlement::STATUS_RELEASED) {
+                $this->financial->releaseHeldCredit($transaction->id, $userId);
+            }
+
+            $settlement->update(['driver_id' => $driver->id, 'driver_wallet_transaction_id' => $transaction->id]);
+            // Quietly: the order finished before, so nobody is notified of a new courier.
+            $order->forceFill(['driver_id' => $driver->id])->saveQuietly();
+            OrderCommission::query()->firstOrCreate(
+                ['order_id' => $order->id, 'beneficiary_type' => 'driver', 'beneficiary_id' => $driver->id],
+                [
+                    'commission_rule_id' => data_get($settlement->calculation_snapshot, 'driver_rule_id'),
+                    'base_amount' => $settlement->driver_gross,
+                    'commission_amount' => $settlement->driver_commission,
+                    'status' => $settlement->status === OrderSettlement::STATUS_RELEASED ? 'released' : 'pending',
+                    'released_at' => $settlement->released_at,
+                ],
+            );
+            OrderStatusHistory::query()->create([
+                'order_id' => $order->id,
+                'from_status' => $order->status,
+                'to_status' => $order->status,
+                'note' => "حددت الإدارة مندوب الطلب بعد التسليم: {$driver->name}. أجرته {$settlement->driver_net} ر.س راحت لمحفظته.",
+                'changed_by' => $userId,
+            ]);
+
+            return $settlement->fresh(['driver:id,name,phone']);
+        }, 3);
+    }
+
     public function hold(OrderSettlement $settlement, string $reason): OrderSettlement
     {
         return DB::transaction(function () use ($settlement, $reason): OrderSettlement {

@@ -84,6 +84,10 @@ class ManualCashierInvoiceTest extends TestCase
         $this->assertStringContainsString('600.00', $html);
         $this->assertStringNotContainsString('ميسر', $html);
         $this->assertNotNull($purchase->receipt_pdf_path);
+        if (getenv('CI')) {
+            @mkdir(base_path('ci-previews'), 0775, true);
+            file_put_contents(base_path('ci-previews/manual-cashier-invoice.pdf'), app(\App\Services\App\FamilySubscriptionReceiptService::class)->pdf($purchase));
+        }
     }
 
     public function test_a_repeated_click_returns_the_same_invoice(): void

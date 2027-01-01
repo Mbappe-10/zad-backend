@@ -896,6 +896,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('/settlements', [FinanceController::class, 'settlements']);
         Route::post('/settlements/{settlement}/release', [FinanceController::class, 'releaseSettlement']);
         Route::post('/settlements/{settlement}/hold', [FinanceController::class, 'holdSettlement']);
+        Route::get('/settlements/{settlement}/couriers', [FinanceController::class, 'settlementCouriers']);
+        Route::post('/settlements/{settlement}/courier', [FinanceController::class, 'attachSettlementCourier']);
     });
      
     Route::prefix('admin/drivers')->middleware('permission:drivers.manage')->group(function (): void {

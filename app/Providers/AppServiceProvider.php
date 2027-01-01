@@ -49,6 +49,7 @@ class AppServiceProvider extends ServiceProvider
         \App\Models\Order::observe(\App\Observers\OrderAlertObserver::class);
         \App\Models\Order::observe(\App\Observers\MarketerOrderObserver::class);
         \App\Models\Order::observe(\App\Observers\CourierOrderObserver::class);
+        \App\Models\Driver::observe(\App\Observers\DriverWalletObserver::class);
         // P3: a closed month's original sales and returns refuse edits; only settlement linking may still be set.
         foreach ([\App\Models\PartnerSale::class, \App\Models\PartnerSaleItem::class, \App\Models\PartnerReturn::class, \App\Models\PartnerReturnItem::class] as $m) {
             $m::updating(function ($row): void {

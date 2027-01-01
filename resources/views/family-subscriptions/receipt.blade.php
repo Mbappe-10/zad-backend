@@ -11,7 +11,8 @@
     $discount = (int) ($receipt['discount_halalas'] ?? 0);
     $planNames = ['silver' => 'الباقة الفضية', 'gold' => 'الباقة الذهبية', 'free' => 'الباقة المجانية'];
     $planName = $receipt['plan_name'] ?? ($planNames[$receipt['plan_code']] ?? $receipt['plan_code']);
-    $modes = ['live' => 'ميسر — دفع إلكتروني', 'sandbox' => 'ميسر — بيئة تجريبية', 'coupon' => 'خصم كامل بكود — بدون دفع'];
+    $modes = ['live' => 'ميسر — دفع إلكتروني', 'sandbox' => 'ميسر — بيئة تجريبية', 'coupon' => 'خصم كامل بكود — بدون دفع',
+        'manual' => \App\Services\App\ManualCashierInvoiceService::METHODS[$receipt['payment_method'] ?? ''] ?? 'دفع مباشر'];
     $method = $modes[$receipt['payment_mode'] ?? ''] ?? ($receipt['payment_mode'] ?? '');
 @endphp
 <!doctype html>
@@ -93,8 +94,9 @@
 <table width="100%" style="margin-top:14px" cellspacing="0"><tr>
     <td width="62%" class="card" style="vertical-align:top">
         <div class="label">طريقة السداد</div><div class="value">{{ $method }}</div>
-        <div class="label" style="margin-top:6px">وقت تأكيد السداد</div><div class="value">{{ $paid?->format('Y/m/d h:i:s A') }}</div>
-        @if(($receipt['payment_mode'] ?? '') !== 'coupon')
+        @php($manual = ($receipt['payment_mode'] ?? '') === 'manual')
+        <div class="label" style="margin-top:6px">{{ $manual ? 'تاريخ السداد' : 'وقت تأكيد السداد' }}</div><div class="value">{{ $paid?->format($manual ? 'Y/m/d' : 'Y/m/d h:i:s A') }}</div>
+        @if(! in_array($receipt['payment_mode'] ?? '', ['coupon', 'manual'], true))
         <div class="label" style="margin-top:6px">مرجع عملية ميسر</div><div class="mono">{{ $receipt['moyasar_payment_id'] }}</div>
         @endif
     </td>

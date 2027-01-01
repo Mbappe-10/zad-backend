@@ -72,6 +72,7 @@ final class CashierBillsTaxFileTest extends TestCase
 
     public function test_the_invoice_qr_fills_the_bill_and_the_owner_bill_counts_with_its_photo(): void
     {
+        $this->travelTo(now()->startOfMonth()->addDays(14)->setTime(9, 0)); // never at the edge of a month
         $this->freezeSecond(); // the same invoice twice means the same second on both
         $read = CashierBillService::readQr(self::qr('مؤسسة البن', '300000000000003', '2026-12-13T10:00:00Z', '115.00', '15.00'));
         $this->assertSame('300000000000003', $read['vat_number']);
@@ -132,6 +133,7 @@ final class CashierBillsTaxFileTest extends TestCase
 
     public function test_the_tax_file_has_the_return_box_by_box_the_invoices_the_journal_and_the_purchases(): void
     {
+        $this->travelTo(now()->startOfMonth()->addDays(14)->setTime(9, 0)); // never at the edge of a month
         $at = Carbon::now('Asia/Riyadh')->startOfMonth()->addDays(2)->setTime(10, 15);
         foreach ([[115, 15, 'cash'], [230, 30, 'network'], [57.5, 7.5, 'network']] as $i => [$total, $vat, $method]) {
             $r = SaleReceipt::query()->create([

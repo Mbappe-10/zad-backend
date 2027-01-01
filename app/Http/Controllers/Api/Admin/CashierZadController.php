@@ -11,10 +11,12 @@ use App\Models\ProductiveFamily;
 use App\Models\SaleReceipt;
 use App\Models\Store;
 use App\Services\App\CashierZadService;
+use App\Services\App\ManualCashierInvoiceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 
 /** Owner governance for Cashier Zad: price, features, launch offer and Pro time. */
 class CashierZadController extends Controller
@@ -120,6 +122,7 @@ class CashierZadController extends Controller
         $this->owner($request);
         $grants = FamilyCashierGrant::query()->whereNull('revoked_at')->where('ends_at', '>', now())->get()->groupBy('productive_family_id');
         $basicFor = array_values(array_diff($this->cashier->settings()['basic_for'], ['free']));
+        $invoices = FamilyStorePurchase::query()->whereIn('id', $grants->flatten()->pluck('purchase_id')->filter())->pluck('receipt_number', 'id');
         $gold = FamilyStoreGrant::query()->whereIn('plan_code', $basicFor ?: ['__none__'])->whereNull('revoked_at')
             ->where('starts_at', '<=', now())->where('ends_at', '>', now())->pluck('productive_family_id')->unique();
         $ids = $grants->keys()->merge($gold)->unique()->values();
@@ -130,7 +133,7 @@ class CashierZadController extends Controller
             ->where('issued_at', '>=', $monthStart)->whereIn('productive_family_id', $ids)
             ->selectRaw('productive_family_id, count(*) as c, sum(total) as t')->groupBy('productive_family_id')->get()->keyBy('productive_family_id');
 
-        $rows = $ids->map(function ($id) use ($grants, $gold, $families, $stores, $sales): array {
+        $rows = $ids->map(function ($id) use ($grants, $gold, $families, $stores, $sales, $invoices): array {
             $active = ($grants[$id] ?? collect())->sortByDesc('ends_at');
             $current = $active->first(fn ($g) => $g->starts_at->lte(now()));
 
@@ -144,7 +147,8 @@ class CashierZadController extends Controller
                 'source' => $current?->source ?? ($active->first()?->source ?? 'plan'),
                 'ends_at' => $active->first()?->ends_at?->toISOString(),
                 'grants' => $active->map(fn ($g) => ['id' => $g->id, 'source' => $g->source, 'starts_at' => $g->starts_at->toISOString(),
-                    'ends_at' => $g->ends_at->toISOString(), 'reason' => $g->reason])->values(),
+                    'ends_at' => $g->ends_at->toISOString(), 'reason' => $g->reason,
+                    'purchase_id' => $g->purchase_id, 'invoice_number' => $invoices[$g->purchase_id] ?? null])->values(),
                 'month_sales' => round((float) ($sales[$id]->t ?? 0), 2),
                 'month_sales_count' => (int) ($sales[$id]->c ?? 0),
             ];
@@ -184,6 +188,29 @@ class CashierZadController extends Controller
         });
 
         return response()->json(['message' => 'تم منح كاشير زاد برو.', 'data' => $grant], 201);
+    }
+
+    /** An invoice for a cashier the customer paid the owner directly: for a period given before, or for new time. */
+    public function manualInvoice(Request $request, ManualCashierInvoiceService $invoices): JsonResponse
+    {
+        $this->owner($request);
+        $data = $request->validate([
+            'productive_family_id' => ['required', 'integer', 'exists:productive_families,id'],
+            'grant_id' => ['nullable', 'integer'],
+            'days' => ['required_without:grant_id', 'nullable', 'integer', 'between:1,3650'],
+            'amount' => ['required', 'numeric', 'decimal:0,2', 'min:1', 'max:100000'],
+            'method' => ['required', Rule::in(array_keys(ManualCashierInvoiceService::METHODS))],
+            'request_id' => ['required', 'uuid'],
+            'paid_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.now('Asia/Riyadh')->subYear()->toDateString(),
+                'before_or_equal:'.now('Asia/Riyadh')->toDateString()],
+        ], ['paid_on.before_or_equal' => 'تاريخ الدفع ما يكون في المستقبل.', 'paid_on.after_or_equal' => 'تاريخ الدفع قديم، تأكد من السنة.']);
+        $purchase = $invoices->issue((int) $data['productive_family_id'], (int) round($data['amount'] * 100), $data['method'],
+            $data['request_id'], $request->user()->id, $data['days'] ?? null, $data['grant_id'] ?? null, $data['paid_on'] ?? null);
+
+        return response()->json(['message' => 'صدرت الفاتورة '.$purchase->receipt_number.'.', 'data' => [
+            'id' => $purchase->id, 'number' => $purchase->receipt_number, 'duration_days' => $purchase->duration_days,
+            'amount' => round($purchase->amount_halalas / 100, 2), 'ends_at' => $purchase->receipt_snapshot['ends_at'] ?? null,
+        ]], 201);
     }
 
     public function revoke(Request $request, FamilyCashierGrant $grant): JsonResponse

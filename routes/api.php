@@ -270,6 +270,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/admin/cashier-zad/accounts/{store}/menu-link', [\App\Http\Controllers\Api\Admin\CashierStoreAccessController::class, 'menuLink'])->whereNumber('store')->middleware('throttle:60,1');
     Route::post('/admin/cashier-zad/accounts/{store}/screen-link', [\App\Http\Controllers\Api\Admin\CashierStoreAccessController::class, 'screenLink'])->whereNumber('store')->middleware('throttle:20,1');
     Route::post('/admin/cashier-zad/grants', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'grant'])->middleware('throttle:20,1');
+    Route::post('/admin/cashier-zad/manual-invoices', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'manualInvoice'])->middleware('throttle:20,1');
     Route::post('/admin/cashier-zad/grants/{grant}/revoke', [\App\Http\Controllers\Api\Admin\CashierZadController::class, 'revoke'])->whereNumber('grant')->middleware('throttle:20,1');
     // New features: closed, on trial with chosen stores, or open for everyone.
     Route::get('/admin/feature-rollout', [\App\Http\Controllers\Api\Admin\FeatureRolloutController::class, 'index']);

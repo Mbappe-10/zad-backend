@@ -5,6 +5,7 @@ namespace App\Services\App;
 use App\Models\FamilyCashierGrant;
 use App\Models\FamilyStorePurchase;
 use App\Models\ProductiveFamily;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -28,9 +29,12 @@ class ManualCashierInvoiceService
      * With $grantId the time was given before: the invoice covers that period and adds no days.
      * Without it, $days of Pro time are added now. $requestId makes a repeated click return the same invoice.
      */
-    public function issue(int $familyId, int $amountHalalas, string $method, string $requestId, int $by, ?int $days = null, ?int $grantId = null): FamilyStorePurchase
+    public function issue(int $familyId, int $amountHalalas, string $method, string $requestId, int $by, ?int $days = null, ?int $grantId = null, ?string $paidOn = null): FamilyStorePurchase
     {
-        $purchase = DB::transaction(function () use ($familyId, $amountHalalas, $method, $requestId, $by, $days, $grantId): FamilyStorePurchase {
+        // The day the money arrived (Makkah time). The invoice itself is always issued today.
+        $paidAt = $paidOn === null || $paidOn === now('Asia/Riyadh')->toDateString()
+            ? now() : Carbon::parse($paidOn, 'Asia/Riyadh')->setTime(12, 0)->utc();
+        $purchase = DB::transaction(function () use ($familyId, $amountHalalas, $method, $requestId, $by, $days, $grantId, $paidAt): FamilyStorePurchase {
             ProductiveFamily::query()->whereKey($familyId)->lockForUpdate()->firstOrFail();
             $existing = FamilyStorePurchase::query()->where('given_id', $requestId)->first();
             if ($existing) {
@@ -60,7 +64,7 @@ class ManualCashierInvoiceService
                 'currency' => 'SAR',
                 'mode' => self::MODE,
                 'status' => 'paid',
-                'paid_at' => now(),
+                'paid_at' => $paidAt,
                 'given_id' => $requestId,
                 'callback_token_hash' => hash('sha256', Str::random(64)),
                 'expires_at' => now(),

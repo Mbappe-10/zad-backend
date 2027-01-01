@@ -94,7 +94,8 @@
 <table width="100%" style="margin-top:14px" cellspacing="0"><tr>
     <td width="62%" class="card" style="vertical-align:top">
         <div class="label">طريقة السداد</div><div class="value">{{ $method }}</div>
-        <div class="label" style="margin-top:6px">وقت تأكيد السداد</div><div class="value">{{ $paid?->format('Y/m/d h:i:s A') }}</div>
+        @php($manual = ($receipt['payment_mode'] ?? '') === 'manual')
+        <div class="label" style="margin-top:6px">{{ $manual ? 'تاريخ السداد' : 'وقت تأكيد السداد' }}</div><div class="value">{{ $paid?->format($manual ? 'Y/m/d' : 'Y/m/d h:i:s A') }}</div>
         @if(! in_array($receipt['payment_mode'] ?? '', ['coupon', 'manual'], true))
         <div class="label" style="margin-top:6px">مرجع عملية ميسر</div><div class="mono">{{ $receipt['moyasar_payment_id'] }}</div>
         @endif

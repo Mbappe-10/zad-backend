@@ -90,6 +90,19 @@ class ManualCashierInvoiceTest extends TestCase
         }
     }
 
+    public function test_the_owner_writes_the_day_he_was_paid_but_never_a_future_one(): void
+    {
+        $day = now('Asia/Riyadh')->subDays(3);
+        $this->postJson(self::URL, $this->body(['paid_on' => now('Asia/Riyadh')->addDay()->toDateString()]))->assertStatus(422);
+        $this->postJson(self::URL, $this->body(['paid_on' => $day->toDateString()]))->assertCreated();
+        $purchase = FamilyStorePurchase::query()->sole();
+        $this->assertSame($day->toDateString(), $purchase->paid_at->timezone('Asia/Riyadh')->toDateString());
+        $html = view('family-subscriptions.receipt', ['receipt' => $purchase->receipt_snapshot, 'fingerprint' => $purchase->receipt_hash, 'images' => [], 'verifyUrl' => 'https://example.test'])->render();
+        $this->assertStringContainsString('تاريخ السداد', $html);
+        $this->assertStringContainsString($day->format('Y/m/d'), $html);
+        $this->assertStringContainsString(now('Asia/Riyadh')->format('Y/m/d'), $html);
+    }
+
     public function test_a_repeated_click_returns_the_same_invoice(): void
     {
         $body = $this->body();

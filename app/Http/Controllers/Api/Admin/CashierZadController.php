@@ -201,9 +201,11 @@ class CashierZadController extends Controller
             'amount' => ['required', 'numeric', 'decimal:0,2', 'min:1', 'max:100000'],
             'method' => ['required', Rule::in(array_keys(ManualCashierInvoiceService::METHODS))],
             'request_id' => ['required', 'uuid'],
-        ]);
+            'paid_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.now('Asia/Riyadh')->subYear()->toDateString(),
+                'before_or_equal:'.now('Asia/Riyadh')->toDateString()],
+        ], ['paid_on.before_or_equal' => 'تاريخ الدفع ما يكون في المستقبل.', 'paid_on.after_or_equal' => 'تاريخ الدفع قديم، تأكد من السنة.']);
         $purchase = $invoices->issue((int) $data['productive_family_id'], (int) round($data['amount'] * 100), $data['method'],
-            $data['request_id'], $request->user()->id, $data['days'] ?? null, $data['grant_id'] ?? null);
+            $data['request_id'], $request->user()->id, $data['days'] ?? null, $data['grant_id'] ?? null, $data['paid_on'] ?? null);
 
         return response()->json(['message' => 'صدرت الفاتورة '.$purchase->receipt_number.'.', 'data' => [
             'id' => $purchase->id, 'number' => $purchase->receipt_number, 'duration_days' => $purchase->duration_days,

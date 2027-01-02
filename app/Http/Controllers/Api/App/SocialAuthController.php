@@ -129,7 +129,7 @@ class SocialAuthController extends Controller
             ->createToken(
                 \App\Http\Middleware\EnsureDashboardToken::appTokenName($data['device_name'] ?? null),
                 ['*'],
-                \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry(),
+                \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry($user),
             )
             ->plainTextToken;
 
@@ -423,7 +423,7 @@ class SocialAuthController extends Controller
         $token = $user->createToken(
             \App\Http\Middleware\EnsureDashboardToken::appTokenName($data['device_name'] ?? 'zad-partner-google'),
             ['*'],
-            \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry(),
+            \App\Http\Middleware\EnsureDashboardToken::partnerSessionExpiry(),
         )->plainTextToken;
         $profile = AppProfile::query()->where('user_id', $user->id)->first();
         $member = $partner === null && $isMember ? app(\App\Services\Partners\PartnerAccess::class)->acceptFor($user) : null;
@@ -496,7 +496,7 @@ class SocialAuthController extends Controller
         $token = $user->createToken(
             \App\Http\Middleware\EnsureDashboardToken::appTokenName($data['device_name'] ?? 'zad-cashier-google'),
             ['*'],
-            \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry(),
+            \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry($user),
         )->plainTextToken;
         $profile = AppProfile::query()->where('user_id', $user->id)->first();
         $store = $profile?->productive_family_id ? \App\Models\Store::query()->where('productive_family_id', $profile->productive_family_id)->first() : null;
@@ -560,7 +560,7 @@ class SocialAuthController extends Controller
         $token = $user->createToken(
             \App\Http\Middleware\EnsureDashboardToken::appTokenName($data['device_name'] ?? 'zad-marketer-google'),
             ['*'],
-            \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry(),
+            \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry($user),
         )->plainTextToken;
         $profile = AppProfile::query()->where('user_id', $user->id)->first();
         $marketer = \App\Models\Marketer::query()->where('user_id', $user->id)->first();

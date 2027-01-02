@@ -101,7 +101,7 @@ class CashierAccountController extends Controller
         $token = $user->createToken(
             EnsureDashboardToken::appTokenName('zad-cashier-pin'),
             ['*'],
-            EnsureDashboardToken::appSessionExpiry(),
+            EnsureDashboardToken::appSessionExpiry($user),
         )->plainTextToken;
 
         return response()->json([

@@ -27,14 +27,14 @@ class KeepCashierSession
             && ! EnsureDashboardToken::isDashboardToken($token)
             // One write in half an hour at most.
             && $token->expires_at->lt(now()->addHours(self::HOURS)->subMinutes(30))
-            && $this->isWork($request) && ! $this->isPartner((int) $request->user()->getAuthIdentifier())) {
+            && self::isWork($request) && ! $this->isPartner((int) $request->user()->getAuthIdentifier())) {
             $token->forceFill(['expires_at' => now()->addHours(self::HOURS)])->save();
         }
 
         return $response;
     }
 
-    private function isWork(Request $request): bool
+    public static function isWork(Request $request): bool
     {
         $path = $request->path();
         if (! str_contains($path, '/cashier') || preg_match('#/(mirror|live|display)#', $path)) {

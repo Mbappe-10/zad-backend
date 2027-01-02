@@ -43,12 +43,22 @@ class EnsureDashboardToken
             && in_array(self::ABILITY, (array) $token->abilities, true);
     }
 
-    /** Hours an app sign-in (family, owner, driver, customer) stays signed in. */
-    public const APP_SESSION_HOURS = 6;
+    /** Hours an app sign-in (family, owner, driver, customer) stays signed in after its last use (KeepAppSession). */
+    public const APP_SESSION_HOURS = 24;
 
-    public static function appSessionExpiry(): \DateTimeInterface
+    /** A partner's sign-in keeps its own six hours and is never moved. */
+    public const PARTNER_SESSION_HOURS = 6;
+
+    public static function appSessionExpiry(?\App\Models\User $user = null): \DateTimeInterface
     {
-        return now()->addHours(self::APP_SESSION_HOURS);
+        return now()->addHours($user !== null && KeepAppSession::isPartner((int) $user->id)
+            ? self::PARTNER_SESSION_HOURS
+            : self::APP_SESSION_HOURS);
+    }
+
+    public static function partnerSessionExpiry(): \DateTimeInterface
+    {
+        return now()->addHours(self::PARTNER_SESSION_HOURS);
     }
 
     /** Token name for an app/device sign-in: never one the dashboard would accept. */

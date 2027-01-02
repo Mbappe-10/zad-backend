@@ -53,6 +53,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->statefulApi();
 
+        // An app sign-in ends 24 hours after its last use.
+        $middleware->appendToGroup('api', \App\Http\Middleware\KeepAppSession::class);
+
         $middleware->validateCsrfTokens(except: [
             'api/*',
         ]);

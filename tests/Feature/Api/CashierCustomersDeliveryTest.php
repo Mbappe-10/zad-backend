@@ -139,8 +139,8 @@ final class CashierCustomersDeliveryTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->withToken($token->plainTextToken)->postJson(self::URL.'/sales', ['items' => [['product_id' => $this->box->id, 'quantity' => 1]],
             'payment_method' => 'cash', 'channel' => 'shop'])->assertCreated();
-        $this->assertEqualsWithDelta(12 * 3600, now()->diffInSeconds($ends()), 10);
-        $this->travel(12)->hours();
+        $this->assertEqualsWithDelta(24 * 3600, now()->diffInSeconds($ends()), 10);
+        $this->travel(24)->hours();
         $this->travel(1)->minutes();
         $this->app['auth']->forgetGuards();
         $this->withToken($token->plainTextToken)->getJson(self::URL)->assertUnauthorized();

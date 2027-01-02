@@ -92,15 +92,61 @@ class SecurityProbeTest extends TestCase
         $this->assertFalse(\App\Rules\SafeSvg::isDangerous('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10z" fill="#f26322"/></svg>'));
     }
 
-    public function test_app_sign_in_lasts_six_hours(): void
+    public function test_app_sign_in_ends_a_day_after_its_last_use(): void
     {
         $user = User::factory()->create();
-        $token = $user->createToken('zad-mobile-app', ['*'], \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry());
-        $this->assertEqualsWithDelta(6 * 3600, now()->diffInSeconds($token->accessToken->expires_at), 5);
-        $this->assertNotSame(401, $this->withToken($token->plainTextToken)->getJson('/api/me')->getStatusCode());
+        $token = $user->createToken('zad-mobile-app', ['*'], \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry($user));
+        $this->assertEqualsWithDelta(24 * 3600, now()->diffInSeconds($token->accessToken->expires_at), 5);
+
+        // Used after 20 hours: the day starts again from there.
+        $this->travel(20)->hours();
+        $this->withToken($token->plainTextToken)->getJson('/api/v1/app/staff/memberships')->assertOk();
+        $this->assertEqualsWithDelta(24 * 3600, now()->diffInSeconds($token->accessToken->fresh()->expires_at), 5);
+
         $this->app['auth']->forgetGuards();
-        $this->travel(6)->hours();
+        $this->travel(23)->hours();
+        $this->withToken($token->plainTextToken)->getJson('/api/v1/app/staff/memberships')->assertOk();
+
+        $this->app['auth']->forgetGuards();
+        $this->travel(24)->hours();
         $this->travel(1)->minutes();
-        $this->withToken($token->plainTextToken)->getJson('/api/me')->assertUnauthorized();
+        $this->withToken($token->plainTextToken)->getJson('/api/v1/app/staff/memberships')->assertUnauthorized();
+    }
+
+    public function test_a_dashboard_sign_in_is_not_made_longer(): void
+    {
+        $user = User::factory()->create();
+        $token = $user->createToken('zad-admin-dashboard', ['dashboard:access'], now()->addHours(2));
+        $this->withToken($token->plainTextToken)->getJson('/api/v1/app/staff/memberships');
+        $this->assertEqualsWithDelta(2 * 3600, now()->diffInSeconds($token->accessToken->fresh()->expires_at), 5);
+    }
+
+    public function test_a_partner_keeps_its_six_hours(): void
+    {
+        $user = User::factory()->create();
+        $family = \App\Models\ProductiveFamily::query()->create(['code' => 'PF-SP1', 'owner_name' => 'شريك', 'phone' => '0500000091', 'status' => 'approved']);
+        \App\Models\AppProfile::query()->create(['user_id' => $user->id, 'productive_family_id' => $family->id, 'roles' => ['productive_family'], 'active_mode' => 'productive_family']);
+        \App\Models\PartnerAccount::query()->create(['productive_family_id' => $family->id, 'legal_name' => 'شريك', 'status' => 'active', 'zad_commission_rate' => 5]);
+        $token = $user->createToken('zad-mobile-app', ['*'], \App\Http\Middleware\EnsureDashboardToken::appSessionExpiry($user));
+        $this->assertEqualsWithDelta(6 * 3600, now()->diffInSeconds($token->accessToken->expires_at), 5);
+        $this->withToken($token->plainTextToken)->getJson('/api/v1/app/staff/memberships')->assertOk();
+        $this->assertEqualsWithDelta(6 * 3600, now()->diffInSeconds($token->accessToken->fresh()->expires_at), 5);
+    }
+
+    /** After the sign-in ends the phone opens as a guest: it must stay registered to the family, so a paid order still rings. */
+    public function test_a_guest_cannot_take_the_phone_registration_of_an_ended_sign_in(): void
+    {
+        $user = User::factory()->create();
+        $push = str_repeat('p', 40);
+        $token = $user->createToken('zad-mobile-app', ['*'], now()->addHour());
+        $body = ['token' => $push, 'platform' => 'web', 'permission_granted' => true];
+        $this->withToken($token->plainTextToken)->postJson('/api/v1/app/notification-devices', $body)->assertCreated();
+
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+        $this->assertGreaterThanOrEqual(400, $this->postJson('/api/v1/app/notification-devices', $body)->getStatusCode());
+        $device = \App\Models\NotificationDeviceToken::query()->firstOrFail();
+        $this->assertSame($user->id, (int) $device->user_id);
+        $this->assertNull($device->revoked_at);
     }
 }
